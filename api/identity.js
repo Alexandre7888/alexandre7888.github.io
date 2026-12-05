@@ -1,61 +1,41 @@
 export default async function handler(req, res) {
-  // CORS
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "GET" && req.method !== "POST") {
-    return res.status(405).json({ erro: "Método não permitido." });
-  }
+  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ erro: "Método não permitido." });
 
-  // ⭐ Pega a URL completa direto das propriedades
   const API_URL = process.env.URL;
-
-  if (!API_URL) {
-    return res.status(500).json({ success: false, erro: "A variável URL não está configurada." });
-  }
+  if (!API_URL) return res.status(500).json({ success: false, erro: "A variável URL não está configurada." });
 
   const h = req.headers;
   const ua = h["user-agent"] || "";
-
-  // Extrai os dados do dispositivo
   const androidModel = ua.match(/Android[^;]*;\s*([^;)]+)/i);
+
   const deviceInfo = {
     ip: h["x-forwarded-for"]?.split(",")[0] || h["x-real-ip"] || null,
     modelo: androidModel?.[1]?.trim() || null,
     userAgent: ua,
     sistema: {
-      android: /Android/i.test(ua),
-      ios: /iPhone|iPad|iPod/i.test(ua),
-      windows: /Windows/i.test(ua),
-      mac: /Macintosh/i.test(ua),
-      linux: /Linux/i.test(ua)
+      android: /Android/i.test(ua), ios: /iPhone|iPad|iPod/i.test(ua),
+      windows: /Windows/i.test(ua), mac: /Macintosh/i.test(ua), linux: /Linux/i.test(ua)
     },
     navegador: {
-      chrome: /Chrome/i.test(ua),
-      firefox: /Firefox/i.test(ua),
-      safari: /Safari/i.test(ua),
-      edge: /Edg/i.test(ua)
+      chrome: /Chrome/i.test(ua), firefox: /Firefox/i.test(ua),
+      safari: /Safari/i.test(ua), edge: /Edg/i.test(ua)
     },
     headers: {
-      idioma: h["accept-language"] || null,
-      plataforma: h["sec-ch-ua-platform"] || null,
+      idioma: h["accept-language"] || null, plataforma: h["sec-ch-ua-platform"] || null,
       mobile: h["sec-ch-ua-mobile"] || null
     }
   };
 
-  // ============================================
-  // SE FOR GET: Pega o tokenid da URL
-  // ============================================
+  // GET: Pega os dados da URL (tokenid, authId ou deviceToken)
   if (req.method === "GET") {
-    const tokenid = req.query.tokenid;
-    if (!tokenid) {
-      return res.status(400).json({ success: false, erro: "tokenid obrigatório na URL." });
-    }
-
     const payloadFinal = {
-      tokenid: tokenid,
+      tokenid: req.query.tokenid || null,
+      authId: req.query.authId || null,
       deviceToken: req.query.deviceToken || null,
       sessionId: req.query.sessionId || null,
       pageUrl: req.query.pageUrl || null,
@@ -71,6 +51,10 @@ export default async function handler(req, res) {
       deviceInfo
     };
 
+    if (!payloadFinal.tokenid && !payloadFinal.authId && !payloadFinal.deviceToken) {
+      return res.status(400).json({ success: false, erro: "É necessário fornecer tokenid, authId ou deviceToken." });
+    }
+
     try {
       const r = await fetch(API_URL, {
         method: "POST",
@@ -84,18 +68,13 @@ export default async function handler(req, res) {
     }
   }
 
-  // ============================================
-  // SE FOR POST: Pega do body (vem do SDK)
-  // ============================================
+  // POST: Pega do body
   const body = req.body || {};
-  if (!body.deviceToken && !body.tokenid) {
-    return res.status(400).json({ success: false, erro: "deviceToken ou tokenid obrigatório." });
+  if (!body.deviceToken && !body.tokenid && !body.authId) {
+    return res.status(400).json({ success: false, erro: "deviceToken, tokenid ou authId obrigatório." });
   }
 
-  const payloadFinal = {
-    ...body,
-    deviceInfo
-  };
+  const payloadFinal = { ...body, deviceInfo };
 
   try {
     const r = await fetch(API_URL, {
