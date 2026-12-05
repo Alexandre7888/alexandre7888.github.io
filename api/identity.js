@@ -1,13 +1,19 @@
 export default async function handler(req, res) {
+  // CORS
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ erro: "Método não permitido." });
+  if (req.method !== "GET" && req.method !== "POST") {
+    return res.status(405).json({ erro: "Método não permitido." });
+  }
 
+  // Pega a URL do Worker das propriedades
   const API_URL = process.env.URL;
-  if (!API_URL) return res.status(500).json({ success: false, erro: "A variável URL não está configurada." });
+  if (!API_URL) {
+    return res.status(500).json({ success: false, erro: "A variável URL não está configurada." });
+  }
 
   const h = req.headers;
   const ua = h["user-agent"] || "";
@@ -31,7 +37,9 @@ export default async function handler(req, res) {
     }
   };
 
-  // GET: Pega os dados da URL (tokenid, authId ou deviceToken)
+  // ============================================
+  // SE FOR GET: Pega os dados da URL
+  // ============================================
   if (req.method === "GET") {
     const payloadFinal = {
       tokenid: req.query.tokenid || null,
@@ -40,7 +48,6 @@ export default async function handler(req, res) {
       sessionId: req.query.sessionId || null,
       pageUrl: req.query.pageUrl || null,
       pageTitle: req.query.pageTitle || null,
-      contextText: req.query.contextText || null,
       timeOnPage: parseInt(req.query.timeOnPage || 0, 10),
       scrollY: parseInt(req.query.scrollY || 0, 10),
       clicks: [],
@@ -68,7 +75,9 @@ export default async function handler(req, res) {
     }
   }
 
-  // POST: Pega do body
+  // ============================================
+  // SE FOR POST: Pega do body (vem do SDK)
+  // ============================================
   const body = req.body || {};
   if (!body.deviceToken && !body.tokenid && !body.authId) {
     return res.status(400).json({ success: false, erro: "deviceToken, tokenid ou authId obrigatório." });
