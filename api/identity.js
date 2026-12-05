@@ -1,11 +1,20 @@
 export default async function handler(req, res) {
-  // Configuração de CORS para o SDK poder chamar
+  // CORS
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "POST") return res.status(405).json({ erro: "Método não permitido." });
+  if (req.method !== "GET" && req.method !== "POST") {
+    return res.status(405).json({ erro: "Método não permitido." });
+  }
+
+  // ⭐ Pega a URL completa direto das propriedades
+  const API_URL = process.env.URL;
+
+  if (!API_URL) {
+    return res.status(500).json({ success: false, erro: "A variável URL não está configurada." });
+  }
 
   const h = req.headers;
   const ua = h["user-agent"] || "";
@@ -36,29 +45,68 @@ export default async function handler(req, res) {
     }
   };
 
-  // Recebe os dados do SDK
-  const body = req.body || {};
-  if (!body.deviceToken) {
-    return res.status(400).json({ success: false, erro: "deviceToken obrigatório." });
+  // ============================================
+  // SE FOR GET: Pega o tokenid da URL
+  // ============================================
+  if (req.method === "GET") {
+    const tokenid = req.query.tokenid;
+    if (!tokenid) {
+      return res.status(400).json({ success: false, erro: "tokenid obrigatório na URL." });
+    }
+
+    const payloadFinal = {
+      tokenid: tokenid,
+      deviceToken: req.query.deviceToken || null,
+      sessionId: req.query.sessionId || null,
+      pageUrl: req.query.pageUrl || null,
+      pageTitle: req.query.pageTitle || null,
+      contextText: req.query.contextText || null,
+      timeOnPage: parseInt(req.query.timeOnPage || 0, 10),
+      scrollY: parseInt(req.query.scrollY || 0, 10),
+      clicks: [],
+      consent: {
+        analitico: req.query.analitico !== "false",
+        contexto: req.query.contexto !== "false"
+      },
+      deviceInfo
+    };
+
+    try {
+      const r = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payloadFinal)
+      });
+      const data = await r.json();
+      return res.status(200).json(data);
+    } catch (e) {
+      return res.status(500).json({ success: false, erro: "Erro ao repassar os dados." });
+    }
   }
 
-  // Junta tudo e envia para o Worker
+  // ============================================
+  // SE FOR POST: Pega do body (vem do SDK)
+  // ============================================
+  const body = req.body || {};
+  if (!body.deviceToken && !body.tokenid) {
+    return res.status(400).json({ success: false, erro: "deviceToken ou tokenid obrigatório." });
+  }
+
   const payloadFinal = {
     ...body,
     deviceInfo
   };
 
   try {
-    const workerRes = await fetch("https://proud-flower-677b.braatzjunioralexandre5.workers.dev/api/identity", {
+    const r = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payloadFinal)
     });
-
-    const data = await workerRes.json();
+    const data = await r.json();
     return res.status(200).json(data);
   } catch (e) {
-    console.error("Erro ao repassar para o Worker:", e);
+    console.error("Erro ao repassar os dados:", e);
     return res.status(500).json({ success: false, erro: "Erro no processamento." });
   }
 }
