@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kloewa Pay – Minhas assinaturas</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root, html[data-theme="dark"] {
+      --bg-1: #0a0e1a;
+      --bg-2: #05070f;
+      --surface: #101626;
+      --surface-2: #151c30;
+      --border: #1f2a44;
+      --border-strong: #2d3b5c;
+      --text: #e8eef8;
+      --text-2: #8fa0bd;
+      --accent: #4f8cff;
+      --accent-2: #7aa8ff;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --shadow: rgba(0, 0, 0, 0.55);
+    }
+
+    html[data-theme="light"] {
+      --bg-1: #f7f9fc;
+      --bg-2: #eef2f8;
+      --surface: #ffffff;
+      --surface-2: #f5f8fd;
+      --border: #e2e8f2;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-2: #5b6b85;
+      --accent: #2563eb;
+      --accent-2: #3b82f6;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --shadow: rgba(15, 23, 42, 0.08);
+    }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 30% 20%, var(--bg-1), var(--bg-2));
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 760px;
+      padding-bottom: 100px;
+    }
+
+    .header-page {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header-page h1 {
+      font-size: 1.4rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-page h1 svg {
+      width: 26px;
+      height: 26px;
+      stroke: var(--accent);
+      fill: none;
+      stroke-width: 2;
+    }
+
+    .btn {
+      padding: 11px 18px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(79, 140, 255, 0.35);
+    }
+    .btn-primary:hover { transform: translateY(-1px); }
+    .btn-outline {
+      background: transparent;
+      border: 1.5px solid var(--border-strong);
+      color: var(--text);
+    }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent-2); }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+      width: 100%;
+      margin-top: 12px;
+    }
+    .btn-danger:hover { filter: brightness(1.1); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px var(--shadow);
+      transition: 0.2s;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .card-title { font-size: 1.1rem; font-weight: 700; }
+    .card-desc { font-size: 0.85rem; color: var(--text-2); margin-bottom: 12px; line-height: 1.4; }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge-active { background: rgba(34, 197, 94, 0.15); color: #6ee7a0; }
+    .badge-warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .badge-gray { background: rgba(143, 160, 189, 0.15); color: var(--text-2); }
+    .badge-danger { background: rgba(239, 68, 68, 0.15); color: #ff8a8a; }
+
+    .card-info {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-2);
+      margin-bottom: 8px;
+    }
+    .card-info strong { color: var(--text); display: block; font-size: 0.9rem; }
+    .card-price { font-size: 1.2rem; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner-sm { width: 16px; height: 16px; border-width: 2px; }
+
+    #loading { text-align: center; padding: 40px; }
+    #loading .spinner { margin: 0 auto; }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-2);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 10000;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      opacity: 0;
+      transform: translateY(20px);
+      transition: 0.3s;
+      max-width: 340px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { background: var(--surface); border-left: 4px solid var(--success); color: var(--text); }
+    .toast.error { background: var(--surface); border-left: 4px solid var(--danger); color: var(--text); }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 440px;
+      width: 100%;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    }
+    .modal-box h3 { font-size: 1.1rem; margin-bottom: 12px; }
+    .modal-box p { font-size: 0.9rem; color: var(--text-2); line-height: 1.5; margin-bottom: 20px; }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions .btn { flex: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header-page">
+      <h1>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+          <line x1="1" y1="10" x2="23" y2="10"></line>
+        </svg>
+        Minhas assinaturas
+      </h1>
+      <button class="btn btn-outline" id="btnRefresh">Atualizar</button>
+    </div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+    </div>
+
+    <div id="content"></div>
+  </div>
+
+  <!-- Modal de confirmação de cancelamento -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal-box">
+      <h3>Cancelar esta assinatura?</h3>
+      <p>Você continua com acesso até o fim do período atual.</p>
+      <div class="modal-actions">
+        <button class="btn btn-outline" id="modalBtnBack">Voltar</button>
+        <button class="btn btn-danger" id="modalBtnConfirm" style="margin-top:0;">Sim, cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    // ---------- Configuração do Firebase ----------
+    const firebaseConfig = {
+      apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
+      authDomain: "html-15e80.firebaseapp.com",
+      databaseURL: "https://html-15e80-default-rtdb.firebaseio.com",
+      projectId: "html-15e80",
+      storageBucket: "html-15e80.firebasestorage.app",
+      messagingSenderId: "1068148640439",
+      appId: "1:1068148640439:web:1ac651348e624f6be41b32",
+      measurementId: "G-7E1VWN07GM"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    // ---------- API ----------
+    const BASE = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev/";
+
+    // ---------- Elementos ----------
+    const loadingEl = document.getElementById('loading');
+    const contentEl = document.getElementById('content');
+    const modalOverlay = document.getElementById('modalOverlay');
+    const modalBtnBack = document.getElementById('modalBtnBack');
+    const modalBtnConfirm = document.getElementById('modalBtnConfirm');
+    const btnRefresh = document.getElementById('btnRefresh');
+
+    // ---------- Estado ----------
+    let assinaturaSelecionadaParaCancelar = null; // id da assinatura em confirmação no modal
+    const cancelamentosEmAndamento = new Set(); // trava por id para evitar duplo clique
+
+    // ---------- Utilitários ----------
+
+    // Obtém token ID do usuário logado (nunca armazenar globalmente)
+    async function obterToken(forcar) {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Você precisa estar autenticado.');
+      return await user.getIdToken(!!forcar);
+    }
+
+    // Formata valor em centavos para moeda
+    function formatarValor(centavos, moeda) {
+      const valor = (Number(centavos) || 0) / 100;
+      try {
+        return new Intl.NumberFormat('pt-BR', {
+          style: 'currency',
+          currency: moeda || 'BRL'
+        }).format(valor);
+      } catch {
+        return `R$ ${valor.toFixed(2).replace('.', ',')}`;
+      }
+    }
+
+    // Formata timestamp em milissegundos para data pt-BR
+    function formatarData(ts) {
+      if (!ts) return '—';
+      const d = new Date(Number(ts));
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('pt-BR');
+    }
+
+    // Rótulo do intervalo
+    function rotuloIntervalo(intervalo) {
+      if (intervalo === 'month') return 'mês';
+      if (intervalo === 'year') return 'ano';
+      return intervalo || '';
+    }
+
+    // Mostra toast temporário (success ou error)
+    function mostrarToast(mensagem, tipo) {
+      const toast = document.createElement('div');
+      toast.className = `toast ${tipo}`;
+      toast.textContent = mensagem;
+      document.body.appendChild(toast);
+      // Pequeno delay para permitir a transição CSS
+      requestAnimationFrame(() => toast.classList.add('show'));
+      setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 400);
+      }, 4000);
+    }
+
+    // Criação segura de elemento com texto (evita innerHTML)
+    function criarElemento(tag, className, texto) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (texto !== undefined && texto !== null) el.textContent = String(texto);
+      return el;
+    }
+
+    // Exibe estado vazio / mensagem de erro dentro de #content
+    function mostrarEstadoVazio(mensagem) {
+      contentEl.innerHTML = '';
+      const div = criarElemento('div', 'empty-state', mensagem);
+      contentEl.appendChild(div);
+    }
+
+    // ---------- Comunicação com a API ----------
+
+    // Faz fetch com timeout e tratamento de erros
+    async function fetchComTimeout(url, timeoutMs = 30000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const resp = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        return resp;
+      } catch (err) {
+        clearTimeout(timer);
+        if (err.name === 'AbortError') throw new Error('Tempo limite excedido. Tente novamente.');
+        throw new Error('Falha de rede. Verifique sua conexão.');
+      }
+    }
+
+    // Lê resposta JSON com segurança
+    async function lerJson(resp) {
+      const texto = await resp.text();
+      try {
+        return JSON.parse(texto);
+      } catch {
+        throw new Error('Resposta inválida do servidor.');
+      }
+    }
+
+    // Requisição genérica com token na URL, repetindo uma vez em caso de 401
+    async function chamarApi(parametros, tentativa = 0) {
+      const token = await obterToken(tentativa > 0);
+      const query = Object.entries(parametros)
+        .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+        .join('&');
+      const url = `${BASE}?${query}&tokenid=${encodeURIComponent(token)}`;
+
+      const resp = await fetchComTimeout(url);
+
+      if (resp.status === 401 && tentativa === 0) {
+        // Tenta uma única vez com token forçado
+        return chamarApi(parametros, 1);
+      }
+      if (resp.status === 401) {
+        throw new Error('Sessão expirada. Faça login novamente.');
+      }
+
+      const dados = await lerJson(resp);
+      return { ok: resp.ok, status: resp.status, dados };
+    }
+
+    // ---------- Renderização dos cards ----------
+
+    function renderizarAssinaturas(assinaturas) {
+      contentEl.innerHTML = '';
+
+      if (!Array.isArray(assinaturas) || assinaturas.length === 0) {
+        mostrarEstadoVazio('Você ainda não tem assinaturas.');
+        return;
+      }
+
+      assinaturas.forEach((a) => {
+        contentEl.appendChild(criarCard(a));
+      });
+    }
+
+    function criarCard(a) {
+      const card = criarElemento('div', 'card');
+
+      // Cabeçalho: título + badge
+      const header = criarElemento('div', 'card-header');
+      const title = criarElemento('div', 'card-title', a.nome || 'Assinatura');
+      header.appendChild(title);
+
+      // Descrição
+      if (a.descricao) {
+        const desc = criarElemento('div', 'card-desc', a.descricao);
+        card.appendChild(header);
+        card.appendChild(desc);
+      } else {
+        card.appendChild(header);
+      }
+
+      // Preço
+      const moeda = a.moeda || 'BRL';
+      const preco = criarElemento('div', 'card-price',
+        `${formatarValor(a.valor, moeda)} / ${rotuloIntervalo(a.intervalo)}`);
+      card.appendChild(preco);
+
+      // Badge e botões conforme estado
+      const status = a.status;
+      const agendado = a.cancelar_no_fim_do_periodo === true;
+
+      let badgeClass = 'badge-gray';
+      let badgeText = 'Aguardando pagamento';
+      let mostrarCancelar = false;
+      let mostrarReativar = false;
+
+      if (status === 'active' && !agendado) {
+        badgeClass = 'badge-active';
+        badgeText = 'Ativa';
+        mostrarCancelar = true;
+      } else if (status === 'active' && agendado) {
+        badgeClass = 'badge-warning';
+        badgeText = 'Cancelamento agendado';
+        mostrarReativar = true;
+      } else if (status === 'past_due') {
+        badgeClass = 'badge-danger';
+        badgeText = 'Pagamento pendente';
+        mostrarCancelar = true;
+      } else if (status === 'canceled') {
+        badgeClass = 'badge-gray';
+        badgeText = 'Cancelada';
+      } else if (status === 'incomplete' || status === 'pending') {
+        badgeClass = 'badge-gray';
+        badgeText = 'Aguardando pagamento';
+      }
+
+      const badge = criarElemento('span', `badge ${badgeClass}`, badgeText);
+      header.appendChild(badge);
+
+      // Informações: criação e fim do período
+      const info = criarElemento('div', 'card-info');
+
+      const colCriado = document.createElement('div');
+      colCriado.appendChild(criarElemento('strong', '', 'Criada em'));
+      colCriado.appendChild(document.createTextNode(formatarData(a.criado_em)));
+
+      const colFim = document.createElement('div');
+      const rotuloFim = agendado ? 'Acesso até' : 'Próxima renovação';
+      colFim.appendChild(criarElemento('strong', '', rotuloFim));
+      colFim.appendChild(document.createTextNode(formatarData(a.periodo_fim)));
+
+      info.appendChild(colCriado);
+      info.appendChild(colFim);
+      card.appendChild(info);
+
+      // Botão Cancelar (se aplicável)
+      if (mostrarCancelar) {
+        const btnCancelar = criarElemento('button', 'btn btn-danger', 'Cancelar assinatura');
+        btnCancelar.type = 'button';
+        btnCancelar.addEventListener('click', () => abrirModalCancelamento(a.id, btnCancelar));
+        card.appendChild(btnCancelar);
+      }
+
+      // Botão Reativar (se aplicável)
+      if (mostrarReativar) {
+        const btnReativar = criarElemento('button', 'btn btn-outline', 'Reativar assinatura');
+        btnReativar.type = 'button';
+        btnReativar.style.width = '100%';
+        btnReativar.style.marginTop = '12px';
+        btnReativar.addEventListener('click', () => reativarAssinatura(a.id, btnReativar));
+        card.appendChild(btnReativar);
+      }
+
+      return card;
+    }
+
+    // ---------- Modal de cancelamento ----------
+
+    function abrirModalCancelamento(id, botaoOrigem) {
+      if (cancelamentosEmAndamento.has(id)) return; // já em andamento
+      assinaturaSelecionadaParaCancelar = id;
+      modalOverlay.classList.add('active');
+
+      // Restaura estado do botão confirmar
+      modalBtnConfirm.disabled = false;
+      modalBtnBack.disabled = false;
+      modalBtnConfirm.textContent = 'Sim, cancelar';
+    }
+
+    function fecharModal() {
+      modalOverlay.classList.remove('active');
+      assinaturaSelecionadaParaCancelar = null;
+    }
+
+    async function confirmarCancelamento() {
+      const id = assinaturaSelecionadaParaCancelar;
+      if (!id || cancelamentosEmAndamento.has(id)) return;
+
+      // Trava geral e por assinatura
+      cancelamentosEmAndamento.add(id);
+      modalBtnConfirm.disabled = true;
+      modalBtnBack.disabled = true;
+
+      // Spinner no botão confirmar
+      modalBtnConfirm.innerHTML = '';
+      const spinner = criarElemento('span', 'spinner spinner-sm');
+      spinner.style.display = 'inline-block';
+      modalBtnConfirm.appendChild(spinner);
+      modalBtnConfirm.appendChild(document.createTextNode(' Cancelando...'));
+
+      try {
+        const { ok, dados } = await chamarApi({ api: 'cancel-subscription', id });
+
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível cancelar a assinatura.');
+        }
+
+        // Sucesso
+        fecharModal();
+        mostrarToast(dados.mensagem || 'Assinatura cancelada com sucesso.', 'success');
+        await carregarAssinaturas();
+      } catch (err) {
+        // Erro: mantém modal aberto e destrava botões
+        mostrarToast(err.message, 'error');
+      } finally {
+        cancelamentosEmAndamento.delete(id);
+        modalBtnConfirm.disabled = false;
+        modalBtnBack.disabled = false;
+        modalBtnConfirm.textContent = 'Sim, cancelar';
+      }
+    }
+
+    // ---------- Reativação ----------
+
+    async function reativarAssinatura(id, botao) {
+      if (cancelamentosEmAndamento.has(id)) return;
+      cancelamentosEmAndamento.add(id);
+
+      const textoOriginal = botao.textContent;
+      botao.disabled = true;
+      botao.innerHTML = '';
+      const spinner = criarElemento('span', 'spinner spinner-sm');
+      spinner.style.display = 'inline-block';
+      botao.appendChild(spinner);
+      botao.appendChild(document.createTextNode(' Reativando...'));
+
+      try {
+        const { ok, dados } = await chamarApi({ api: 'reactivate-subscription', id });
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível reativar a assinatura.');
+        }
+        mostrarToast(dados.mensagem || 'Assinatura reativada com sucesso.', 'success');
+        await carregarAssinaturas();
+      } catch (err) {
+        mostrarToast(err.message, 'error');
+      } finally {
+        cancelamentosEmAndamento.delete(id);
+        botao.disabled = false;
+        botao.textContent = textoOriginal;
+      }
+    }
+
+    // ---------- Carregamento da lista ----------
+
+    async function carregarAssinaturas() {
+      // Exibe spinner de primeira carga
+      loadingEl.style.display = 'block';
+      contentEl.innerHTML = '';
+
+      try {
+        const { ok, dados } = await chamarApi({ api: 'list-subscriptions' });
+
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível carregar suas assinaturas.');
+        }
+
+        renderizarAssinaturas(dados.assinaturas);
+      } catch (err) {
+        // Mensagem de sessão expirada tem estilo próprio
+        if (err.message.includes('Sessão expirada')) {
+          mostrarEstadoVazio('Sessão expirada. Faça login novamente.');
+        } else {
+          mostrarEstadoVazio(err.message);
+        }
+      } finally {
+        loadingEl.style.display = 'none';
+      }
+    }
+
+    // ---------- Eventos ----------
+
+    modalBtnBack.addEventListener('click', () => {
+      if (modalBtnBack.disabled) return;
+      fecharModal();
+    });
+
+    modalBtnConfirm.addEventListener('click', () => {
+      if (modalBtnConfirm.disabled) return;
+      confirmarCancelamento();
+    });
+
+    // Fecha o modal clicando no overlay (fora da caixa), se não estiver travado
+    modalOverlay.addEventListener('click', (e) => {
+      if (e.target === modalOverlay && !modalBtnBack.disabled) {
+        fecharModal();
+      }
+    });
+
+    btnRefresh.addEventListener('click', () => {
+      btnRefresh.disabled = true;
+      carregarAssinaturas().finally(() => {
+        btnRefresh.disabled = false;
+      });
+    });
+
+    // ---------- Autenticação ----------
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        carregarAssinaturas();
+      } else {
+        loadingEl.style.display = 'none';
+        mostrarEstadoVazio('Você precisa estar autenticado para ver suas assinaturas.');
+      }
+    });
+  </script>
+</body>
+</html>
