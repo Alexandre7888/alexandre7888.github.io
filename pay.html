@@ -51,11 +51,7 @@
       justify-content: center;
     }
 
-    .wrap {
-      width: 100%;
-      max-width: 760px;
-      padding-bottom: 100px;
-    }
+    .wrap { width: 100%; max-width: 760px; padding-bottom: 100px; }
 
     .header-page {
       display: flex;
@@ -65,19 +61,8 @@
       flex-wrap: wrap;
       gap: 12px;
     }
-    .header-page h1 {
-      font-size: 1.4rem;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .header-page h1 svg {
-      width: 26px;
-      height: 26px;
-      stroke: var(--accent);
-      fill: none;
-      stroke-width: 2;
-    }
+    .header-page h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .header-page h1 svg { width: 26px; height: 26px; stroke: var(--accent); fill: none; stroke-width: 2; }
 
     .btn {
       padding: 11px 18px;
@@ -99,19 +84,11 @@
       box-shadow: 0 6px 20px rgba(79, 140, 255, 0.35);
     }
     .btn-primary:hover { transform: translateY(-1px); }
-    .btn-outline {
-      background: transparent;
-      border: 1.5px solid var(--border-strong);
-      color: var(--text);
-    }
+    .btn-outline { background: transparent; border: 1.5px solid var(--border-strong); color: var(--text); }
     .btn-outline:hover { border-color: var(--accent); color: var(--accent-2); }
-    .btn-danger {
-      background: var(--danger);
-      color: #fff;
-      width: 100%;
-      margin-top: 12px;
-    }
+    .btn-danger { background: var(--danger); color: #fff; }
     .btn-danger:hover { filter: brightness(1.1); }
+    .btn-block { width: 100%; margin-top: 12px; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
     .card {
@@ -123,13 +100,7 @@
       box-shadow: 0 4px 12px var(--shadow);
       transition: 0.2s;
     }
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-      margin-bottom: 8px;
-    }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
     .card-title { font-size: 1.1rem; font-weight: 700; }
     .card-desc { font-size: 0.85rem; color: var(--text-2); margin-bottom: 12px; line-height: 1.4; }
 
@@ -217,14 +188,65 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 24px;
-      max-width: 440px;
+      max-width: 520px;
       width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
       box-shadow: 0 12px 40px rgba(0,0,0,0.6);
     }
     .modal-box h3 { font-size: 1.1rem; margin-bottom: 12px; }
     .modal-box p { font-size: 0.9rem; color: var(--text-2); line-height: 1.5; margin-bottom: 20px; }
     .modal-actions { display: flex; gap: 10px; }
     .modal-actions .btn { flex: 1; }
+
+    /* ----- Painel Gerenciar assinatura ----- */
+    .manage-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+    .manage-head h3 { margin-bottom: 0; }
+    .manage-sub { font-size: 0.85rem; color: var(--text-2); margin-bottom: 16px; line-height: 1.4; }
+    .manage-total {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .manage-total small { display: block; font-size: 0.75rem; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+    .manage-total .valor { font-size: 1.8rem; font-weight: 800; color: var(--accent); }
+    .manage-total .valor span { font-size: 0.9rem; font-weight: 600; color: var(--text-2); }
+    .manage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .manage-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.75rem;
+      color: var(--text-2);
+    }
+    .manage-item strong { display: block; color: var(--text); font-size: 0.95rem; margin-top: 2px; }
+    .manage-section { font-size: 0.8rem; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 8px; }
+    .fatura {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+    }
+    .fatura small { display: block; color: var(--text-2); font-size: 0.72rem; }
+    .fatura .v { font-weight: 700; white-space: nowrap; }
+    .manage-actions { margin-top: 18px; }
+    .confirm-box {
+      border: 1px solid var(--danger);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 4px;
+    }
+    .confirm-box p { margin-bottom: 14px; }
+    .manage-loading { text-align: center; padding: 30px 0; }
+    .manage-loading .spinner { margin: 0 auto; }
   </style>
 </head>
 <body>
@@ -247,16 +269,9 @@
     <div id="content"></div>
   </div>
 
-  <!-- Modal de confirmação de cancelamento -->
-  <div class="modal-overlay" id="modalOverlay">
-    <div class="modal-box">
-      <h3>Cancelar esta assinatura?</h3>
-      <p>Você continua com acesso até o fim do período atual.</p>
-      <div class="modal-actions">
-        <button class="btn btn-outline" id="modalBtnBack">Voltar</button>
-        <button class="btn btn-danger" id="modalBtnConfirm" style="margin-top:0;">Sim, cancelar</button>
-      </div>
-    </div>
+  <!-- Painel de gerenciamento da assinatura -->
+  <div class="modal-overlay" id="manageOverlay">
+    <div class="modal-box" id="manageBox"></div>
   </div>
 
   <script type="module">
@@ -284,38 +299,36 @@
     // ---------- Elementos ----------
     const loadingEl = document.getElementById('loading');
     const contentEl = document.getElementById('content');
-    const modalOverlay = document.getElementById('modalOverlay');
-    const modalBtnBack = document.getElementById('modalBtnBack');
-    const modalBtnConfirm = document.getElementById('modalBtnConfirm');
+    const manageOverlay = document.getElementById('manageOverlay');
+    const manageBox = document.getElementById('manageBox');
     const btnRefresh = document.getElementById('btnRefresh');
 
     // ---------- Estado ----------
-    let assinaturaSelecionadaParaCancelar = null; // id da assinatura em confirmação no modal
-    const cancelamentosEmAndamento = new Set(); // trava por id para evitar duplo clique
+    const emAndamento = new Set();   // trava por id (cancelar/reativar)
+    let gerenciandoId = null;        // id da assinatura aberta no painel
+    let confirmandoCancelar = false; // mostra a confirmação dentro do painel
 
     // ---------- Utilitários ----------
 
-    // Obtém token ID do usuário logado (nunca armazenar globalmente)
+    // Token ID gerado a cada chamada (nunca guardado)
     async function obterToken(forcar) {
       const user = auth.currentUser;
       if (!user) throw new Error('Você precisa estar autenticado.');
       return await user.getIdToken(!!forcar);
     }
 
-    // Formata valor em centavos para moeda
     function formatarValor(centavos, moeda) {
       const valor = (Number(centavos) || 0) / 100;
       try {
         return new Intl.NumberFormat('pt-BR', {
           style: 'currency',
-          currency: moeda || 'BRL'
+          currency: String(moeda || 'BRL').toUpperCase()
         }).format(valor);
       } catch {
         return `R$ ${valor.toFixed(2).replace('.', ',')}`;
       }
     }
 
-    // Formata timestamp em milissegundos para data pt-BR
     function formatarData(ts) {
       if (!ts) return '—';
       const d = new Date(Number(ts));
@@ -323,20 +336,24 @@
       return d.toLocaleDateString('pt-BR');
     }
 
-    // Rótulo do intervalo
     function rotuloIntervalo(intervalo) {
       if (intervalo === 'month') return 'mês';
       if (intervalo === 'year') return 'ano';
       return intervalo || '';
     }
 
-    // Mostra toast temporário (success ou error)
+    function rotuloStatusFatura(s) {
+      if (s === 'paid') return 'Paga';
+      if (s === 'open') return 'Em aberto';
+      if (s === 'uncollectible') return 'Não cobrada';
+      return s || '';
+    }
+
     function mostrarToast(mensagem, tipo) {
       const toast = document.createElement('div');
       toast.className = `toast ${tipo}`;
       toast.textContent = mensagem;
       document.body.appendChild(toast);
-      // Pequeno delay para permitir a transição CSS
       requestAnimationFrame(() => toast.classList.add('show'));
       setTimeout(() => {
         toast.classList.remove('show');
@@ -344,24 +361,49 @@
       }, 4000);
     }
 
-    // Criação segura de elemento com texto (evita innerHTML)
-    function criarElemento(tag, className, texto) {
-      const el = document.createElement(tag);
-      if (className) el.className = className;
-      if (texto !== undefined && texto !== null) el.textContent = String(texto);
-      return el;
+    // Criação segura de elemento (nunca innerHTML com dados da API)
+    function el(tag, className, texto) {
+      const e = document.createElement(tag);
+      if (className) e.className = className;
+      if (texto !== undefined && texto !== null) e.textContent = String(texto);
+      return e;
     }
 
-    // Exibe estado vazio / mensagem de erro dentro de #content
     function mostrarEstadoVazio(mensagem) {
       contentEl.innerHTML = '';
-      const div = criarElemento('div', 'empty-state', mensagem);
-      contentEl.appendChild(div);
+      contentEl.appendChild(el('div', 'empty-state', mensagem));
+    }
+
+    function botaoComSpinner(botao, texto) {
+      botao.innerHTML = '';
+      const sp = el('span', 'spinner spinner-sm');
+      sp.style.display = 'inline-block';
+      botao.appendChild(sp);
+      botao.appendChild(document.createTextNode(' ' + texto));
+    }
+
+    // Estado visual e ações possíveis de uma assinatura
+    function estadoDe(a) {
+      const agendado = a.cancelar_no_fim_do_periodo === true;
+      const ativa = a.status === 'active' || a.status === 'trialing';
+      let r = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: false, reativar: false, naoPaga: false };
+
+      if (ativa && !agendado) {
+        r = { classe: 'badge-active', texto: a.status === 'trialing' ? 'Período de teste' : 'Ativa', cancelar: true, reativar: false, naoPaga: false };
+      } else if (ativa && agendado) {
+        r = { classe: 'badge-warning', texto: 'Cancelamento agendado', cancelar: false, reativar: true, naoPaga: false };
+      } else if (a.status === 'past_due') {
+        r = { classe: 'badge-danger', texto: 'Pagamento pendente', cancelar: true, reativar: false, naoPaga: false };
+      } else if (a.status === 'canceled') {
+        r = { classe: 'badge-gray', texto: 'Cancelada', cancelar: false, reativar: false, naoPaga: false };
+      } else if (a.status === 'aguardando_pagamento') {
+        r = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: true, reativar: false, naoPaga: true };
+      }
+      return r;
     }
 
     // ---------- Comunicação com a API ----------
 
-    // Faz fetch com timeout e tratamento de erros
     async function fetchComTimeout(url, timeoutMs = 30000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -376,17 +418,13 @@
       }
     }
 
-    // Lê resposta JSON com segurança
     async function lerJson(resp) {
       const texto = await resp.text();
-      try {
-        return JSON.parse(texto);
-      } catch {
-        throw new Error('Resposta inválida do servidor.');
-      }
+      try { return JSON.parse(texto); }
+      catch { throw new Error('Resposta inválida do servidor.'); }
     }
 
-    // Requisição genérica com token na URL, repetindo uma vez em caso de 401
+    // Chama a API com o token na URL; se der 401, tenta uma vez com token novo
     async function chamarApi(parametros, tentativa = 0) {
       const token = await obterToken(tentativa > 0);
       const query = Object.entries(parametros)
@@ -396,19 +434,14 @@
 
       const resp = await fetchComTimeout(url);
 
-      if (resp.status === 401 && tentativa === 0) {
-        // Tenta uma única vez com token forçado
-        return chamarApi(parametros, 1);
-      }
-      if (resp.status === 401) {
-        throw new Error('Sessão expirada. Faça login novamente.');
-      }
+      if (resp.status === 401 && tentativa === 0) return chamarApi(parametros, 1);
+      if (resp.status === 401) throw new Error('Sessão expirada. Faça login novamente.');
 
       const dados = await lerJson(resp);
       return { ok: resp.ok, status: resp.status, dados };
     }
 
-    // ---------- Renderização dos cards ----------
+    // ---------- Lista de assinaturas ----------
 
     function renderizarAssinaturas(assinaturas) {
       contentEl.innerHTML = '';
@@ -417,244 +450,266 @@
         mostrarEstadoVazio('Você ainda não tem assinaturas.');
         return;
       }
-
-      assinaturas.forEach((a) => {
-        contentEl.appendChild(criarCard(a));
-      });
+      assinaturas.forEach((a) => contentEl.appendChild(criarCard(a)));
     }
 
     function criarCard(a) {
-      const card = criarElemento('div', 'card');
+      const est = estadoDe(a);
+      const card = el('div', 'card');
 
-      // Cabeçalho: título + badge
-      const header = criarElemento('div', 'card-header');
-      const title = criarElemento('div', 'card-title', a.nome || 'Assinatura');
-      header.appendChild(title);
+      const header = el('div', 'card-header');
+      header.appendChild(el('div', 'card-title', a.nome || 'Assinatura'));
+      header.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      card.appendChild(header);
 
-      // Descrição
-      if (a.descricao) {
-        const desc = criarElemento('div', 'card-desc', a.descricao);
-        card.appendChild(header);
-        card.appendChild(desc);
-      } else {
-        card.appendChild(header);
-      }
+      if (a.descricao) card.appendChild(el('div', 'card-desc', a.descricao));
 
-      // Preço
-      const moeda = a.moeda || 'BRL';
-      const preco = criarElemento('div', 'card-price',
-        `${formatarValor(a.valor, moeda)} / ${rotuloIntervalo(a.intervalo)}`);
-      card.appendChild(preco);
+      card.appendChild(el('div', 'card-price',
+        `${formatarValor(a.valor, a.moeda)} / ${rotuloIntervalo(a.intervalo)}`));
 
-      // Badge e botões conforme estado
-      const status = a.status;
-      const agendado = a.cancelar_no_fim_do_periodo === true;
-
-      let badgeClass = 'badge-gray';
-      let badgeText = 'Aguardando pagamento';
-      let mostrarCancelar = false;
-      let mostrarReativar = false;
-
-      if (status === 'active' && !agendado) {
-        badgeClass = 'badge-active';
-        badgeText = 'Ativa';
-        mostrarCancelar = true;
-      } else if (status === 'active' && agendado) {
-        badgeClass = 'badge-warning';
-        badgeText = 'Cancelamento agendado';
-        mostrarReativar = true;
-      } else if (status === 'past_due') {
-        badgeClass = 'badge-danger';
-        badgeText = 'Pagamento pendente';
-        mostrarCancelar = true;
-      } else if (status === 'canceled') {
-        badgeClass = 'badge-gray';
-        badgeText = 'Cancelada';
-      } else if (status === 'incomplete' || status === 'pending') {
-        badgeClass = 'badge-gray';
-        badgeText = 'Aguardando pagamento';
-      }
-
-      const badge = criarElemento('span', `badge ${badgeClass}`, badgeText);
-      header.appendChild(badge);
-
-      // Informações: criação e fim do período
-      const info = criarElemento('div', 'card-info');
-
+      const info = el('div', 'card-info');
       const colCriado = document.createElement('div');
-      colCriado.appendChild(criarElemento('strong', '', 'Criada em'));
+      colCriado.appendChild(el('strong', '', 'Criada em'));
       colCriado.appendChild(document.createTextNode(formatarData(a.criado_em)));
-
       const colFim = document.createElement('div');
-      const rotuloFim = agendado ? 'Acesso até' : 'Próxima renovação';
-      colFim.appendChild(criarElemento('strong', '', rotuloFim));
+      colFim.appendChild(el('strong', '', a.cancelar_no_fim_do_periodo ? 'Acesso até' : 'Próxima renovação'));
       colFim.appendChild(document.createTextNode(formatarData(a.periodo_fim)));
-
       info.appendChild(colCriado);
       info.appendChild(colFim);
       card.appendChild(info);
 
-      // Botão Cancelar (se aplicável)
-      if (mostrarCancelar) {
-        const btnCancelar = criarElemento('button', 'btn btn-danger', 'Cancelar assinatura');
-        btnCancelar.type = 'button';
-        btnCancelar.addEventListener('click', () => abrirModalCancelamento(a.id, btnCancelar));
-        card.appendChild(btnCancelar);
-      }
-
-      // Botão Reativar (se aplicável)
-      if (mostrarReativar) {
-        const btnReativar = criarElemento('button', 'btn btn-outline', 'Reativar assinatura');
-        btnReativar.type = 'button';
-        btnReativar.style.width = '100%';
-        btnReativar.style.marginTop = '12px';
-        btnReativar.addEventListener('click', () => reativarAssinatura(a.id, btnReativar));
-        card.appendChild(btnReativar);
-      }
+      const btn = el('button', 'btn btn-primary btn-block', 'Gerenciar assinatura');
+      btn.type = 'button';
+      btn.addEventListener('click', () => abrirGerenciar(a));
+      card.appendChild(btn);
 
       return card;
     }
 
-    // ---------- Modal de cancelamento ----------
-
-    function abrirModalCancelamento(id, botaoOrigem) {
-      if (cancelamentosEmAndamento.has(id)) return; // já em andamento
-      assinaturaSelecionadaParaCancelar = id;
-      modalOverlay.classList.add('active');
-
-      // Restaura estado do botão confirmar
-      modalBtnConfirm.disabled = false;
-      modalBtnBack.disabled = false;
-      modalBtnConfirm.textContent = 'Sim, cancelar';
-    }
-
-    function fecharModal() {
-      modalOverlay.classList.remove('active');
-      assinaturaSelecionadaParaCancelar = null;
-    }
-
-    async function confirmarCancelamento() {
-      const id = assinaturaSelecionadaParaCancelar;
-      if (!id || cancelamentosEmAndamento.has(id)) return;
-
-      // Trava geral e por assinatura
-      cancelamentosEmAndamento.add(id);
-      modalBtnConfirm.disabled = true;
-      modalBtnBack.disabled = true;
-
-      // Spinner no botão confirmar
-      modalBtnConfirm.innerHTML = '';
-      const spinner = criarElemento('span', 'spinner spinner-sm');
-      spinner.style.display = 'inline-block';
-      modalBtnConfirm.appendChild(spinner);
-      modalBtnConfirm.appendChild(document.createTextNode(' Cancelando...'));
-
-      try {
-        const { ok, dados } = await chamarApi({ api: 'cancel-subscription', id });
-
-        if (!ok || dados.success !== true) {
-          throw new Error(dados.error || 'Não foi possível cancelar a assinatura.');
-        }
-
-        // Sucesso
-        fecharModal();
-        mostrarToast(dados.mensagem || 'Assinatura cancelada com sucesso.', 'success');
-        await carregarAssinaturas();
-      } catch (err) {
-        // Erro: mantém modal aberto e destrava botões
-        mostrarToast(err.message, 'error');
-      } finally {
-        cancelamentosEmAndamento.delete(id);
-        modalBtnConfirm.disabled = false;
-        modalBtnBack.disabled = false;
-        modalBtnConfirm.textContent = 'Sim, cancelar';
-      }
-    }
-
-    // ---------- Reativação ----------
-
-    async function reativarAssinatura(id, botao) {
-      if (cancelamentosEmAndamento.has(id)) return;
-      cancelamentosEmAndamento.add(id);
-
-      const textoOriginal = botao.textContent;
-      botao.disabled = true;
-      botao.innerHTML = '';
-      const spinner = criarElemento('span', 'spinner spinner-sm');
-      spinner.style.display = 'inline-block';
-      botao.appendChild(spinner);
-      botao.appendChild(document.createTextNode(' Reativando...'));
-
-      try {
-        const { ok, dados } = await chamarApi({ api: 'reactivate-subscription', id });
-        if (!ok || dados.success !== true) {
-          throw new Error(dados.error || 'Não foi possível reativar a assinatura.');
-        }
-        mostrarToast(dados.mensagem || 'Assinatura reativada com sucesso.', 'success');
-        await carregarAssinaturas();
-      } catch (err) {
-        mostrarToast(err.message, 'error');
-      } finally {
-        cancelamentosEmAndamento.delete(id);
-        botao.disabled = false;
-        botao.textContent = textoOriginal;
-      }
-    }
-
-    // ---------- Carregamento da lista ----------
-
     async function carregarAssinaturas() {
-      // Exibe spinner de primeira carga
       loadingEl.style.display = 'block';
       contentEl.innerHTML = '';
-
       try {
         const { ok, dados } = await chamarApi({ api: 'list-subscriptions' });
-
         if (!ok || dados.success !== true) {
           throw new Error(dados.error || 'Não foi possível carregar suas assinaturas.');
         }
-
         renderizarAssinaturas(dados.assinaturas);
       } catch (err) {
-        // Mensagem de sessão expirada tem estilo próprio
-        if (err.message.includes('Sessão expirada')) {
-          mostrarEstadoVazio('Sessão expirada. Faça login novamente.');
-        } else {
-          mostrarEstadoVazio(err.message);
-        }
+        mostrarEstadoVazio(err.message);
       } finally {
         loadingEl.style.display = 'none';
       }
     }
 
+    // ---------- Painel Gerenciar assinatura ----------
+
+    function fecharGerenciar() {
+      if (gerenciandoId && emAndamento.has(gerenciandoId)) return; // não fecha durante a requisição
+      manageOverlay.classList.remove('active');
+      manageBox.innerHTML = '';
+      gerenciandoId = null;
+      confirmandoCancelar = false;
+    }
+
+    // Abre o painel e busca os detalhes completos no servidor
+    async function abrirGerenciar(resumo) {
+      gerenciandoId = resumo.id;
+      confirmandoCancelar = false;
+      manageOverlay.classList.add('active');
+      mostrarCarregandoPainel(resumo);
+      await carregarDetalhes(resumo.id, resumo);
+    }
+
+    function mostrarCarregandoPainel(resumo) {
+      manageBox.innerHTML = '';
+      const head = el('div', 'manage-head');
+      head.appendChild(el('h3', '', resumo.nome || 'Assinatura'));
+      manageBox.appendChild(head);
+      const load = el('div', 'manage-loading');
+      load.appendChild(el('div', 'spinner'));
+      manageBox.appendChild(load);
+    }
+
+    async function carregarDetalhes(id, resumo) {
+      try {
+        const { ok, dados } = await chamarApi({ api: 'subscription-details', id });
+        if (id !== gerenciandoId) return; // painel foi fechado/trocado
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível carregar os detalhes.');
+        }
+        renderizarPainel(dados.assinatura);
+      } catch (err) {
+        if (id !== gerenciandoId) return;
+        renderizarErroPainel(resumo, err.message);
+      }
+    }
+
+    function renderizarErroPainel(resumo, mensagem) {
+      manageBox.innerHTML = '';
+      manageBox.appendChild(el('h3', '', resumo.nome || 'Assinatura'));
+      manageBox.appendChild(el('p', '', mensagem));
+      const acoes = el('div', 'modal-actions');
+      const bFechar = el('button', 'btn btn-outline', 'Fechar');
+      bFechar.type = 'button';
+      bFechar.addEventListener('click', fecharGerenciar);
+      const bTentar = el('button', 'btn btn-primary', 'Tentar de novo');
+      bTentar.type = 'button';
+      bTentar.addEventListener('click', () => {
+        mostrarCarregandoPainel(resumo);
+        carregarDetalhes(resumo.id, resumo);
+      });
+      acoes.appendChild(bFechar);
+      acoes.appendChild(bTentar);
+      manageBox.appendChild(acoes);
+    }
+
+    function itemInfo(rotulo, valor) {
+      const d = el('div', 'manage-item', rotulo);
+      d.appendChild(el('strong', '', valor));
+      return d;
+    }
+
+    function renderizarPainel(a) {
+      const est = estadoDe(a);
+      const trava = emAndamento.has(a.id);
+      manageBox.innerHTML = '';
+
+      // Cabeçalho
+      const head = el('div', 'manage-head');
+      head.appendChild(el('h3', '', a.nome || 'Assinatura'));
+      head.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      manageBox.appendChild(head);
+      manageBox.appendChild(el('div', 'manage-sub', a.descricao || ' '));
+
+      // Valor completo cobrado por período (automático, vindo do Stripe)
+      const total = el('div', 'manage-total');
+      total.appendChild(el('small', '', `Valor completo por ${rotuloIntervalo(a.intervalo)}`));
+      const valor = el('div', 'valor', formatarValor(a.valor_cobrado, a.moeda));
+      valor.appendChild(el('span', '', ` / ${rotuloIntervalo(a.intervalo)}`));
+      total.appendChild(valor);
+      manageBox.appendChild(total);
+
+      // Informações
+      const grid = el('div', 'manage-grid');
+      grid.appendChild(itemInfo('Total já pago', formatarValor(a.total_pago, a.moeda)));
+      grid.appendChild(itemInfo(a.cancelar_no_fim_do_periodo ? 'Acesso até' : 'Próxima renovação', formatarData(a.periodo_fim)));
+      grid.appendChild(itemInfo('Criada em', formatarData(a.criado_em)));
+      grid.appendChild(itemInfo('Cartão', a.cartao && a.cartao.final
+        ? `${String(a.cartao.marca || '').toUpperCase()} •••• ${a.cartao.final}` : '—'));
+      manageBox.appendChild(grid);
+
+      // Histórico de pagamentos
+      if (Array.isArray(a.faturas) && a.faturas.length > 0) {
+        manageBox.appendChild(el('div', 'manage-section', 'Histórico de pagamentos'));
+        a.faturas.forEach((f) => {
+          const linha = el('div', 'fatura');
+          const esq = document.createElement('div');
+          esq.appendChild(document.createTextNode(formatarData(f.data)));
+          esq.appendChild(el('small', '', rotuloStatusFatura(f.status)));
+          linha.appendChild(esq);
+          linha.appendChild(el('div', 'v', formatarValor(f.valor, f.moeda || a.moeda)));
+          manageBox.appendChild(linha);
+        });
+      }
+
+      // Ações
+      const acoes = el('div', 'manage-actions');
+
+      if (est.cancelar && confirmandoCancelar) {
+        // Confirmação dentro do próprio painel
+        const box = el('div', 'confirm-box');
+        box.appendChild(el('p', '', est.naoPaga
+          ? 'Esta assinatura ainda não foi paga. Ela será cancelada agora.'
+          : 'Cancelar esta assinatura? Você continua com acesso até o fim do período atual.'));
+        const linhaAcoes = el('div', 'modal-actions');
+        const bVoltar = el('button', 'btn btn-outline', 'Voltar');
+        bVoltar.type = 'button';
+        bVoltar.disabled = trava;
+        bVoltar.addEventListener('click', () => { confirmandoCancelar = false; renderizarPainel(a); });
+        const bSim = el('button', 'btn btn-danger', 'Sim, cancelar');
+        bSim.type = 'button';
+        bSim.disabled = trava;
+        if (trava) botaoComSpinner(bSim, 'Cancelando...');
+        bSim.addEventListener('click', () => executarAcao(a, 'cancel-subscription', bSim, 'Cancelando...'));
+        linhaAcoes.appendChild(bVoltar);
+        linhaAcoes.appendChild(bSim);
+        box.appendChild(linhaAcoes);
+        acoes.appendChild(box);
+      } else {
+        if (est.cancelar) {
+          const bCancelar = el('button', 'btn btn-danger btn-block', 'Cancelar assinatura');
+          bCancelar.type = 'button';
+          bCancelar.addEventListener('click', () => { confirmandoCancelar = true; renderizarPainel(a); });
+          acoes.appendChild(bCancelar);
+        }
+        if (est.reativar) {
+          const bReativar = el('button', 'btn btn-primary btn-block', 'Reativar assinatura');
+          bReativar.type = 'button';
+          bReativar.disabled = trava;
+          if (trava) botaoComSpinner(bReativar, 'Reativando...');
+          bReativar.addEventListener('click', () => executarAcao(a, 'reactivate-subscription', bReativar, 'Reativando...'));
+          acoes.appendChild(bReativar);
+        }
+        const bFechar = el('button', 'btn btn-outline btn-block', 'Fechar');
+        bFechar.type = 'button';
+        bFechar.addEventListener('click', fecharGerenciar);
+        acoes.appendChild(bFechar);
+      }
+      manageBox.appendChild(acoes);
+    }
+
+    // Cancelar ou reativar: botão travado com spinner até a API responder
+    async function executarAcao(a, rota, botao, textoCarregando) {
+      const id = a.id;
+      if (emAndamento.has(id)) return; // trava contra duplo clique
+
+      emAndamento.add(id);
+      manageBox.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      botaoComSpinner(botao, textoCarregando);
+
+      try {
+        const { ok, dados } = await chamarApi({ api: rota, id });
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível concluir a ação.');
+        }
+        mostrarToast(dados.mensagem || 'Pronto!', 'success');
+        confirmandoCancelar = false;
+        emAndamento.delete(id);
+        // Atualiza o painel com os dados novos e a lista ao fundo
+        if (gerenciandoId === id) {
+          mostrarCarregandoPainel(a);
+          await carregarDetalhes(id, a);
+        }
+        carregarAssinaturasSilencioso();
+      } catch (err) {
+        emAndamento.delete(id);
+        mostrarToast(err.message, 'error');
+        // Destrava e mostra o painel de novo para tentar outra vez
+        if (gerenciandoId === id) renderizarPainel(a);
+      }
+    }
+
+    // Recarrega a lista sem apagar a tela (atualiza ao fundo)
+    async function carregarAssinaturasSilencioso() {
+      try {
+        const { ok, dados } = await chamarApi({ api: 'list-subscriptions' });
+        if (ok && dados.success === true) renderizarAssinaturas(dados.assinaturas);
+      } catch (e) { /* mantém a lista atual */ }
+    }
+
     // ---------- Eventos ----------
 
-    modalBtnBack.addEventListener('click', () => {
-      if (modalBtnBack.disabled) return;
-      fecharModal();
-    });
-
-    modalBtnConfirm.addEventListener('click', () => {
-      if (modalBtnConfirm.disabled) return;
-      confirmarCancelamento();
-    });
-
-    // Fecha o modal clicando no overlay (fora da caixa), se não estiver travado
-    modalOverlay.addEventListener('click', (e) => {
-      if (e.target === modalOverlay && !modalBtnBack.disabled) {
-        fecharModal();
-      }
+    manageOverlay.addEventListener('click', (e) => {
+      if (e.target === manageOverlay) fecharGerenciar();
     });
 
     btnRefresh.addEventListener('click', () => {
       btnRefresh.disabled = true;
-      carregarAssinaturas().finally(() => {
-        btnRefresh.disabled = false;
-      });
+      carregarAssinaturas().finally(() => { btnRefresh.disabled = false; });
     });
 
-    // ---------- Autenticação ----------
+    // ---------- Autenticação (obrigatória) ----------
 
     onAuthStateChanged(auth, (user) => {
       if (user) {
