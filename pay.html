@@ -342,11 +342,25 @@
       return intervalo || '';
     }
 
-    function rotuloStatusFatura(s) {
-      if (s === 'paid') return 'Paga';
-      if (s === 'open') return 'Em aberto';
-      if (s === 'uncollectible') return 'Não cobrada';
-      return s || '';
+    function rotuloStatusFatura(st) {
+      if (st === 'paid') return 'Paga';
+      if (st === 'pending') return 'Pendente';
+      if (st === 'failed') return 'Recusada';
+      if (st === 'canceled') return 'Cancelada';
+      return st || '';
+    }
+
+    function rotuloTipo(t) {
+      if (t === 'initial_payment') return 'Pagamento inicial';
+      if (t === 'subscription_renewal') return 'Renovação';
+      if (t === 'one_time_payment') return 'Pagamento único';
+      return '';
+    }
+
+    function rotuloMetodo(m) {
+      if (m === 'pix') return 'PIX';
+      if (m === 'card') return 'Cartão';
+      return '';
     }
 
     function mostrarToast(mensagem, tipo) {
@@ -382,24 +396,34 @@
       botao.appendChild(document.createTextNode(' ' + texto));
     }
 
-    // Estado visual e ações possíveis de uma assinatura
+    // Estado visual e ações possíveis, a partir do padrão novo da API:
+    // paid / active / pending / failed / canceled (método fica em payment_method)
     function estadoDe(a) {
       const agendado = a.cancelar_no_fim_do_periodo === true;
-      const ativa = a.status === 'active' || a.status === 'trialing';
-      let r = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: false, reativar: false, naoPaga: false };
+      const base = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: false, reativar: false, naoPaga: false };
 
-      if (ativa && !agendado) {
-        r = { classe: 'badge-active', texto: a.status === 'trialing' ? 'Período de teste' : 'Ativa', cancelar: true, reativar: false, naoPaga: false };
-      } else if (ativa && agendado) {
-        r = { classe: 'badge-warning', texto: 'Cancelamento agendado', cancelar: false, reativar: true, naoPaga: false };
-      } else if (a.status === 'past_due') {
-        r = { classe: 'badge-danger', texto: 'Pagamento pendente', cancelar: true, reativar: false, naoPaga: false };
-      } else if (a.status === 'canceled') {
-        r = { classe: 'badge-gray', texto: 'Cancelada', cancelar: false, reativar: false, naoPaga: false };
-      } else if (a.status === 'aguardando_pagamento') {
-        r = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: true, reativar: false, naoPaga: true };
+      if (a.canceled === true) {
+        return Object.assign(base, { texto: 'Cancelada' });
       }
-      return r;
+      if (a.active === true && agendado) {
+        return Object.assign(base, { classe: 'badge-warning', texto: 'Cancelamento agendado', reativar: true });
+      }
+      if (a.failed === true) {
+        // Cobrança recusada: se já houve assinatura no Stripe pode cancelar
+        return Object.assign(base, { classe: 'badge-danger', texto: 'Pagamento recusado', cancelar: a.status === 'past_due' });
+      }
+      if (a.active === true) {
+        return Object.assign(base, {
+          classe: 'badge-active',
+          texto: a.status === 'trialing' ? 'Período de teste' : 'Ativa',
+          cancelar: true
+        });
+      }
+      if (a.paid === true) {
+        return Object.assign(base, { classe: 'badge-active', texto: 'Paga' });
+      }
+      // Pendente: só dá para cancelar aqui se ainda não existe cobrança no Stripe
+      return Object.assign(base, { naoPaga: true, cancelar: a.status === 'aguardando_pagamento' });
     }
 
     // ---------- Comunicação com a API ----------
@@ -595,8 +619,9 @@
       grid.appendChild(itemInfo('Total já pago', formatarValor(a.total_pago, a.moeda)));
       grid.appendChild(itemInfo(a.cancelar_no_fim_do_periodo ? 'Acesso até' : 'Próxima renovação', formatarData(a.periodo_fim)));
       grid.appendChild(itemInfo('Criada em', formatarData(a.criado_em)));
-      grid.appendChild(itemInfo('Cartão', a.cartao && a.cartao.final
-        ? `${String(a.cartao.marca || '').toUpperCase()} •••• ${a.cartao.final}` : '—'));
+      grid.appendChild(itemInfo('Método de pagamento', a.cartao && a.cartao.final
+        ? `${String(a.cartao.marca || '').toUpperCase()} •••• ${a.cartao.final}`
+        : (rotuloMetodo(a.payment_method) || '—')));
       manageBox.appendChild(grid);
 
       // Histórico de pagamentos
@@ -606,7 +631,7 @@
           const linha = el('div', 'fatura');
           const esq = document.createElement('div');
           esq.appendChild(document.createTextNode(formatarData(f.data)));
-          esq.appendChild(el('small', '', rotuloStatusFatura(f.status)));
+          esq.appendChild(el('small', '', [rotuloStatusFatura(f.status), rotuloTipo(f.tipo)].filter(Boolean).join(' · ')));
           linha.appendChild(esq);
           linha.appendChild(el('div', 'v', formatarValor(f.valor, f.moeda || a.moeda)));
           manageBox.appendChild(linha);
