@@ -39,6 +39,12 @@ button.alt{background:var(--card);color:var(--ink)}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .msg{color:var(--mute);font-size:.85rem;text-align:center;max-width:36ch;margin-top:14px;line-height:1.4}
 .err{color:var(--accent)}
+.help{background:var(--card);border-radius:12px;padding:14px 16px;width:min(92vw,420px);margin-top:14px;font-size:.92rem;line-height:1.5}
+.help[hidden]{display:none}
+.help h2{font-size:1rem;margin:0 0 8px}
+.help ol{margin:0;padding-left:20px}
+.help code{background:var(--bg);border-radius:6px;padding:2px 6px;font-size:.85rem;word-break:break-all}
+.diag{color:var(--mute);font-size:.75rem;margin-top:10px;text-align:center;max-width:40ch}
 </style>
 </head>
 <body>
@@ -60,6 +66,16 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <button class="alt" id="bCal" disabled>Recalibrar</button>
   <button class="alt" id="bFlip" disabled>Inverter direção</button>
 </div>
+<div class="help" id="help" hidden>
+  <h2>Ative o magnetômetro no Chrome</h2>
+  <ol>
+    <li>Abra esta página no <b>Chrome para Android</b>.</li>
+    <li>Em uma nova aba, digite <code>chrome://flags/#enable-generic-sensor-extra-classes</code></li>
+    <li>Mude para <b>Enabled</b> e toque em <b>Relaunch</b>.</li>
+    <li>Abra este arquivo de novo e toque em Iniciar.</li>
+    <li>Se aparecer erro de permissão: Chrome &gt; Configurações &gt; Configurações do site &gt; <b>Sensores de movimento</b> &gt; Permitir.</li>
+  </ol>
+</div>
 <p class="msg" id="msg">Ao iniciar, deixe o ímã longe por 1 segundo para calibrar. Segure o celular parado: girar o aparelho muda o campo da Terra, então recalibre se o ponto vagar sozinho.</p>
 
 <script>
@@ -72,6 +88,13 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
   function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
   function fmt(v){return (v>=0?'+':'')+v.toFixed(0)}
+
+  (function(){
+    var d=document.createElement('p');
+    d.className='diag';
+    d.textContent='Diagnóstico: Magnetometer '+(('Magnetometer' in window)?'disponível':'indisponível')+' · contexto seguro: '+(window.isSecureContext?'sim':'não');
+    document.body.appendChild(d);
+  })();
 
   function startCalib(){calib=[];calibrating=true;base=null;$('status').textContent='Calibrando… afaste o ímã';}
 
@@ -93,8 +116,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
   function start(){
     if(!('Magnetometer' in window)){
-      $('status').innerHTML='<span class="err">Sensor não disponível</span>';
-      $('msg').textContent='Este navegador não expõe o magnetômetro. Abra no Chrome para Android (iPhone e Firefox não suportam).';
+      $('status').innerHTML='<span class="err">Magnetômetro desativado neste navegador</span>';
+      $('help').hidden=false;
+      $('msg').textContent='No Chrome, o magnetômetro vem desligado por padrão. Siga os passos acima. iPhone (Safari) e Firefox não têm esse sensor.';
       return;
     }
     try{
@@ -103,9 +127,11 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       sensor.addEventListener('error',function(e){
         var n=e.error&&e.error.name;
         $('status').innerHTML='<span class="err">Erro no sensor</span>';
+        $('help').hidden=false;
+        $('bStart').disabled=false;
         $('msg').textContent=n==='NotAllowedError'
-          ?'Permissão negada. Se a página estiver dentro de outro app ou moldura, abra o link direto no Chrome e permita "Sensores de movimento".'
-          :'Não foi possível ler o magnetômetro neste aparelho.';
+          ?'Permissão negada. Libere "Sensores de movimento" nas configurações do site (último passo acima).'
+          :'Não foi possível ler o magnetômetro. Seu aparelho pode não ter esse sensor.';
       });
       sensor.start();
       startCalib();
