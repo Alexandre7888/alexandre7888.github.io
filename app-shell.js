@@ -168,12 +168,12 @@
   };
 
   // ⭐ Para mudar o endereço do Kloewa Pay, altere só a linha "pay" abaixo (e os caminhos em DETECT).
-  const ROUTES = { home: "/", developer: "/developer/", notifications: "/notificacoes", pay: "/assinaturas" };
+  const ROUTES = { home: "/", developer: "/developer/", notifications: "/notificacoes", pay: "/pay" };
   const DETECT = { 
     home: ["/", "/index.html", "/home"], 
     developer: ["/developer", "/developer/", "/developer/index.html", "/dev"],
     notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"],
-    pay: ["/assinaturas", "/assinaturas.html", "/pay", "/pay/index.html"]
+    pay: ["/pay", "/pay.html", "/pay", "/pay"]
   };
 
   const FIREBASE_CONFIG = {
