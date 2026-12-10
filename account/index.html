@@ -118,7 +118,6 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
   <div class="sidebar-nav">
     <button class="nav-circle-btn active" id="navDispositivos" onclick="mudarAba('dispositivos')">Dispositivos</button>
     <button class="nav-circle-btn" id="navChaves" onclick="mudarAba('chaves')">Chaves de Acesso</button>
-    <button class="nav-circle-btn" id="navQr" onclick="mudarAba('qr')">Ler QR Code</button>
   </div>
 </div>
 
@@ -167,22 +166,6 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
       </div>
     </div>
   </div>
-
-  <div id="aba-qr" class="hidden">
-    <div class="card">
-      <h2>Ler QR Code</h2>
-      <div class="qr-container">
-        <div class="wifi-alert" id="wifiAlert">
-          <h3><svg viewBox="0 0 24 24" width="18" height="18" stroke="#f59e0b" fill="none" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> Rede Wi-Fi Detectada</h3>
-          <p>Este código é de uma rede Wi-Fi. Abra as configurações do seu dispositivo para se conectar.</p>
-          <button class="btn btn-outline" onclick="abrirConfigWifi()" style="width: auto; margin-top: 10px;">Abrir Configurações</button>
-        </div>
-        <p style="color: var(--text-2); margin-bottom: 20px;" id="qrInstrucao">Aponte a câmera do seu dispositivo para o QR Code.</p>
-        <div class="qr-reader-box" id="readerAccount"></div>
-        <button class="btn btn-primary" id="btnIniciarCamera" style="margin-top: 10px;">Abrir Câmera</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <div id="modalOverlay">
@@ -215,6 +198,12 @@ const auth = firebase.auth();
 const $ = (id) => document.getElementById(id);
 let html5QrCodeAccount = null;
 
+// Detecta se é um dispositivo móvel (celular/tablet) para permitir QR Code
+function isMobileDevice() {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+}
+
 function arrayBufferToBase64(buffer) {
   let binary = '';
   const bytes = new Uint8Array(buffer);
@@ -222,20 +211,17 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
-// ⭐ A FUNÇÃO MÁGICA QUE RESOLVE O PROBLEMA
-// Extrai a chave usando a API nativa do navegador (funciona em 100% dos aparelhos)
+// Extrai a chave pública usando API nativa do navegador
 async function exportPublicKeyJwk(credential) {
   const publicKeyBuffer = credential.response.getPublicKey();
   if (!publicKeyBuffer) throw new Error("Não foi possível extrair a chave pública.");
-  
-  // Tentamos importar como EC (P-256) primeiro. Se for, exporta como EC.
+
   try {
     const keyEC = await crypto.subtle.importKey(
       "spki", publicKeyBuffer, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]
     );
     return await crypto.subtle.exportKey("jwk", keyEC);
   } catch (e) {
-    // Se falhar, tentamos como RSA.
     try {
       const keyRSA = await crypto.subtle.importKey(
         "spki", publicKeyBuffer, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, true, ["verify"]
@@ -273,7 +259,6 @@ function mudarAba(aba) {
   document.querySelectorAll('.nav-circle-btn').forEach(b => b.classList.remove('active'));
   $("aba-dispositivos").classList.add('hidden');
   $("aba-chaves").classList.add('hidden');
-  $("aba-qr").classList.add('hidden');
 
   if (aba === 'dispositivos') {
     $("navDispositivos").classList.add('active');
@@ -282,43 +267,21 @@ function mudarAba(aba) {
     $("navChaves").classList.add('active');
     $("aba-chaves").classList.remove('hidden');
     carregarChaves();
-  } else if (aba === 'qr') {
-    $("navQr").classList.add('active');
-    $("aba-qr").classList.remove('hidden');
-    $("wifiAlert").style.display = 'none';
-    if (html5QrCodeAccount) {
-       html5QrCodeAccount.stop().catch(()=>{});
-       $("readerAccount").style.display = 'none';
-    }
   }
   if (window.innerWidth < 800) $("overlay").click();
 }
 
+// Processa QR Code (apenas em mobile, via URL ?authid=)
 function processarQRCode(texto) {
   if (html5QrCodeAccount) html5QrCodeAccount.stop().catch(() => {});
-  $("readerAccount").style.display = 'none';
-  if (texto.startsWith('WIFI:')) { $("wifiAlert").style.display = 'block'; $("qrInstrucao").style.display = 'none'; return; }
   if (texto.includes('authid=')) {
     const urlParams = new URLSearchParams(texto.split('?')[1]);
     const authId = urlParams.get('authid');
-    if (authId) { $("wifiAlert").style.display = 'none'; $("qrInstrucao").style.display = 'block'; confirmarAuthAccount(authId); return; }
+    if (authId) { confirmarAuthAccount(authId); return; }
   }
-  if (texto.startsWith('http://') || texto.startsWith('https://')) { window.open(texto, '_blank'); return; }
-  if (texto.length === 90) { $("wifiAlert").style.display = 'none'; $("qrInstrucao").style.display = 'block'; confirmarAuthAccount(texto); return; }
+  if (texto.length === 90) { confirmarAuthAccount(texto); return; }
   alert("Código não reconhecido: " + texto);
 }
-
-function abrirConfigWifi() {
-  if (navigator.userAgent.includes('Android')) { window.location.href = 'intent://settings/wifi#Intent;end'; } 
-  else { alert("Vá até as configurações do seu dispositivo e conecte-se à rede Wi-Fi."); }
-}
-
-$("btnIniciarCamera").onclick = () => {
-  $("readerAccount").style.display = 'block'; $("wifiAlert").style.display = 'none'; $("qrInstrucao").style.display = 'block';
-  if (html5QrCodeAccount) html5QrCodeAccount.stop().catch(() => {});
-  html5QrCodeAccount = new Html5Qrcode("readerAccount");
-  html5QrCodeAccount.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, (textoLido) => { processarQRCode(textoLido); }, () => {}).catch(err => alert("Erro ao abrir a câmera: " + err));
-};
 
 async function confirmarAuthAccount(authId) {
   showStatus("Solicitando biometria...", "info");
@@ -334,7 +297,7 @@ async function confirmarAuthAccount(authId) {
       body: JSON.stringify({ authId, tokenid, webauthnId: credential.id, credentialResponse })
     });
     const data = await res.json();
-    if (data.ok) { showStatus("Transferência concluída!", "ok"); setTimeout(() => { window.location.href = '/account/'; }, 2000); } 
+    if (data.ok) { showStatus("Transferência concluída!", "ok"); setTimeout(() => { window.location.href = '/account/'; }, 2000); }
     else { throw new Error(data.erro || "Erro desconhecido"); }
   } catch (error) { showStatus("Erro: " + error.message, "err"); }
 }
@@ -363,10 +326,11 @@ auth.onAuthStateChanged(async (user) => {
     $("loading").classList.add("hidden"); $("app").classList.remove("hidden");
     renderDispositivos(listRes.devices || [], meuDeviceKey);
 
+    // Se houver authid na URL, processa o fluxo de autenticação por QR Code
+    // (a leitura do QR Code em si só é oferecida em dispositivos móveis)
     const urlParams = new URLSearchParams(window.location.search);
     const authIdFromUrl = urlParams.get('authid');
-    if (authIdFromUrl) { mudarAba('qr'); confirmarAuthAccount(authIdFromUrl); } 
-    else if (window.location.hash === "#qr") { mudarAba('qr'); }
+    if (authIdFromUrl) { confirmarAuthAccount(authIdFromUrl); }
   } catch (e) { showStatus(e.message, "err"); }
 });
 
