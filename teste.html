@@ -1,170 +1,160 @@
 <!DOCTYPE html>
-<html lang="pt-br" data-theme="dark">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-  <title>kloewa · Plataforma</title>
-  <link rel="icon" type="image/png" href="https://api.codehub.giize.com/assets/icon.png">
-  <link rel="manifest" id="appManifest" href="https://proud-flower-677b.braatzjunioralexandre5.workers.dev/manifest.json">
-  <meta name="theme-color" content="#0a0e1a">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seguidor de Ímã Físico</title>
   <style>
-    *{margin:0;padding:0;box-sizing:border-box}
-    :root, html[data-theme="dark"]{--bg-1:#0a0e1a;--bg-2:#05070f;--surface:#101626;--surface-2:#151c30;--border:#1f2a44;--text:#e8eef8;--text-2:#8fa0bd;--accent:#4f8cff;--shadow:rgba(0,0,0,0.55);}
-    html[data-theme="light"]{--bg-1:#f7f9fc;--bg-2:#eef2f8;--surface:#ffffff;--surface-2:#f5f8fd;--border:#e2e8f2;--text:#0f172a;--text-2:#5b6b85;--accent:#2563eb;--shadow:rgba(15,23,42,0.08);}
-    body{background:radial-gradient(circle at 30% 20%,var(--bg-1),var(--bg-2));font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;color:var(--text);min-height:100vh;display:flex;flex-direction:column;transition:background .4s ease,color .3s ease;}
-    .content-wrap{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px;margin-top:20px;width:100%;}
-    .apps-container { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 24px; }
-    .apps-header { text-align: center; margin-bottom: 10px; }
-    .apps-header h1 { font-size: 2rem; color: var(--text); margin-bottom: 8px; }
-    .apps-header p { color: var(--text-2); font-size: 1rem; margin-bottom: 20px; }
-    .search-bar { width: 100%; max-width: 500px; margin: 0 auto; position: relative; }
-    .search-bar input { width: 100%; padding: 14px 20px 14px 48px; border-radius: 30px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 1rem; outline: none; transition: 0.2s; box-shadow: 0 4px 12px var(--shadow); }
-    .search-bar input:focus { border-color: var(--accent); box-shadow: 0 4px 20px rgba(79,140,255,0.2); }
-    .search-bar svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; stroke: var(--text-2); fill: none; stroke-width: 2; }
-    .apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }
-    .app-card { background: var(--surface); border-radius: 20px; padding: 24px; border: 1px solid var(--border); text-align: center; box-shadow: 0 8px 24px var(--shadow); transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); cursor: pointer; text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-    .app-card:hover { transform: translateY(-6px); border-color: var(--accent); box-shadow: 0 12px 30px rgba(79, 140, 255, 0.15); }
-    .app-icon { width: 64px; height: 64px; border-radius: 16px; background: rgba(79, 140, 255, 0.1); display: flex; align-items: center; justify-content: center; color: var(--accent); transition: 0.3s; }
-    .app-card:hover .app-icon { background: var(--accent); color: #fff; transform: scale(1.1) rotate(-5deg); }
-    .app-icon svg { width: 32px; height: 32px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .app-title { font-size: 1.1rem; font-weight: 600; color: var(--text); }
-    .app-desc { font-size: 0.8rem; color: var(--text-2); line-height: 1.4; }
-    .empty-state { text-align: center; color: var(--text-2); grid-column: 1/-1; padding: 40px; display: none; }
-    
-    /* Container para o botão do Kloewa */
-    .kloewa-auth-container {
-      position: absolute;
-      top: 20px;
-      right: 20px;
-      z-index: 1000;
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #090d16;
+      color: #f8fafc;
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    .arena {
+      width: 300px;
+      height: 300px;
+      border: 2px solid #1e293b;
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: radial-gradient(circle, #1e293b 0%, #090d16 75%);
+    }
+
+    .particula {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #2563eb);
+      box-shadow: 0 0 25px #38bdf8;
+      transition: transform 0.08s linear;
+      will-change: transform;
+    }
+
+    .controles {
+      margin-top: 24px;
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      padding: 12px 20px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    #btnIniciar { background-color: #22c55e; color: #052e16; }
+    #btnCalibrar { background-color: #3b82f6; color: white; display: none; }
+
+    #leituras {
+      margin-top: 16px;
+      font-family: monospace;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      text-align: center;
     }
   </style>
 </head>
 <body>
 
-  <!-- ⭐ BOTÃO DO KLOEWA NO CANTO SUPERIOR -->
-  <div class="kloewa-auth-container" id="kloewa-btn-container"></div>
-
-  <div class="content-wrap">
-    <div class="apps-container">
-      <div class="apps-header">
-        <h1>Meus Aplicativos</h1>
-        <p>Escolha uma ferramenta para começar a trabalhar.</p>
-        <div class="search-bar">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="searchInput" placeholder="Pesquisar aplicativo..." onkeyup="filtrarApps()">
-        </div>
-      </div>
-
-      <div class="apps-grid" id="appsGrid">
-        <a href="/workspace/" class="app-card" data-name="workspace arquivos drive upload nuvem">
-          <div class="app-icon"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
-          <div class="app-title">Workspace</div>
-          <div class="app-desc">Armazene e gerencie seus arquivos e fotos na nuvem.</div>
-        </a>
-        <a href="/developer/" class="app-card" data-name="api tokens desenvolvedor chaves">
-          <div class="app-icon"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
-          <div class="app-title">API & Tokens</div>
-          <div class="app-desc">Crie e gerencie chaves de acesso para suas integrações.</div>
-        </a>
-        <a href="/kyc" class="app-card" data-name="kyc identidade verificacao documentos">
-          <div class="app-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h2"/><path d="M15 12h2"/><path d="M7 16h10"/></svg></div>
-          <div class="app-title">Verificação KYC</div>
-          <div class="app-desc">Valide documentos de identidade com Inteligência Artificial.</div>
-        </a>
-        <a href="/notificacoes" class="app-card" data-name="notificacoes push alertas">
-          <div class="app-icon"><svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
-          <div class="app-title">Notificações</div>
-          <div class="app-desc">Gerencie seus alertas e envios push.</div>
-        </a>
-        <div class="empty-state" id="emptyState">Nenhum aplicativo encontrado.</div>
-      </div>
-    </div>
+  <div class="arena">
+    <div class="particula" id="bola"></div>
   </div>
 
+  <div class="controles">
+    <button id="btnIniciar">Ligar Sensor Magnético</button>
+    <button id="btnCalibrar">Zerar / Calibrar Ambiente</button>
+  </div>
+
+  <div id="leituras">Aguardando ativação...</div>
+
   <script>
-    window.WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
-  </script>
+    const bola = document.getElementById('bola');
+    const btnIniciar = document.getElementById('btnIniciar');
+    const btnCalibrar = document.getElementById('btnCalibrar');
+    const leituras = document.getElementById('leituras');
 
-  <script src="/app-shell.js"></script>
+    let sensor = null;
+    // Guarda o campo magnético natural da Terra para isolar apenas o ímã
+    let baseX = 0, baseY = 0, baseZ = 0;
+    let atualX = 0, atualY = 0, atualZ = 0;
+    let calibrado = false;
 
-  <script>
-    if (typeof AppShell !== "undefined") {
-      try { new AppShell().mount(); } catch (e) { console.error("[kloewa] AppShell.mount():", e.message); }
+    function calibrar() {
+      baseX = atualX;
+      baseY = atualY;
+      baseZ = atualZ;
+      calibrado = true;
     }
 
-    function filtrarApps() {
-      const termo = document.getElementById('searchInput').value.toLowerCase();
-      const cards = document.querySelectorAll('.app-card');
-      let encontrou = 0;
-      cards.forEach(card => {
-        const texto = (card.getAttribute('data-name') + ' ' + card.innerText).toLowerCase();
-        if (texto.includes(termo)) { card.style.display = 'flex'; encontrou++; } else { card.style.display = 'none'; }
-      });
-      document.getElementById('emptyState').style.display = encontrou === 0 ? 'block' : 'none';
-    }
+    btnCalibrar.addEventListener('click', calibrar);
 
-    (function injetarManifestToken() {
-      const WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
-      const manifestLink = document.getElementById("appManifest");
-      function atualizarManifest(token) {
-        if (!manifestLink) return;
-        const url = token ? `${WORKER_URL}/manifest.json?token=${encodeURIComponent(token)}` : `${WORKER_URL}/manifest.json`;
-        manifestLink.setAttribute("href", url);
+    btnIniciar.addEventListener('click', () => {
+      if (!('Magnetometer' in window)) {
+        leituras.innerHTML = "❌ API Magnetometer não suportada.<br>Use o Chrome no Android e ative 'Generic Sensor Extra Classes' em chrome://flags.";
+        return;
       }
-      let token = null;
-      try { token = localStorage.getItem("tokenid") || localStorage.getItem("firebaseToken") || localStorage.getItem("idToken"); } catch (e) {}
-      atualizarManifest(token);
-      async function tentarTokenFresco() {
-        try {
-          const u = window.firebaseAuth?.currentUser;
-          if (u) { const fresh = await u.getIdToken(); atualizarManifest(fresh); try { localStorage.setItem("tokenid", fresh); } catch (e) {} }
-        } catch (e) {}
-      }
-      window.addEventListener("firebase-ready", tentarTokenFresco);
-      window.addEventListener("auth-ready", tentarTokenFresco);
-      setInterval(async () => {
-        try {
-          const u = window.firebaseAuth?.currentUser;
-          if (u) { const fresh = await u.getIdToken(true); atualizarManifest(fresh); try { localStorage.setItem("tokenid", fresh); } catch (e) {} }
-        } catch (e) {}
-      }, 50 * 60 * 1000);
-    })();
 
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => console.warn("[SW] falhou:", err));
-      });
-    }
-  </script>
+      try {
+        // Frequência de 60 leituras por segundo
+        sensor = new Magnetometer({ frequency: 60 });
 
-  <!-- ⭐ IMPORTANDO O SDK E ATIVANDO A COLETA -->
-  <script type="module">
-    import kloewa, { KloewaIdentity, kloewaFirebase } from "https://api.kloewa.ooguy.com/sdk.js";
+        sensor.addEventListener('reading', () => {
+          atualX = sensor.x;
+          atualY = sensor.y;
+          atualZ = sensor.z;
 
-    // 1. Inicializa o SDK e cria o botão no canto superior
-    const auth = new kloewa({
-      appToken: "", // Se você tiver um token de app, coloque aqui
-      onConfirmed: (dados) => {
-        console.log("[Kloewa] Login confirmado:", dados);
+          // Calibra automaticamente na primeira leitura sem o ímã
+          if (!calibrado) calibrar();
+
+          // Calcula apenas a diferença causada pelo ímã
+          const deltaX = atualX - baseX;
+          const deltaY = atualY - baseY;
+          const deltaZ = atualZ - baseZ;
+
+          // Intensidade total do ímã (em microteslas)
+          const forcaTotal = Math.hypot(deltaX, deltaY, deltaZ);
+
+          // Limita o movimento dentro da caixa (máx 110px)
+          const sensibilidade = 0.8;
+          const posX = Math.max(-110, Math.min(110, deltaX * sensibilidade));
+          const posY = Math.max(-110, Math.min(110, -deltaY * sensibilidade));
+
+          // Aumenta o tamanho da bola conforme o ímã chega perto
+          const escala = 1 + Math.min(1.5, Math.abs(deltaZ) / 150);
+
+          bola.style.transform = `translate(${posX}px, ${posY}px) scale(${escala})`;
+
+          leituras.innerHTML = `
+            ΔX: ${deltaX.toFixed(1)} µT | ΔY: ${deltaY.toFixed(1)} µT | ΔZ: ${deltaZ.toFixed(1)} µT<br>
+            Força do Ímã: <strong>${forcaTotal.toFixed(1)} µT</strong>
+          `;
+        });
+
+        sensor.addEventListener('error', (event) => {
+          leituras.textContent = "Erro no sensor: " + event.error.name + " - " + event.error.message;
+        });
+
+        sensor.start();
+        btnIniciar.style.display = 'none';
+        btnCalibrar.style.display = 'inline-block';
+
+      } catch (erro) {
+        leituras.textContent = "Falha ao iniciar: " + erro.message;
       }
     });
-
-    // Cria o botão dentro da div que você criou no topo
-    auth.button("#kloewa-btn-container");
-
-    // 2. Ativa o rastreio de textos e a integração com o Kloewa Ads
-    KloewaIdentity();
-
-    // 3. Inicializa o Firebase para pegar foto e nome
-    // (Lembrando: o SDK só deixa rodar isso se o domínio for kloewa.ooguy.com)
-    kloewaFirebase().then(user => {
-      if (user) {
-        console.log("[Kloewa] Usuário logado via Firebase:", user.email);
-      } else {
-        console.warn("[Kloewa] Firebase não inicializado. Domínio atual:", location.hostname);
-      }
-    }).catch(e => console.warn("[Kloewa] Erro ao inicializar Firebase:", e.message));
   </script>
 </body>
 </html>
