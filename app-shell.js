@@ -1,4 +1,4 @@
-// app-shell.js v4.9.0 - Kloewa Pay + Assinaturas + Configurações da conta (desktop e mobile)
+// app-shell.js v4.9.0 - Kloewa Pay + Configurações da conta (desktop e mobile)
 (function () {
   "use strict";
 
@@ -154,26 +154,22 @@
     light:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
     sys:  '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
     card: '<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
-    // ⭐ Novo ícone de Configurações da conta (engrenagem)
-    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>',
-    subs: '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>'
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>'
   };
 
-  // ⭐ Rotas: account adicionada
+  // ⭐ Rotas: pay (Kloewa Pay = página de assinaturas) + account
   const ROUTES = {
     home: "/",
     developer: "/developer/",
     notifications: "/notificacoes",
     pay: "/pay",
-    subscriptions: "/assinaturas",
-    account: "/account"          // Configurações da conta
+    account: "/account"
   };
   const DETECT = {
     home: ["/", "/index.html", "/home"],
     developer: ["/developer", "/developer/", "/developer/index.html", "/dev"],
     notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"],
     pay: ["/pay", "/pay.html"],
-    subscriptions: ["/assinaturas", "/assinaturas/", "/assinaturas.html", "/subscriptions"],
     account: ["/account", "/account/", "/account.html", "/conta", "/configuracoes"]
   };
 
@@ -345,8 +341,6 @@
           <button class="app-shell-item" data-view="developer"><span class="icon">${ICONS.dev}</span><span class="label">Desenvolvedor</span></button>
           <button class="app-shell-item" data-view="notifications"><span class="icon">${ICONS.bell}</span><span class="label">Notificações</span></button>
           <button class="app-shell-item" data-view="pay"><span class="icon">${ICONS.card}</span><span class="label">Kloewa Pay</span></button>
-          <button class="app-shell-item" data-view="subscriptions"><span class="icon">${ICONS.subs}</span><span class="label">Assinaturas</span></button>
-          <!-- ⭐ Configurações da conta também no desktop -->
           <button class="app-shell-item" data-view="account"><span class="icon">${ICONS.settings}</span><span class="label">Configurações da conta</span></button>
         </nav>
         <div class="app-shell-themes">
@@ -421,8 +415,6 @@
         <div class="app-shell-profile-email" id="appShellEmailMobile"></div>
 
         <button class="app-shell-modal-link" id="appShellPayMobile" data-view="pay">${ICONS.card} Kloewa Pay</button>
-        <button class="app-shell-modal-link" id="appShellSubsMobile" data-view="subscriptions">${ICONS.subs} Assinaturas</button>
-        <!-- ⭐ Configurações da conta nos três pontinhos -->
         <button class="app-shell-modal-link" id="appShellAccountMobile" data-view="account">${ICONS.settings} Configurações da conta</button>
         
         <div class="app-shell-themes" style="margin-top:20px; border-top: 1px solid #1f2a44; padding-top: 16px;">
@@ -447,8 +439,6 @@
       });
 
       document.getElementById('appShellPayMobile').addEventListener('click', () => this._navigateToView('pay'));
-      document.getElementById('appShellSubsMobile').addEventListener('click', () => this._navigateToView('subscriptions'));
-      // ⭐ Configurações da conta (menu dos três pontinhos)
       document.getElementById('appShellAccountMobile').addEventListener('click', () => this._navigateToView('account'));
 
       btnMore.addEventListener('click', () => {
@@ -510,10 +500,6 @@
       const payMobile = document.getElementById('appShellPayMobile');
       if (payMobile) payMobile.classList.toggle("active", view === "pay");
 
-      const subsMobile = document.getElementById('appShellSubsMobile');
-      if (subsMobile) subsMobile.classList.toggle("active", view === "subscriptions");
-
-      // ⭐ Configurações da conta também marca ativo
       const accountMobile = document.getElementById('appShellAccountMobile');
       if (accountMobile) accountMobile.classList.toggle("active", view === "account");
     }
