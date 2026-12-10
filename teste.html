@@ -1,160 +1,190 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Seguidor de Ímã Físico</title>
-  <style>
-    body {
-      margin: 0;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background-color: #090d16;
-      color: #f8fafc;
-      font-family: system-ui, sans-serif;
-      overflow: hidden;
-    }
-
-    .arena {
-      width: 300px;
-      height: 300px;
-      border: 2px solid #1e293b;
-      border-radius: 24px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      background: radial-gradient(circle, #1e293b 0%, #090d16 75%);
-    }
-
-    .particula {
-      width: 50px;
-      height: 50px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #38bdf8, #2563eb);
-      box-shadow: 0 0 25px #38bdf8;
-      transition: transform 0.08s linear;
-      will-change: transform;
-    }
-
-    .controles {
-      margin-top: 24px;
-      display: flex;
-      gap: 12px;
-    }
-
-    button {
-      padding: 12px 20px;
-      border: none;
-      border-radius: 8px;
-      font-weight: bold;
-      font-size: 0.95rem;
-      cursor: pointer;
-    }
-
-    #btnIniciar { background-color: #22c55e; color: #052e16; }
-    #btnCalibrar { background-color: #3b82f6; color: white; display: none; }
-
-    #leituras {
-      margin-top: 16px;
-      font-family: monospace;
-      font-size: 0.85rem;
-      color: #94a3b8;
-      text-align: center;
-    }
-  </style>
+<meta charset="utf-8">
+<title>Seguidor de ímã</title>
+<meta name="claude:search" content="Ferramenta que usa o sensor magnético (magnetômetro) do celular para mostrar onde está um ímã. Um ponto num radar se move na direção do ímã e mostra a intensidade do campo em microtesla. Funciona como detector de ímã ou bússola de ímã, no Chrome para Android.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f3f1ec; --ink:#1b1d22; --mute:#6b6f78; --ring:#c9c5ba; --accent:#d1243b; --pole:#1f5fd1; --card:#e9e6df;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#14161a; --ink:#eceae4; --mute:#8d929c; --ring:#2e323a; --accent:#ff4d63; --pole:#6aa2ff; --card:#1d2026; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14161a; --ink:#eceae4; --mute:#8d929c; --ring:#2e323a; --accent:#ff4d63; --pole:#6aa2ff; --card:#1d2026; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:18px 16px 28px}
+h1{font-size:1.35rem;margin:4px 0 2px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:.9rem;margin:0 0 14px;text-align:center;max-width:32ch}
+.radar{width:min(92vw,420px);aspect-ratio:1;position:relative}
+canvas{width:100%;height:100%;display:block}
+.status{margin:12px 0 4px;font-weight:600;font-size:1.05rem;text-align:center;min-height:1.4em}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(92vw,420px);margin:8px 0 14px}
+.cell{background:var(--card);border-radius:10px;padding:8px 6px;text-align:center}
+.cell b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.cell span{font-size:.72rem;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(92vw,420px)}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;background:var(--ink);color:var(--bg);cursor:pointer}
+button.alt{background:var(--card);color:var(--ink)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.msg{color:var(--mute);font-size:.85rem;text-align:center;max-width:36ch;margin-top:14px;line-height:1.4}
+.err{color:var(--accent)}
+</style>
 </head>
 <body>
+<h1>Seguidor de ímã</h1>
+<p class="sub">Aproxime um ímã do celular e o ponto aponta para ele.</p>
 
-  <div class="arena">
-    <div class="particula" id="bola"></div>
-  </div>
+<div class="radar"><canvas id="c" width="840" height="840"></canvas></div>
+<div class="status" id="status">Toque em Iniciar</div>
 
-  <div class="controles">
-    <button id="btnIniciar">Ligar Sensor Magnético</button>
-    <button id="btnCalibrar">Zerar / Calibrar Ambiente</button>
-  </div>
+<div class="grid">
+  <div class="cell"><b id="vTot">–</b><span>total µT</span></div>
+  <div class="cell"><b id="vX">–</b><span>X</span></div>
+  <div class="cell"><b id="vY">–</b><span>Y</span></div>
+  <div class="cell"><b id="vZ">–</b><span>Z</span></div>
+</div>
 
-  <div id="leituras">Aguardando ativação...</div>
+<div class="row">
+  <button id="bStart">Iniciar</button>
+  <button class="alt" id="bCal" disabled>Recalibrar</button>
+  <button class="alt" id="bFlip" disabled>Inverter direção</button>
+</div>
+<p class="msg" id="msg">Ao iniciar, deixe o ímã longe por 1 segundo para calibrar. Segure o celular parado: girar o aparelho muda o campo da Terra, então recalibre se o ponto vagar sozinho.</p>
 
-  <script>
-    const bola = document.getElementById('bola');
-    const btnIniciar = document.getElementById('btnIniciar');
-    const btnCalibrar = document.getElementById('btnCalibrar');
-    const leituras = document.getElementById('leituras');
+<script>
+(function(){
+  var cv=document.getElementById('c'), ctx=cv.getContext('2d');
+  var $=function(id){return document.getElementById(id)};
+  var sensor=null, base=null, calib=[], calibrating=false, flip=1;
+  var raw={x:0,y:0,z:0}, delta={x:0,y:0,z:0}, sm={x:0,y:0,z:0};
+  var dot={x:0,y:0}, trail=[];
 
-    let sensor = null;
-    // Guarda o campo magnético natural da Terra para isolar apenas o ímã
-    let baseX = 0, baseY = 0, baseZ = 0;
-    let atualX = 0, atualY = 0, atualZ = 0;
-    let calibrado = false;
+  function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+  function fmt(v){return (v>=0?'+':'')+v.toFixed(0)}
 
-    function calibrar() {
-      baseX = atualX;
-      baseY = atualY;
-      baseZ = atualZ;
-      calibrado = true;
+  function startCalib(){calib=[];calibrating=true;base=null;$('status').textContent='Calibrando… afaste o ímã';}
+
+  function onReading(){
+    raw.x=sensor.x; raw.y=sensor.y; raw.z=sensor.z;
+    if(calibrating){
+      calib.push({x:raw.x,y:raw.y,z:raw.z});
+      if(calib.length>=30){
+        var s={x:0,y:0,z:0};
+        calib.forEach(function(p){s.x+=p.x;s.y+=p.y;s.z+=p.z});
+        base={x:s.x/calib.length,y:s.y/calib.length,z:s.z/calib.length};
+        calibrating=false;
+      }
+      return;
     }
+    if(!base) return;
+    delta.x=raw.x-base.x; delta.y=raw.y-base.y; delta.z=raw.z-base.z;
+  }
 
-    btnCalibrar.addEventListener('click', calibrar);
+  function start(){
+    if(!('Magnetometer' in window)){
+      $('status').innerHTML='<span class="err">Sensor não disponível</span>';
+      $('msg').textContent='Este navegador não expõe o magnetômetro. Abra no Chrome para Android (iPhone e Firefox não suportam).';
+      return;
+    }
+    try{
+      sensor=new Magnetometer({frequency:30});
+      sensor.addEventListener('reading',onReading);
+      sensor.addEventListener('error',function(e){
+        var n=e.error&&e.error.name;
+        $('status').innerHTML='<span class="err">Erro no sensor</span>';
+        $('msg').textContent=n==='NotAllowedError'
+          ?'Permissão negada. Se a página estiver dentro de outro app ou moldura, abra o link direto no Chrome e permita "Sensores de movimento".'
+          :'Não foi possível ler o magnetômetro neste aparelho.';
+      });
+      sensor.start();
+      startCalib();
+      $('bStart').disabled=true; $('bCal').disabled=false; $('bFlip').disabled=false;
+    }catch(e){
+      $('status').innerHTML='<span class="err">Sem permissão</span>';
+      $('msg').textContent='Abra a página direto no Chrome do Android, em HTTPS, e permita o acesso aos sensores.';
+    }
+  }
 
-    btnIniciar.addEventListener('click', () => {
-      if (!('Magnetometer' in window)) {
-        leituras.innerHTML = "❌ API Magnetometer não suportada.<br>Use o Chrome no Android e ative 'Generic Sensor Extra Classes' em chrome://flags.";
-        return;
-      }
+  $('bStart').onclick=start;
+  $('bCal').onclick=startCalib;
+  $('bFlip').onclick=function(){flip*=-1};
 
-      try {
-        // Frequência de 60 leituras por segundo
-        sensor = new Magnetometer({ frequency: 60 });
+  function draw(){
+    var W=cv.width,H=cv.height,cx=W/2,cy=H/2,R=W*0.46;
+    ctx.clearRect(0,0,W,H);
+    var ring=css('--ring'),ink=css('--ink'),acc=css('--accent'),pole=css('--pole'),mute=css('--mute');
 
-        sensor.addEventListener('reading', () => {
-          atualX = sensor.x;
-          atualY = sensor.y;
-          atualZ = sensor.z;
+    // suavização
+    var k=0.18;
+    sm.x+=(delta.x-sm.x)*k; sm.y+=(delta.y-sm.y)*k; sm.z+=(delta.z-sm.z)*k;
+    var mag=Math.sqrt(sm.x*sm.x+sm.y*sm.y+sm.z*sm.z);
+    var planar=Math.sqrt(sm.x*sm.x+sm.y*sm.y);
 
-          // Calibra automaticamente na primeira leitura sem o ímã
-          if (!calibrado) calibrar();
+    // alvo: direção no plano da tela, distância cresce com a intensidade
+    var reach=1-Math.exp(-mag/45);
+    var tx=0,ty=0;
+    if(planar>0.5){
+      tx=flip*sm.x/planar*reach*R;
+      ty=-flip*sm.y/planar*reach*R; // eixo Y do sensor aponta para cima na tela
+    }
+    dot.x+=(tx-dot.x)*0.22; dot.y+=(ty-dot.y)*0.22;
 
-          // Calcula apenas a diferença causada pelo ímã
-          const deltaX = atualX - baseX;
-          const deltaY = atualY - baseY;
-          const deltaZ = atualZ - baseZ;
+    // anéis e eixos
+    ctx.lineWidth=3; ctx.strokeStyle=ring;
+    for(var i=1;i<=4;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/4,0,7);ctx.stroke();}
+    ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
 
-          // Intensidade total do ímã (em microteslas)
-          const forcaTotal = Math.hypot(deltaX, deltaY, deltaZ);
+    // rastro
+    trail.push({x:dot.x,y:dot.y}); if(trail.length>40)trail.shift();
+    for(var j=0;j<trail.length;j++){
+      ctx.globalAlpha=j/trail.length*0.35;
+      ctx.fillStyle=acc;
+      ctx.beginPath();ctx.arc(cx+trail[j].x,cy+trail[j].y,6+j*0.2,0,7);ctx.fill();
+    }
+    ctx.globalAlpha=1;
 
-          // Limita o movimento dentro da caixa (máx 110px)
-          const sensibilidade = 0.8;
-          const posX = Math.max(-110, Math.min(110, deltaX * sensibilidade));
-          const posY = Math.max(-110, Math.min(110, -deltaY * sensibilidade));
+    // linha do centro até o ponto
+    ctx.strokeStyle=ink;ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+dot.x,cy+dot.y);ctx.stroke();
 
-          // Aumenta o tamanho da bola conforme o ímã chega perto
-          const escala = 1 + Math.min(1.5, Math.abs(deltaZ) / 150);
+    // centro (celular)
+    ctx.fillStyle=mute;ctx.beginPath();ctx.arc(cx,cy,10,0,7);ctx.fill();
 
-          bola.style.transform = `translate(${posX}px, ${posY}px) scale(${escala})`;
+    // ímã: ponto, com anel de pulso proporcional ao eixo Z (acima/abaixo do sensor)
+    var zr=Math.min(1,Math.abs(sm.z)/120);
+    ctx.strokeStyle=sm.z*flip>=0?acc:pole;ctx.lineWidth=5;
+    ctx.beginPath();ctx.arc(cx+dot.x,cy+dot.y,34+zr*30,0,7);ctx.stroke();
+    ctx.fillStyle=acc;
+    ctx.beginPath();ctx.arc(cx+dot.x,cy+dot.y,28,0,7);ctx.fill();
 
-          leituras.innerHTML = `
-            ΔX: ${deltaX.toFixed(1)} µT | ΔY: ${deltaY.toFixed(1)} µT | ΔZ: ${deltaZ.toFixed(1)} µT<br>
-            Força do Ímã: <strong>${forcaTotal.toFixed(1)} µT</strong>
-          `;
-        });
-
-        sensor.addEventListener('error', (event) => {
-          leituras.textContent = "Erro no sensor: " + event.error.name + " - " + event.error.message;
-        });
-
-        sensor.start();
-        btnIniciar.style.display = 'none';
-        btnCalibrar.style.display = 'inline-block';
-
-      } catch (erro) {
-        leituras.textContent = "Falha ao iniciar: " + erro.message;
-      }
-    });
-  </script>
+    // texto
+    if(sensor&&!calibrating&&base){
+      var total=Math.sqrt(raw.x*raw.x+raw.y*raw.y+raw.z*raw.z);
+      $('vTot').textContent=total.toFixed(0);
+      $('vX').textContent=fmt(sm.x); $('vY').textContent=fmt(sm.y); $('vZ').textContent=fmt(sm.z);
+      var s;
+      if(mag<6) s='Nenhum ímã por perto';
+      else if(mag<30) s='Ímã fraco ou distante';
+      else if(mag<120) s='Ímã perto';
+      else s='Ímã muito perto';
+      if(mag>=6 && planar<mag*0.35) s+=' (acima ou abaixo do celular)';
+      $('status').textContent=s;
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+</script>
 </body>
 </html>
