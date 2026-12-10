@@ -1,4 +1,4 @@
-// app-shell.js v4.8.0 - Correção dos ícones gigantes do tema e fundo do modal
+// app-shell.js v4.9.0 - Botões de tema corrigidos + atalho do Kloewa Pay (menu lateral e menu mobile)
 (function () {
   "use strict";
 
@@ -30,7 +30,18 @@
     .app-shell-item .icon svg { width: 20px; height: 20px; stroke: #4f8cff; fill: none; stroke-width: 2; }
     
     .app-shell-themes { display: flex; gap: 6px; margin-top: auto; padding-top: 16px; border-top: 1px solid #1f2a44; }
-    .app-theme-btn { flex: 1; padding: 8px 0; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid transparent; color: #8fa0bd; cursor: pointer; font-size: 0.75rem; display: flex; align-items: center; justify-content: center; gap: 4px; }
+
+    /* ⭐ BOTÕES DE TEMA: altura fixa e ícone pequeno (antes ficava gigante) */
+    .app-theme-btn {
+      flex: 1; min-width: 0; height: 38px; padding: 0 6px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); border: 1px solid transparent; color: #8fa0bd;
+      cursor: pointer; font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .app-theme-btn svg {
+      width: 16px; height: 16px; min-width: 16px; max-width: 16px; max-height: 16px; flex-shrink: 0;
+      stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
     .app-theme-btn:hover { background: rgba(79, 140, 255, 0.15); color: #e8eef8; }
     .app-theme-btn.active { background: #4f8cff; color: #fff; border-color: #4f8cff; }
 
@@ -42,6 +53,18 @@
     .app-shell-btn-logout { width: 100%; max-width: 200px; padding: 10px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 0.9rem; }
     .app-shell-btn-logout:hover { background: rgba(239, 68, 68, 0.2); }
     .app-shell-btn-logout svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    /* ⭐ BOTÃO KLOEWA PAY (menu do celular) */
+    .app-shell-modal-link {
+      width: 100%; padding: 12px 16px; margin-top: 4px;
+      background: rgba(79, 140, 255, 0.1); color: #e8eef8;
+      border: 1px solid rgba(79, 140, 255, 0.25); border-radius: 12px;
+      font-weight: 600; font-size: 0.95rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .app-shell-modal-link:hover { background: rgba(79, 140, 255, 0.18); }
+    .app-shell-modal-link.active { border-color: #4f8cff; background: rgba(79, 140, 255, 0.2); }
+    .app-shell-modal-link svg { width: 20px; height: 20px; stroke: #4f8cff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
     .app-shell-spinner { width: 24px; height: 24px; border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; border-radius: 50%; animation: appShellSpin 0.8s linear infinite; }
     @keyframes appShellSpin { to { transform: rotate(360deg); } }
@@ -110,17 +133,11 @@
     @keyframes slideUp { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
     .app-shell-mobile-modal.open { display: flex; }
 
-    /* ⭐ CORREÇÃO DOS ÍCONES GIGANTES (TEMA) */
+    /* Temas dentro do menu mobile (só ícones, um pouco maiores) */
     .app-shell-mobile-modal .app-shell-themes { width: 100%; justify-content: space-between; }
-    .app-shell-mobile-modal .app-theme-btn {
-      height: 50px !important; /* Altura fixa para não esticar */
-      flex: 1;
-      padding: 0;
-      display: flex; align-items: center; justify-content: center;
-    }
+    .app-shell-mobile-modal .app-theme-btn { height: 50px; padding: 0; }
     .app-shell-mobile-modal .app-theme-btn svg {
-      width: 24px !important; height: 24px !important;
-      max-width: 24px !important; max-height: 24px !important;
+      width: 24px; height: 24px; min-width: 24px; max-width: 24px; max-height: 24px;
     }
 
     /* =========================================
@@ -146,14 +163,17 @@
     out:  '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
     dark: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
     light:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
-    sys:  '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>'
+    sys:  '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+    card: '<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>'
   };
 
-  const ROUTES = { home: "/", developer: "/developer/", notifications: "/notificacoes" };
+  // ⭐ Para mudar o endereço do Kloewa Pay, altere só a linha "pay" abaixo (e os caminhos em DETECT).
+  const ROUTES = { home: "/", developer: "/developer/", notifications: "/notificacoes", pay: "/assinaturas" };
   const DETECT = { 
     home: ["/", "/index.html", "/home"], 
     developer: ["/developer", "/developer/", "/developer/index.html", "/dev"],
-    notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"]
+    notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"],
+    pay: ["/assinaturas", "/assinaturas.html", "/pay", "/pay/index.html"]
   };
 
   const FIREBASE_CONFIG = {
@@ -208,7 +228,7 @@
 
     mount() {
       injectStyles();
-      
+
       this._renderLeftTab();
       this._renderRightTab();
       this._renderMobileNav();
@@ -226,10 +246,10 @@
       const checkFab = setInterval(() => {
         const fab = document.getElementById('fabBtn');
         const nav = document.querySelector('.app-shell-mobile-nav');
-        
+
         if (fab && nav) {
           clearInterval(checkFab);
-          
+
           if (window.innerWidth <= 768) {
             fab.classList.add('fab-moved');
             nav.appendChild(fab);
@@ -255,7 +275,7 @@
       const applyTheme = (mode) => {
         let effective = mode === 'system' ? (mq.matches ? 'dark' : 'light') : mode;
         html.setAttribute('data-theme', effective);
-        
+
         document.querySelectorAll('.app-theme-btn').forEach(b => {
           b.classList.toggle('active', b.dataset.setTheme === mode);
         });
@@ -324,6 +344,7 @@
           <button class="app-shell-item" data-view="home"><span class="icon">${ICONS.home}</span><span class="label">Home</span></button>
           <button class="app-shell-item" data-view="developer"><span class="icon">${ICONS.dev}</span><span class="label">Desenvolvedor</span></button>
           <button class="app-shell-item" data-view="notifications"><span class="icon">${ICONS.bell}</span><span class="label">Notificações</span></button>
+          <button class="app-shell-item" data-view="pay"><span class="icon">${ICONS.card}</span><span class="label">Kloewa Pay</span></button>
         </nav>
         <div class="app-shell-themes">
           <button class="app-theme-btn" data-set-theme="dark">${ICONS.dark} Dark</button>
@@ -393,11 +414,13 @@
       const modal = document.createElement("div");
       modal.className = "app-shell-mobile-modal";
       modal.id = "appShellMobileModal";
-      
+
       modal.innerHTML = `
         <div class="app-shell-profile-avatar" id="appShellAvatarMobile"><div class="app-shell-spinner"></div></div>
         <div class="app-shell-profile-name" id="appShellNameMobile">Carregando...</div>
         <div class="app-shell-profile-email" id="appShellEmailMobile"></div>
+
+        <button class="app-shell-modal-link" id="appShellPayMobile" data-view="pay">${ICONS.card} Kloewa Pay</button>
         
         <div class="app-shell-themes" style="margin-top:20px; border-top: 1px solid #1f2a44; padding-top: 16px;">
           <button class="app-theme-btn" data-set-theme="dark">${ICONS.dark}</button>
@@ -420,6 +443,11 @@
         }
       });
 
+      // Kloewa Pay (menu dos três pontinhos)
+      document.getElementById('appShellPayMobile').addEventListener('click', () => {
+        this._navigateToView('pay');
+      });
+
       // Abre o modal e o fundo
       btnMore.addEventListener('click', () => {
         modal.classList.add('open');
@@ -440,14 +468,14 @@
     _showProfileLoading() {
       if(this._avatarEl) this._avatarEl.innerHTML = `<div class="app-shell-spinner"></div>`;
       if(this._nameEl) this._nameEl.textContent = "Carregando...";
-      
+
       if(this._mobileAvatarEl) this._mobileAvatarEl.innerHTML = `<div class="app-shell-spinner"></div>`;
       if(this._mobileNameEl) this._mobileNameEl.textContent = "Carregando...";
     }
 
     setUser(user) {
       this.user = user;
-      
+
       const setElements = (avatarEl, nameEl, emailEl) => {
         if (!avatarEl) return;
         if (!user) {
@@ -471,13 +499,16 @@
           item.classList.toggle("active", item.dataset.view === view);
         });
       }
-      
+
       const mobileNav = document.querySelector('.app-shell-mobile-nav');
       if(mobileNav) {
         mobileNav.querySelectorAll("[data-view]").forEach(btn => {
           btn.classList.toggle("active", btn.dataset.view === view);
         });
       }
+
+      const payMobile = document.getElementById('appShellPayMobile');
+      if (payMobile) payMobile.classList.toggle("active", view === "pay");
     }
   }
 
