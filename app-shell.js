@@ -1,4 +1,4 @@
-// app-shell.js v4.9.0 - Botões de tema corrigidos + atalho do Kloewa Pay (menu lateral e menu mobile)
+// app-shell.js v4.9.0 - Kloewa Pay + Assinaturas + Configurações da conta (desktop e mobile)
 (function () {
   "use strict";
 
@@ -31,7 +31,6 @@
     
     .app-shell-themes { display: flex; gap: 6px; margin-top: auto; padding-top: 16px; border-top: 1px solid #1f2a44; }
 
-    /* ⭐ BOTÕES DE TEMA: altura fixa e ícone pequeno (antes ficava gigante) */
     .app-theme-btn {
       flex: 1; min-width: 0; height: 38px; padding: 0 6px; border-radius: 8px;
       background: rgba(255,255,255,0.05); border: 1px solid transparent; color: #8fa0bd;
@@ -54,7 +53,6 @@
     .app-shell-btn-logout:hover { background: rgba(239, 68, 68, 0.2); }
     .app-shell-btn-logout svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
 
-    /* ⭐ BOTÃO KLOEWA PAY (menu do celular) */
     .app-shell-modal-link {
       width: 100%; padding: 12px 16px; margin-top: 4px;
       background: rgba(79, 140, 255, 0.1); color: #e8eef8;
@@ -90,7 +88,6 @@
     .mobile-nav-btn.active { color: #4f8cff; background: rgba(79, 140, 255, 0.1); }
     .mobile-nav-btn svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; }
     
-    /* Remove o anel branco (focus) dos botões */
     .mobile-nav-btn:focus, .mobile-nav-btn:active, .mobile-nav-btn:focus-visible, 
     #mobileMoreBtn:focus, #mobileMoreBtn:active, 
     .fab-moved:focus, .fab-moved:active {
@@ -99,7 +96,6 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* ⭐ ESTILO DO BOTÃO FAB QUANDO DENTRO DA BARRA */
     .fab-moved {
       position: static !important;
       transform: none !important;
@@ -114,14 +110,12 @@
     }
     .fab-moved svg { width: 20px !important; height: 20px !important; stroke: currentColor !important; }
 
-    /* ⭐ FUNDO ESCURO PARA O MODAL (BACKDROP) */
     .app-shell-mobile-backdrop {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
       z-index: 2000; backdrop-filter: blur(4px);
     }
     .app-shell-mobile-backdrop.open { display: block; }
 
-    /* Modal do Menu Mobile */
     .app-shell-mobile-modal { 
       display: none; position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
       width: calc(100% - 48px); max-width: 380px; 
@@ -133,20 +127,15 @@
     @keyframes slideUp { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
     .app-shell-mobile-modal.open { display: flex; }
 
-    /* Temas dentro do menu mobile (só ícones, um pouco maiores) */
     .app-shell-mobile-modal .app-shell-themes { width: 100%; justify-content: space-between; }
     .app-shell-mobile-modal .app-theme-btn { height: 50px; padding: 0; }
     .app-shell-mobile-modal .app-theme-btn svg {
       width: 24px; height: 24px; min-width: 24px; max-width: 24px; max-height: 24px;
     }
 
-    /* =========================================
-       RESPONSIVIDADE ESTRITA
-       ========================================= */
     @media (max-width: 768px) {
       .app-shell-tab-left, .app-shell-tab-right { display: none !important; }
       .app-shell-mobile-nav { display: flex; }
-      /* Dá um espaço extra no final da página para a barra não cobrir o conteúdo */
       body { padding-bottom: 120px !important; }
     }
     @media (min-width: 769px) {
@@ -164,16 +153,28 @@
     dark: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
     light:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
     sys:  '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
-    card: '<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>'
+    card: '<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
+    // ⭐ Novo ícone de Configurações da conta (engrenagem)
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>',
+    subs: '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>'
   };
 
-  // ⭐ Para mudar o endereço do Kloewa Pay, altere só a linha "pay" abaixo (e os caminhos em DETECT).
-  const ROUTES = { home: "/", developer: "/developer/", notifications: "/notificacoes", pay: "/pay" };
-  const DETECT = { 
-    home: ["/", "/index.html", "/home"], 
+  // ⭐ Rotas: account adicionada
+  const ROUTES = {
+    home: "/",
+    developer: "/developer/",
+    notifications: "/notificacoes",
+    pay: "/pay",
+    subscriptions: "/assinaturas",
+    account: "/account"          // Configurações da conta
+  };
+  const DETECT = {
+    home: ["/", "/index.html", "/home"],
     developer: ["/developer", "/developer/", "/developer/index.html", "/dev"],
     notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"],
-    pay: ["/pay", "/pay.html", "/pay", "/pay"]
+    pay: ["/pay", "/pay.html"],
+    subscriptions: ["/assinaturas", "/assinaturas/", "/assinaturas.html", "/subscriptions"],
+    account: ["/account", "/account/", "/account.html", "/conta", "/configuracoes"]
   };
 
   const FIREBASE_CONFIG = {
@@ -196,7 +197,10 @@
 
   function getDeviceId() {
     let id = localStorage.getItem('kloewa_deviceId');
-    if (!id) { id = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9); localStorage.setItem('codehub_deviceId', id); }
+    if (!id) {
+      id = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      localStorage.setItem('kloewa_deviceId', id);
+    }
     return id;
   }
 
@@ -246,25 +250,21 @@
       const checkFab = setInterval(() => {
         const fab = document.getElementById('fabBtn');
         const nav = document.querySelector('.app-shell-mobile-nav');
+        if (!fab || !nav) return;
+        clearInterval(checkFab);
 
-        if (fab && nav) {
-          clearInterval(checkFab);
-
+        const placeFab = () => {
           if (window.innerWidth <= 768) {
             fab.classList.add('fab-moved');
-            nav.appendChild(fab);
+            if (!nav.contains(fab)) nav.appendChild(fab);
           } else {
-            window.addEventListener('resize', () => {
-              if (window.innerWidth > 768) {
-                fab.classList.remove('fab-moved');
-                document.body.appendChild(fab);
-              } else if (!nav.contains(fab)) {
-                fab.classList.add('fab-moved');
-                nav.appendChild(fab);
-              }
-            });
+            fab.classList.remove('fab-moved');
+            if (fab.parentNode !== document.body) document.body.appendChild(fab);
           }
-        }
+        };
+
+        placeFab();
+        window.addEventListener('resize', placeFab);
       }, 100);
     }
 
@@ -345,6 +345,9 @@
           <button class="app-shell-item" data-view="developer"><span class="icon">${ICONS.dev}</span><span class="label">Desenvolvedor</span></button>
           <button class="app-shell-item" data-view="notifications"><span class="icon">${ICONS.bell}</span><span class="label">Notificações</span></button>
           <button class="app-shell-item" data-view="pay"><span class="icon">${ICONS.card}</span><span class="label">Kloewa Pay</span></button>
+          <button class="app-shell-item" data-view="subscriptions"><span class="icon">${ICONS.subs}</span><span class="label">Assinaturas</span></button>
+          <!-- ⭐ Configurações da conta também no desktop -->
+          <button class="app-shell-item" data-view="account"><span class="icon">${ICONS.settings}</span><span class="label">Configurações da conta</span></button>
         </nav>
         <div class="app-shell-themes">
           <button class="app-theme-btn" data-set-theme="dark">${ICONS.dark} Dark</button>
@@ -356,9 +359,7 @@
       this._menu = menu;
 
       menu.querySelectorAll(".app-shell-item").forEach(item => {
-        item.addEventListener("click", () => {
-          this._navigateToView(item.dataset.view);
-        });
+        item.addEventListener("click", () => this._navigateToView(item.dataset.view));
       });
     }
 
@@ -405,7 +406,6 @@
     }
 
     _renderMobileModal() {
-      // Adiciona o fundo escuro
       const backdrop = document.createElement("div");
       backdrop.className = "app-shell-mobile-backdrop";
       backdrop.id = "appShellMobileBackdrop";
@@ -421,6 +421,9 @@
         <div class="app-shell-profile-email" id="appShellEmailMobile"></div>
 
         <button class="app-shell-modal-link" id="appShellPayMobile" data-view="pay">${ICONS.card} Kloewa Pay</button>
+        <button class="app-shell-modal-link" id="appShellSubsMobile" data-view="subscriptions">${ICONS.subs} Assinaturas</button>
+        <!-- ⭐ Configurações da conta nos três pontinhos -->
+        <button class="app-shell-modal-link" id="appShellAccountMobile" data-view="account">${ICONS.settings} Configurações da conta</button>
         
         <div class="app-shell-themes" style="margin-top:20px; border-top: 1px solid #1f2a44; padding-top: 16px;">
           <button class="app-theme-btn" data-set-theme="dark">${ICONS.dark}</button>
@@ -443,18 +446,16 @@
         }
       });
 
-      // Kloewa Pay (menu dos três pontinhos)
-      document.getElementById('appShellPayMobile').addEventListener('click', () => {
-        this._navigateToView('pay');
-      });
+      document.getElementById('appShellPayMobile').addEventListener('click', () => this._navigateToView('pay'));
+      document.getElementById('appShellSubsMobile').addEventListener('click', () => this._navigateToView('subscriptions'));
+      // ⭐ Configurações da conta (menu dos três pontinhos)
+      document.getElementById('appShellAccountMobile').addEventListener('click', () => this._navigateToView('account'));
 
-      // Abre o modal e o fundo
       btnMore.addEventListener('click', () => {
         modal.classList.add('open');
         backdrop.classList.add('open');
       });
 
-      // Fecha o modal e o fundo ao clicar fora
       backdrop.addEventListener('click', () => {
         modal.classList.remove('open');
         backdrop.classList.remove('open');
@@ -468,7 +469,6 @@
     _showProfileLoading() {
       if(this._avatarEl) this._avatarEl.innerHTML = `<div class="app-shell-spinner"></div>`;
       if(this._nameEl) this._nameEl.textContent = "Carregando...";
-
       if(this._mobileAvatarEl) this._mobileAvatarEl.innerHTML = `<div class="app-shell-spinner"></div>`;
       if(this._mobileNameEl) this._mobileNameEl.textContent = "Carregando...";
     }
@@ -509,9 +509,15 @@
 
       const payMobile = document.getElementById('appShellPayMobile');
       if (payMobile) payMobile.classList.toggle("active", view === "pay");
+
+      const subsMobile = document.getElementById('appShellSubsMobile');
+      if (subsMobile) subsMobile.classList.toggle("active", view === "subscriptions");
+
+      // ⭐ Configurações da conta também marca ativo
+      const accountMobile = document.getElementById('appShellAccountMobile');
+      if (accountMobile) accountMobile.classList.toggle("active", view === "account");
     }
   }
 
   window.AppShell = AppShell;
-
 })();
