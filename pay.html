@@ -745,5 +745,25 @@
       }
     });
   </script>
+
+  <!-- ⭐ App Shell (menu lateral desktop + barra mobile) -->
+  <script src="https://api.kloewa.ooguy.com/app-shell.js"></script>
+  <script>
+    // Inicializa o shell depois que o script carregar
+    // (o app-shell.js se registra como window.AppShell e cuida do resto)
+    (function () {
+      function boot() {
+        if (window.AppShell) {
+          new window.AppShell({ autoFirebase: false }).mount();
+          // autoFirebase: false porque esta página JÁ inicializa o Firebase no módulo acima
+          // (evita inicializar duas vezes e conflitar)
+        } else {
+          // fallback: tenta de novo em 100ms
+          setTimeout(boot, 100);
+        }
+      }
+      boot();
+    })();
+  </script>
 </body>
 </html>
