@@ -15,7 +15,10 @@
         appId: "5475922c-e999-4b42-b743-c7cde90db378",
         safari_web_id: "web.onesignal.auto.3a869b75-1942-4792-8237-9de8041a4c17",
         notifyButton: { enable: false },
-        allowLocalhostAsSecureOrigin: true
+        allowLocalhostAsSecureOrigin: true,
+        // ⭐ Configuração principal: apontar para o Service Worker do subdiretório
+        serviceWorkerPath: "push/onesignal/OneSignalSDKWorker.js",
+        serviceWorkerParam: { scope: "/push/onesignal/" }
       });
       window.__OneSignal = OneSignal;
       window.dispatchEvent(new Event("onesignal-ready"));
@@ -24,7 +27,6 @@
 
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
-
     :root{
       --bg-1:#0a0e1a;--bg-2:#05070f;
       --surface:#101626;--surface-2:#151c30;
@@ -36,7 +38,6 @@
       --success:#22c55e;
       --danger:#ef4444;
     }
-
     html, body{
       height:100%;
       font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;
@@ -44,7 +45,6 @@
       color:var(--text);
       overflow-x:hidden;
     }
-
     .wrap{
       min-height:100vh;
       display:flex;
@@ -55,7 +55,6 @@
       gap:28px;
       text-align:center;
     }
-
     .icon-top{
       width:110px;height:110px;
       border-radius:50%;
@@ -79,185 +78,78 @@
       0%,100%{transform:scale(1);box-shadow:0 0 60px var(--accent-glow)}
       50%{transform:scale(1.06);box-shadow:0 0 90px var(--accent-glow)}
     }
-
     h1{
-      font-size:1.9rem;
-      font-weight:700;
-      letter-spacing:-.5px;
-      line-height:1.2;
-      max-width:600px;
+      font-size:1.9rem;font-weight:700;letter-spacing:-.5px;line-height:1.2;max-width:600px;
     }
     h1 span{color:var(--accent-2)}
-
     p.sub{
-      color:var(--text-2);
-      font-size:1rem;
-      max-width:520px;
-      line-height:1.6;
+      color:var(--text-2);font-size:1rem;max-width:520px;line-height:1.6;
     }
-
-    /* ===== BOTÃO PRINCIPAL ===== */
     .big-btn{
       position:relative;
-      width:min(320px, 80vw);
-      height:min(320px, 80vw);
-      border-radius:50%;
-      border:none;
-      cursor:pointer;
+      width:min(320px, 80vw);height:min(320px, 80vw);
+      border-radius:50%;border:none;cursor:pointer;
       background:linear-gradient(135deg,var(--accent),var(--accent-2));
-      color:#fff;
-      font-family:inherit;
-      font-size:1.4rem;
-      font-weight:700;
-      letter-spacing:.5px;
-      display:flex;flex-direction:column;
-      align-items:center;justify-content:center;
-      gap:12px;
-      box-shadow:
-        0 20px 60px var(--accent-glow),
-        0 0 0 0 rgba(79,140,255,.6);
+      color:#fff;font-family:inherit;font-size:1.4rem;font-weight:700;letter-spacing:.5px;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+      box-shadow:0 20px 60px var(--accent-glow),0 0 0 0 rgba(79,140,255,.6);
       transition:transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .3s, background .3s;
-      animation:ring 2.5s infinite;
-      overflow:hidden;
-      user-select:none;
-      -webkit-tap-highlight-color:transparent;
+      animation:ring 2.5s infinite;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent;
     }
     .big-btn::before{
-      content:'';
-      position:absolute;inset:-2px;
-      border-radius:50%;
+      content:'';position:absolute;inset:-2px;border-radius:50%;
       background:conic-gradient(from 0deg, transparent, rgba(255,255,255,.35), transparent 30%);
-      animation:spin 4s linear infinite;
-      z-index:0;
+      animation:spin 4s linear infinite;z-index:0;
     }
     .big-btn > *{position:relative;z-index:1}
     .big-btn:hover{transform:scale(1.05)}
     .big-btn:active{transform:scale(.96)}
-    .big-btn:disabled{
-      cursor:default;
-      animation:none;
-      box-shadow:0 20px 60px rgba(0,0,0,.4);
-    }
+    .big-btn:disabled{cursor:default;animation:none;box-shadow:0 20px 60px rgba(0,0,0,.4)}
     .big-btn:disabled::before{display:none}
-
     .big-btn svg{
-      width:64px;height:64px;
-      stroke:#fff;fill:none;stroke-width:2;
-      stroke-linecap:round;stroke-linejoin:round;
-      filter:drop-shadow(0 4px 10px rgba(0,0,0,.25));
+      width:64px;height:64px;stroke:#fff;fill:none;stroke-width:2;
+      stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 4px 10px rgba(0,0,0,.25));
     }
-
-    /* Estado ativo = verde */
-    .big-btn.active{
-      background:linear-gradient(135deg,#16a34a,#22c55e);
-      animation:none;
-    }
-    /* Estado desativado = cinza */
-    .big-btn.inactive{
-      background:linear-gradient(135deg,#475569,#64748b);
-    }
-
+    .big-btn.active{background:linear-gradient(135deg,#16a34a,#22c55e);animation:none}
+    .big-btn.inactive{background:linear-gradient(135deg,#475569,#64748b)}
     @keyframes ring{
       0%{box-shadow:0 20px 60px var(--accent-glow),0 0 0 0 rgba(79,140,255,.55)}
       70%{box-shadow:0 20px 60px var(--accent-glow),0 0 0 30px rgba(79,140,255,0)}
       100%{box-shadow:0 20px 60px var(--accent-glow),0 0 0 0 rgba(79,140,255,0)}
     }
     @keyframes spin{to{transform:rotate(360deg)}}
-
-    /* ===== BOTÃO SECUNDÁRIO (desinscrever) ===== */
     .secondary-btn{
-      display:inline-flex;align-items:center;gap:8px;
-      padding:12px 24px;
-      background:transparent;
-      border:1.5px solid var(--danger);
-      border-radius:14px;
-      color:var(--danger);
-      font-family:inherit;font-size:.9rem;font-weight:600;
-      cursor:pointer;
-      transition:.2s;
+      display:inline-flex;align-items:center;gap:8px;padding:12px 24px;
+      background:transparent;border:1.5px solid var(--danger);border-radius:14px;
+      color:var(--danger);font-family:inherit;font-size:.9rem;font-weight:600;cursor:pointer;transition:.2s;
     }
-    .secondary-btn:hover{
-      background:rgba(239,68,68,.12);
-      transform:translateY(-2px);
-      box-shadow:0 8px 20px rgba(239,68,68,.25);
-    }
+    .secondary-btn:hover{background:rgba(239,68,68,.12);transform:translateY(-2px);box-shadow:0 8px 20px rgba(239,68,68,.25)}
     .secondary-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
-    .secondary-btn svg{
-      width:16px;height:16px;
-      stroke:currentColor;fill:none;stroke-width:2.2;
-      stroke-linecap:round;stroke-linejoin:round;
-    }
-
-    /* ===== STATUS ===== */
-    .status{
-      min-height:24px;
-      font-size:.9rem;
-      font-weight:500;
-      color:var(--text-2);
-      transition:color .3s;
-    }
+    .secondary-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+    .status{min-height:24px;font-size:.9rem;font-weight:500;color:var(--text-2);transition:color .3s}
     .status.ok{color:var(--success)}
     .status.err{color:var(--danger)}
     .status.loading{color:var(--accent-2)}
-
-    /* ===== BOTÃO VOLTAR (mais para baixo) ===== */
     .back{
-      position:fixed;
-      top:80px;
-      left:18px;
-      display:flex;
-      align-items:center;
-      gap:8px;
-      padding:10px 16px;
-      background:rgba(10,15,28,.9);
-      backdrop-filter:blur(12px);
-      -webkit-backdrop-filter:blur(12px);
-      border:1px solid var(--border);
-      border-radius:14px;
-      color:var(--text);
-      font-family:inherit;
-      font-size:.85rem;
-      font-weight:500;
-      cursor:pointer;
-      text-decoration:none;
-      transition:.2s;
-      z-index:10;
+      position:fixed;top:80px;left:18px;display:flex;align-items:center;gap:8px;padding:10px 16px;
+      background:rgba(10,15,28,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+      border:1px solid var(--border);border-radius:14px;color:var(--text);font-family:inherit;
+      font-size:.85rem;font-weight:500;cursor:pointer;text-decoration:none;transition:.2s;z-index:10;
     }
-    .back:hover{
-      border-color:var(--accent);
-      color:var(--accent-2);
-      transform:translateX(-3px);
-    }
-    .back svg{
-      width:16px;height:16px;
-      stroke:currentColor;fill:none;
-      stroke-width:2.2;
-      stroke-linecap:round;
-      stroke-linejoin:round;
-    }
-
-    /* ===== AVISO NÃO LOGADO ===== */
+    .back:hover{border-color:var(--accent);color:var(--accent-2);transform:translateX(-3px)}
+    .back svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
     .not-logged{
-      background:var(--surface);
-      border:1px solid var(--border);
-      border-radius:24px;
-      padding:28px 32px;
-      max-width:480px;
-      box-shadow:0 20px 45px -10px var(--shadow);
+      background:var(--surface);border:1px solid var(--border);border-radius:24px;
+      padding:28px 32px;max-width:480px;box-shadow:0 20px 45px -10px var(--shadow);
     }
     .not-logged h2{color:var(--danger);font-size:1.2rem;margin-bottom:10px}
     .not-logged p{color:var(--text-2);font-size:.9rem;line-height:1.5}
     .not-logged a{
-      display:inline-block;margin-top:16px;
-      padding:10px 22px;border-radius:12px;
-      background:var(--accent);color:#fff;
-      text-decoration:none;font-weight:600;font-size:.9rem;
-      transition:.2s;
+      display:inline-block;margin-top:16px;padding:10px 22px;border-radius:12px;
+      background:var(--accent);color:#fff;text-decoration:none;font-weight:600;font-size:.9rem;transition:.2s;
     }
     .not-logged a:hover{background:var(--accent-2);transform:translateY(-2px)}
-
     .hidden{display:none !important}
-
     @media(max-width:550px){
       h1{font-size:1.5rem}
       p.sub{font-size:.9rem}
@@ -277,31 +169,24 @@
   </a>
 
   <div class="wrap">
-
-    <!-- Estado 1: NÃO LOGADO -->
     <div id="notLogged" class="not-logged hidden">
       <h2>Você não está logado</h2>
       <p>Faça login para poder ativar as notificações push neste dispositivo.</p>
       <a href="/">Ir para o login</a>
     </div>
 
-    <!-- Estado 2: LOGADO -->
     <div id="content" class="hidden" style="display:contents">
-
       <div class="icon-top" id="iconTop">
         <svg viewBox="0 0 24 24">
           <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 01-3.46 0"/>
         </svg>
       </div>
-
       <h1 id="title">Ativar <span>notificações</span> push</h1>
-
       <p class="sub" id="subtitle">
         Receba avisos em tempo real sobre novidades, atualizações e mensagens
         importantes do <strong>Kloewa</strong> diretamente neste dispositivo.
       </p>
-
       <button class="big-btn" id="acceptBtn">
         <svg viewBox="0 0 24 24">
           <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -309,7 +194,6 @@
         </svg>
         <span id="btnLabel">ATIVAR NOTIFICAÇÕES</span>
       </button>
-
       <button class="secondary-btn hidden" id="unsubBtn">
         <svg viewBox="0 0 24 24">
           <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -317,14 +201,10 @@
         </svg>
         Desinscrever deste dispositivo
       </button>
-
       <div class="status" id="status"></div>
-
     </div>
-
   </div>
 
-  <!-- ===== FIREBASE E LÓGICA ===== -->
   <script type="module">
     window.WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 
@@ -387,62 +267,48 @@
       if (!currentToken) return false;
       const os = window.__OneSignal;
       if (!os) return false;
-
       const subId = os.User?.PushSubscription?.id;
       if (!subId) return false;
-
       try {
         const r = await fetch(`${window.WORKER_URL}/api/notification/status?tokenid=${encodeURIComponent(currentToken)}&subscribe_id=${encodeURIComponent(subId)}`);
         const d = await r.json();
         return d.ok && d.subscribed;
-      } catch(e){
-        return false;
-      }
+      } catch(e){ return false; }
     }
 
     async function saveSubscriptionViaWorker(){
       if (!currentToken) return false;
       const os = window.__OneSignal;
       if (!os) return false;
-
       const subId = os.User?.PushSubscription?.id;
       if (!subId) return false;
-
       try {
         const r = await fetch(`${window.WORKER_URL}/api/notification/subscribe?tokenid=${encodeURIComponent(currentToken)}&subscribe_id=${encodeURIComponent(subId)}`);
         const d = await r.json();
         return d.ok === true;
-      } catch(e){
-        return false;
-      }
+      } catch(e){ return false; }
     }
 
     async function removeSubscriptionViaWorker(){
       if (!currentToken) return false;
       const os = window.__OneSignal;
       if (!os) return false;
-
       const subId = os.User?.PushSubscription?.id;
       if (!subId) return false;
-
       try {
         await fetch(`${window.WORKER_URL}/api/notification/subscribe?tokenid=${encodeURIComponent(currentToken)}&subscribe_id=${encodeURIComponent(subId)}&action=remove`);
         return true;
-      } catch(e){
-        return false;
-      }
+      } catch(e){ return false; }
     }
 
     onAuthStateChanged(auth, async (user) => {
       currentUser = user;
-
       if (!user) {
         currentToken = null;
         elNotLogged.classList.remove("hidden");
         elContent.classList.add("hidden");
         return;
       }
-
       currentToken = await user.getIdToken();
       elNotLogged.classList.add("hidden");
       elContent.classList.remove("hidden");
@@ -450,7 +316,6 @@
       const perm = window.Notification?.permission;
       const os = window.__OneSignal;
       const hasPush = os?.User?.PushSubscription?.optedIn;
-
       isSubscribed = (perm === "granted") && !!hasPush && await checkSubscription();
 
       if (perm === "denied"){
@@ -458,7 +323,6 @@
       } else if (isSubscribed){
         setStatus("✅ Notificações já estão ativadas neste dispositivo.", "ok");
       }
-
       renderUI();
     });
 
@@ -472,7 +336,14 @@
       setStatus("⏳ Solicitando permissão...", "loading");
 
       try {
-        const os = window.__OneSignal;
+        // ⭐ Compatibilidade: se o OneSignal ainda não estiver pronto, aguardar até 10 segundos
+        let os = window.__OneSignal;
+        let waitTries = 0;
+        while (!os && waitTries < 20) {
+          await new Promise(r => setTimeout(r, 500));
+          os = window.__OneSignal;
+          waitTries++;
+        }
         if (!os) throw new Error("OneSignal ainda não carregou. Tente novamente.");
 
         const permission = await Notification.requestPermission();
@@ -493,12 +364,9 @@
         }
 
         setStatus("⏳ Sincronizando com o servidor...", "loading");
-
-        // ⭐ ESPERA 2 SEGUNDOS PARA O ONESIGNAL PROCESSAR O ID ANTES DE ENVIAR
         await new Promise(r => setTimeout(r, 2000));
 
         const saved = await saveSubscriptionViaWorker();
-
         if (saved){
           isSubscribed = true;
           renderUI();
@@ -507,7 +375,6 @@
           setStatus("⚠️ Permissão concedida, mas o servidor não conseguiu salvar.", "err");
           elBtn.disabled = false;
         }
-
       } catch (e){
         console.error(e);
         setStatus("❌ Erro: " + e.message, "err");
@@ -518,21 +385,16 @@
     elUnsub.addEventListener("click", async () => {
       if (!currentUser) return;
       if (!confirm("Desinscrever este dispositivo das notificações push?")) return;
-
       elUnsub.disabled = true;
       setStatus("⏳ Desinscrevendo...", "loading");
-
       try {
         const os = window.__OneSignal;
         if (!os) throw new Error("OneSignal não carregou.");
-
         await os.User.PushSubscription.optOut();
         await removeSubscriptionViaWorker();
-
         isSubscribed = false;
         renderUI();
         setStatus("🔕 Dispositivo desinscrito com sucesso.", "ok");
-
       } catch (e){
         console.error(e);
         setStatus("❌ Erro ao desinscrever: " + e.message, "err");
@@ -545,7 +407,6 @@
         const perm = window.Notification?.permission;
         const os = window.__OneSignal;
         const hasPush = os?.User?.PushSubscription?.optedIn;
-
         isSubscribed = (perm === "granted") && !!hasPush && await checkSubscription();
         renderUI();
       }
@@ -555,15 +416,9 @@
   <script src="/app-shell.js"></script>
   <script>
     if (typeof AppShell !== "undefined") {
-      try {
-        new AppShell().mount();
-      } catch (e) {
-        console.error("[Kloewa] AppShell.mount():", e.message);
-      }
-    } else {
-      console.warn("[Kloewa] AppShell não definido — verifique se /app-shell.js carregou.");
+      try { new AppShell().mount(); }
+      catch (e) { console.error("[Kloewa] AppShell.mount():", e.message); }
     }
   </script>
-
 </body>
 </html>
