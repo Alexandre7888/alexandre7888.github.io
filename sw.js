@@ -9,7 +9,6 @@ const STATIC_ASSETS = [
   './app.js'
 ];
 
-// INSTALL
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -19,7 +18,6 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// ACTIVATE
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
   event.waitUntil(
@@ -33,22 +31,24 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// FETCH
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
 
+  // ⭐ Novo: não interceptar o Service Worker do OneSignal
+  if (url.pathname.startsWith('/push/onesignal/')) return;
+
   // 1) OneSignal: nunca interceptar
   if (url.hostname.includes('onesignal')) return;
 
-  // 2) ⭐ MANIFEST DO WORKER: SEMPRE network (nunca cache)
+  // 2) manifest.json: sempre network
   if (url.pathname.endsWith('/manifest.json')) {
     event.respondWith(fetch(event.request));
     return;
   }
 
-  // 3) APIs do worker: SEMPRE network
+  // 3) APIs do worker: sempre network
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(fetch(event.request));
     return;
