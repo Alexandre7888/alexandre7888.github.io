@@ -14,13 +14,37 @@
       await OneSignal.init({
         appId: "5475922c-e999-4b42-b743-c7cde90db378",
         safari_web_id: "web.onesignal.auto.3a869b75-1942-4792-8237-9de8041a4c17",
-        notifyButton: { enable: false },
         allowLocalhostAsSecureOrigin: true,
-        // ⭐ Configuração principal: apontar para o Service Worker do subdiretório
-        serviceWorkerPath: "push/onesignal/OneSignalSDKWorker.js",
-        serviceWorkerParam: { scope: "/push/onesignal/" }
+        // ⭐ Sino original do OneSignal ativado para teste
+        notifyButton: {
+          enable: true,
+          position: "bottom-right",
+          size: "large",
+          theme: "default",
+          showCredit: false,
+          text: {
+            "tip.state.unsubscribed": "Ativar notificações",
+            "tip.state.subscribed": "Notificações ativadas",
+            "tip.state.blocked": "Notificações bloqueadas",
+            "message.action.subscribed": "Obrigado por se inscrever!",
+            "message.action.resubscribed": "Você está inscrito novamente",
+            "message.action.unsubscribed": "Você não receberá mais notificações"
+          }
+        }
       });
+
       window.__OneSignal = OneSignal;
+
+      // Logs úteis para debug
+      console.log("[OneSignal] init concluído");
+      console.log("[OneSignal] PushSubscription:", OneSignal.User?.PushSubscription);
+      console.log("[OneSignal] optedIn:", OneSignal.User?.PushSubscription?.optedIn);
+      console.log("[OneSignal] id:", OneSignal.User?.PushSubscription?.id);
+
+      OneSignal.User.PushSubscription.addEventListener("change", (event) => {
+        console.log("[OneSignal] Mudança de subscription:", event);
+      });
+
       window.dispatchEvent(new Event("onesignal-ready"));
     });
   </script>
@@ -46,50 +70,31 @@
       overflow-x:hidden;
     }
     .wrap{
-      min-height:100vh;
-      display:flex;
-      flex-direction:column;
-      align-items:center;
-      justify-content:center;
-      padding:24px;
-      gap:28px;
-      text-align:center;
+      min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      padding:24px;gap:28px;text-align:center;
     }
     .icon-top{
-      width:110px;height:110px;
-      border-radius:50%;
+      width:110px;height:110px;border-radius:50%;
       background:linear-gradient(135deg,var(--accent),var(--accent-2));
       display:flex;align-items:center;justify-content:center;
       box-shadow:0 0 60px var(--accent-glow);
-      animation:pulse 2.2s ease-in-out infinite;
-      transition:background .3s, box-shadow .3s;
+      animation:pulse 2.2s ease-in-out infinite;transition:background .3s, box-shadow .3s;
     }
     .icon-top.off{
       background:linear-gradient(135deg,#475569,#64748b);
-      box-shadow:0 0 30px rgba(71,85,105,.4);
-      animation:none;
+      box-shadow:0 0 30px rgba(71,85,105,.4);animation:none;
     }
-    .icon-top svg{
-      width:56px;height:56px;
-      stroke:#fff;fill:none;stroke-width:2;
-      stroke-linecap:round;stroke-linejoin:round;
-    }
+    .icon-top svg{width:56px;height:56px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     @keyframes pulse{
       0%,100%{transform:scale(1);box-shadow:0 0 60px var(--accent-glow)}
       50%{transform:scale(1.06);box-shadow:0 0 90px var(--accent-glow)}
     }
-    h1{
-      font-size:1.9rem;font-weight:700;letter-spacing:-.5px;line-height:1.2;max-width:600px;
-    }
+    h1{font-size:1.9rem;font-weight:700;letter-spacing:-.5px;line-height:1.2;max-width:600px}
     h1 span{color:var(--accent-2)}
-    p.sub{
-      color:var(--text-2);font-size:1rem;max-width:520px;line-height:1.6;
-    }
+    p.sub{color:var(--text-2);font-size:1rem;max-width:520px;line-height:1.6}
     .big-btn{
-      position:relative;
-      width:min(320px, 80vw);height:min(320px, 80vw);
-      border-radius:50%;border:none;cursor:pointer;
-      background:linear-gradient(135deg,var(--accent),var(--accent-2));
+      position:relative;width:min(320px, 80vw);height:min(320px, 80vw);border-radius:50%;
+      border:none;cursor:pointer;background:linear-gradient(135deg,var(--accent),var(--accent-2));
       color:#fff;font-family:inherit;font-size:1.4rem;font-weight:700;letter-spacing:.5px;
       display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
       box-shadow:0 20px 60px var(--accent-glow),0 0 0 0 rgba(79,140,255,.6);
@@ -169,24 +174,31 @@
   </a>
 
   <div class="wrap">
+
+    <!-- Estado 1: NÃO LOGADO -->
     <div id="notLogged" class="not-logged hidden">
       <h2>Você não está logado</h2>
       <p>Faça login para poder ativar as notificações push neste dispositivo.</p>
       <a href="/">Ir para o login</a>
     </div>
 
+    <!-- Estado 2: LOGADO -->
     <div id="content" class="hidden" style="display:contents">
+
       <div class="icon-top" id="iconTop">
         <svg viewBox="0 0 24 24">
           <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 01-3.46 0"/>
         </svg>
       </div>
+
       <h1 id="title">Ativar <span>notificações</span> push</h1>
+
       <p class="sub" id="subtitle">
         Receba avisos em tempo real sobre novidades, atualizações e mensagens
         importantes do <strong>Kloewa</strong> diretamente neste dispositivo.
       </p>
+
       <button class="big-btn" id="acceptBtn">
         <svg viewBox="0 0 24 24">
           <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -194,6 +206,7 @@
         </svg>
         <span id="btnLabel">ATIVAR NOTIFICAÇÕES</span>
       </button>
+
       <button class="secondary-btn hidden" id="unsubBtn">
         <svg viewBox="0 0 24 24">
           <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -201,10 +214,14 @@
         </svg>
         Desinscrever deste dispositivo
       </button>
+
       <div class="status" id="status"></div>
+
     </div>
+
   </div>
 
+  <!-- ===== FIREBASE E LÓGICA ===== -->
   <script type="module">
     window.WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 
@@ -336,7 +353,7 @@
       setStatus("⏳ Solicitando permissão...", "loading");
 
       try {
-        // ⭐ Compatibilidade: se o OneSignal ainda não estiver pronto, aguardar até 10 segundos
+        // ⭐ Aguarda o OneSignal estar pronto (até 10s)
         let os = window.__OneSignal;
         let waitTries = 0;
         while (!os && waitTries < 20) {
@@ -418,7 +435,10 @@
     if (typeof AppShell !== "undefined") {
       try { new AppShell().mount(); }
       catch (e) { console.error("[Kloewa] AppShell.mount():", e.message); }
+    } else {
+      console.warn("[Kloewa] AppShell não definido — verifique se /app-shell.js carregou.");
     }
   </script>
+
 </body>
 </html>
