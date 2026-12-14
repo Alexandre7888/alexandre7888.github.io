@@ -19,10 +19,26 @@ export default async function handler(req, res) {
         const txt = await fileRes.text().catch(() => "");
         return res.status(fileRes.status).send(txt || "Acesso negado.");
       }
+
       const contentType = fileRes.headers.get("content-type") || "application/octet-stream";
       const isFolder = contentType.includes("application/json");
 
-      const html = buildHtml({ id, token, share, owner, type, name, isFolder, contentType });
+      // ⭐ Busca o nome real via ?meta=true (share ou token)
+      let fileName = name || "";
+      if (!isFolder) {
+        try {
+          const metaUrl = share
+            ? `${WORKER_URL}/api/workspace/public/${encodeURIComponent(share)}?meta=true`
+            : `${WORKER_URL}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=${encodeURIComponent(type || "file")}&meta=true`;
+          const metaRes = await fetch(metaUrl);
+          if (metaRes.ok) {
+            const meta = await metaRes.json();
+            if (meta && meta.name) fileName = meta.name;
+          }
+        } catch {}
+      }
+
+      const html = buildHtml({ id, token, share, owner, type, name: fileName, isFolder, contentType });
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.send(html);
     } catch (e) {
@@ -43,6 +59,7 @@ export default async function handler(req, res) {
         const txt = await response.text().catch(() => "");
         return res.status(response.status).send(txt || "Erro.");
       }
+
       res.setHeader("Content-Type", response.headers.get("content-type") || "application/octet-stream");
       const cd = response.headers.get("content-disposition");
       if (cd) res.setHeader("Content-Disposition", cd);
@@ -84,7 +101,7 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
   #root{height:100%;display:flex;flex-direction:column}
   .viewer-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:rgba(16,22,38,.8);border-bottom:1px solid var(--border);color:#fff;flex-shrink:0}
   .viewer-title{font-size:.95rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
-  .viewer-actions{display:flex;gap:8px;flex-shrink:0}
+  .viewer-actions{display:flex;gap:8px;flex-shrink:0;align-items:center}
   .ibtn{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none}
   .ibtn:hover{border-color:var(--accent);color:var(--accent2)}
   .ibtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
