@@ -5,9 +5,8 @@ export default async function handler(req, res) {
 
   if (!share && !id) return res.status(400).send("ID ou share obrigatório.");
 
-  // ⭐ Se tem share, usa a rota pública do Worker (sem token)
   const workerUrl = share
-    ? `${WORKER}/api/workspace/public/${encodeURIComponent(share)}`
+    ? `${WORKER}/api/workspace/public/${encodeURIComponent(share)}${download === "true" ? "?download=true" : ""}`
     : `${WORKER}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&download=${download === "true" ? "true" : "false"}`;
 
   try {
@@ -16,7 +15,6 @@ export default async function handler(req, res) {
       const txt = await response.text().catch(() => "");
       return res.status(response.status).send(txt || "Erro no acesso.");
     }
-
     res.setHeader("Content-Type", response.headers.get("content-type") || "application/octet-stream");
     const cd = response.headers.get("content-disposition");
     if (cd) res.setHeader("Content-Disposition", cd);
