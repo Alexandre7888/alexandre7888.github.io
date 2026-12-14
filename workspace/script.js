@@ -422,7 +422,6 @@ function shareMail(i) {
   });
 }
 
-// ---------- DOWNLOAD ----------
 async function downloadFile(i) {
   try {
     showToast("Preparando download...", "info");
@@ -478,7 +477,6 @@ const fmtTime = s => {
 };
 
 async function viewFile(i) {
-  // Cria overlay full-screen
   const ov = el("div", { class: "viewer-ov" });
   const top = el("div", { class: "viewer-top" },
     el("div", { class: "viewer-title", title: i.name }, i.name || "Arquivo"),
@@ -520,7 +518,6 @@ async function viewFile(i) {
     } else if (isPdf(i) || contentType === "application/pdf") {
       view = el("div", { class: "viewer-pdf" }, el("iframe", { src: url, title: i.name || "PDF" }));
     } else if (isText(i) || contentType.startsWith("text/")) {
-      // Limita a 200 KB para não travar
       const textBlob = blob.size > 200 * 1024 ? blob.slice(0, 200 * 1024) : blob;
       const txt = await textBlob.text();
       view = el("div", { class: "viewer-text" }, el("pre", {}, txt + (blob.size > 200 * 1024 ? "\n\n… (arquivo truncado em 200 KB)" : "")));
@@ -539,7 +536,6 @@ async function viewFile(i) {
   }
 }
 
-// Player de áudio customizado
 function buildAudioPlayer(url, nome) {
   const audio = el("audio", { src: url, preload: "metadata" });
   const playBtn = el("button", { class: "ap-btn", title: "Play/Pause" }, icon("play"));
@@ -565,13 +561,10 @@ function buildAudioPlayer(url, nome) {
     cur.textContent = fmtTime(audio.currentTime);
     if (audio.duration) seek.value = (audio.currentTime / audio.duration) * 100;
   };
-  seek.oninput = () => {
-    if (audio.duration) audio.currentTime = (seek.value / 100) * audio.duration;
-  };
+  seek.oninput = () => { if (audio.duration) audio.currentTime = (seek.value / 100) * audio.duration; };
   vol.oninput = () => { audio.volume = Number(vol.value); };
   volBtn.onclick = () => { audio.muted = !audio.muted; volBtn.replaceChildren(icon(audio.muted ? "mute" : "vol")); };
 
-  // Retorna o wrapper e inicia o áudio quando o usuário clicar no play
   return wrap;
 }
 
@@ -674,15 +667,67 @@ $("bOrdem").onclick = () => {
   render();
 };
 
+// ============================================================
+// ⭐ SSE: mostrar upload de outro dispositivo em tempo real
+// ============================================================
+let es = null;
+
+async function iniciarSSE() {
+  if (es || !auth.currentUser) return;
+  const tokenid = await auth.currentUser.getIdToken(true);
+  es = new EventSource(`${API}/api/workspace/upload-events?tokenid=${encodeURIComponent(tokenid)}`);
+
+  es.addEventListener("connected", () => { /* conexão aberta */ });
+
+  es.addEventListener("progress", (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.status === "uploading") {
+        mostrarUploadRemoto(d);
+      } else if (d.status === "done") {
+        esconderUploadRemoto();
+        showToast(`"${d.fileName}" enviado por outro dispositivo`, "success");
+        load();
+      } else if (d.status === "error") {
+        esconderUploadRemoto();
+        showToast(`Falha no envio de "${d.fileName}"`, "error");
+      }
+    } catch {}
+  });
+
+  es.onerror = () => {
+    es?.close(); es = null;
+    setTimeout(() => { if (auth.currentUser) iniciarSSE(); }, 5000);
+  };
+}
+
+function mostrarUploadRemoto(d) {
+  const box = $("remoteUpload");
+  if (!box) return;
+  box.classList.remove("hidden");
+  $("ruFile").textContent = d.fileName || "—";
+  $("ruBar").style.width = (d.percentage || 0) + "%";
+  $("ruPct").textContent = (d.percentage || 0) + "%";
+}
+
+function esconderUploadRemoto() {
+  const box = $("remoteUpload");
+  if (box) box.classList.add("hidden");
+}
+
 // ---------- AUTH ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
-  if (!u) { location.replace(LOGIN_URL); return; }
+  if (!u) {
+    location.replace(LOGIN_URL);
+    return;
+  }
   $("app").classList.remove("hidden");
   atualizarUso();
   try { cores = (await get("/api/workspace/color")).colors || {}; } catch {}
   await receberArquivoPublico();
   load(); loadNotifs();
+  iniciarSSE();
 });
 
 // ---------- WIRE UP ----------
