@@ -22,6 +22,11 @@ const isTouch = window.matchMedia("(pointer: coarse)").matches || 'ontouchstart'
 const S = { user: null, folder: "root", files: [], folders: [], q: "", notifs: [], loaded: false };
 const $ = id => document.getElementById(id);
 
+// ⭐ Estado das novas features (absorvido do drive.js)
+const CORES = ["#a8c7fa", "#c4a7f7", "#22c55e", "#fbbf24", "#ef4444", "#f472b6"];
+let cores = {}, ordem = 1;
+
+// ---------- Cache ----------
 const CACHE_PREFIX = "kloewa_ws_";
 const CACHE_TTL = 1000 * 60 * 60;
 function cacheKey(uid, folder) { return `${CACHE_PREFIX}${uid}_${folder}`; }
@@ -40,6 +45,7 @@ function loadCache(uid, folder) {
 }
 function invalidateCache(uid, folder) { try { localStorage.removeItem(cacheKey(uid, folder)); } catch (e) {} }
 
+// ---------- Ícones ----------
 const P = {
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   image: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM20 15l-5-5-9 9",
@@ -85,12 +91,13 @@ function showToast(msg, type = "info") {
   $("toasts").append(t); setTimeout(() => t.remove(), 3800);
 }
 
+// ---------- API helpers ----------
 async function token() { return await auth.currentUser.getIdToken(true); }
 const JSON_H = { "Content-Type": "application/json" };
 const NET_ERR = "Erro de conexão. Verifique sua internet.";
 async function parse(r) {
   let d; try { d = await r.json(); } catch { throw new Error(NET_ERR); }
-  if (!r.ok || d.ok === false) throw new Error(d.error || d.message || "Erro " + r.status);
+  if (!r.ok || d.ok === false) throw new Error(d.error || d.erro || d.message || "Erro " + r.status);
   return d;
 }
 async function post(path, body) {
@@ -117,6 +124,7 @@ async function run(fn, okMsg) {
   catch (e) { showToast(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR), "error"); return null; }
 }
 
+// ---------- Firebase RTDB ----------
 const fb = { files: {}, folders: {}, parent: null, key: "", unsubs: [], waiters: [] };
 const findFb = (map, i) => map[i.id] || Object.values(map).find(v => v && v.name === i.name);
 function listen() {
@@ -144,6 +152,7 @@ function waitPriv(item, val) {
   return { p, cancel: () => { fb.waiters = fb.waiters.filter(x => x !== w); } };
 }
 
+// ---------- Navegação / load ----------
 function currentFolder() {
   const h = decodeURIComponent(location.hash.slice(1)).replace(/\/+$/, "");
   return h || "root";
@@ -176,17 +185,32 @@ async function load() {
   }
 }
 
+// ---------- Helpers de tipo/ícone ----------
 const isImg = f => /^image\//.test(f.type || f.mimeType || "") || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name || "");
 const isPdf = f => /pdf/.test(f.type || f.mimeType || "") || /\.pdf$/i.test(f.name || "");
 const isRecv = f => f.received && !f.accepted;
 const privIcon = p => p === "public" ? "globe" : p === "restricted" ? "users" : "lock";
 
+// ⭐ NOVO: detecta tipo p/ cor do ícone (absorvido do drive.js)
+const tipo = n => /\.pdf$/i.test(n) ? "pdf" : /\.(xlsx?|csv)$/i.test(n) ? "planilha" : /\.apk$/i.test(n) ? "apk"
+  : /\.(mp4|mov|webm)$/i.test(n) ? "video" : /\.(docx?|txt)$/i.test(n) ? "doc" : "";
+
+// ---------- Render (com sort + cor) ----------
 function render() {
   const q = S.q.toLowerCase();
   const items = [
     ...S.folders.map(x => ({ ...x, _t: "folder" })),
     ...S.files.map(x => ({ ...x, _t: "file" }))
   ].filter(i => (i.name || "").toLowerCase().includes(q));
+
+  // ⭐ Sort: pastas primeiro, depois por nome respeitando ordem
+  items.sort((a, b) => {
+    const fa = a._t === "folder" ? 0 : 1;
+    const fb2 = b._t === "folder" ? 0 : 1;
+    if (fa !== fb2) return fa - fb2;
+    return ordem * ((a.name || "").localeCompare(b.name || "", "pt-BR"));
+  });
+
   const g = $("grid"); g.replaceChildren();
   if (!items.length) { g.append(el("div", { class: "empty" }, S.q ? "Nenhum item encontrado." : "Pasta vazia.")); return; }
   items.forEach(i => g.append(card(i)));
@@ -203,8 +227,15 @@ function card(i) {
     }).catch(() => {});
   } else thumb.append(icon(isPdf(i) ? "pdf" : "pdf"));
 
-  const c = el("div", { class: "card", tabindex: "0", "data-id": i.id }, thumb,
+  const kind = i._t === "file" ? tipo(i.name || "") : "";
+  const attrs = { class: "card", tabindex: "0", "data-id": i.id };
+  if (kind) attrs["data-kind"] = kind;
+
+  const c = el("div", attrs, thumb,
     el("div", { class: "meta" }, el("span", { class: "n", title: i.name }, i.name || ""), icon(privIcon(i._priv || i.privacy))));
+
+  // ⭐ Cor customizada
+  if (cores[i.id]) c.style.setProperty("--c", cores[i.id]);
 
   const dots = el("button", { class: "dots", "aria-label": "Opções", onclick: e => {
     e.stopPropagation(); showCtx(e.clientX, e.clientY, i);
@@ -262,6 +293,7 @@ function showCtx(x, y, i) {
     !recv && ["move", "Mover", () => moveItem(i)],
     !recv && ["edit", "Renomear", () => rename(i)],
     !recv && ["lock", "Privacidade", () => privacyModal(i)],
+    !recv && ["dots", "Alterar cor", () => escolherCor(i.id)],   // ⭐ NOVO
     f && ["link", "Link público", () => publicLink(i)],
     f && ["mail", "Compartilhar por e-mail", () => shareMail(i)],
     ["trash", i._t === "folder" ? "Excluir pasta" : "Excluir", () => askDelete(i), "dng"]
@@ -276,6 +308,7 @@ const hideCtx = () => $("ctx").classList.add("hidden");
 document.addEventListener("click", hideCtx);
 document.addEventListener("keydown", e => { if (e.key === "Escape") hideCtx(); });
 
+// ---------- Modais ----------
 function modal(title, body, actions = []) {
   const ov = el("div", { class: "ov", onmousedown: e => { if (e.target === ov && !ov.dataset.lock) ov.remove(); } });
   const m = el("div", { class: "modal", role: "dialog", "aria-label": title }, el("h3", {}, title), body, el("div", { class: "row" }, actions));
@@ -331,6 +364,7 @@ function askDelete(i) {
       : { fileId: i.id, ikFileId: i.ikFileId };
     if (await run(() => post("/api/workspace/delete", payload), isFolder ? "Pasta excluída" : "Arquivo excluído")) {
       invalidateCache(S.user.uid, S.folder); ov.remove(); load();
+      atualizarUso();  // ⭐ atualiza barra de uso
     } else ok.disabled = false;
   } }, "Excluir");
   const ov = modal(isFolder ? "Excluir pasta" : "Excluir arquivo", body, [closeBtn({ remove: () => ov.remove() }), ok]);
@@ -353,6 +387,25 @@ function privacyModal(i) {
   });
   wrap.append(...btns);
   const ov = modal("Privacidade", wrap, [closeBtn({ remove: () => { if (!ov.dataset.lock) ov.remove(); } })]);
+}
+
+// ⭐ NOVO: escolher cor (absorvido do drive.js)
+function escolherCor(id) {
+  const linha = el("div", { class: "cores" });
+  for (const cor of [...CORES, null]) {
+    const b = el("button", { class: "cor", type: "button", "aria-label": cor || "Cor padrão" }, cor ? "" : "Padrão");
+    if (cor) b.style.background = cor;
+    b.onclick = async () => {
+      try {
+        await post("/api/workspace/color", { itemId: id, color: cor });
+        cores[id] = cor;
+        render();
+        ov.remove();
+      } catch (e) { showToast("A cor não foi salva: " + e.message, "error"); }
+    };
+    linha.append(b);
+  }
+  const ov = modal("Alterar cor", linha, [closeBtn({ remove: () => ov.remove() })]);
 }
 
 async function publicLink(i) {
@@ -385,7 +438,7 @@ function shareMail(i) {
   });
 }
 
-// ============ DOWNLOAD com extensão correta ============
+// ---------- Download ----------
 async function downloadFile(i) {
   try {
     showToast("Preparando download...", "info");
@@ -399,8 +452,6 @@ async function downloadFile(i) {
       }
       throw new Error("Falha ao baixar (" + r.status + ")");
     }
-
-    // ⭐ Extrai o nome do Content-Disposition (com extensão real)
     let fileName = i.name || "arquivo";
     const cd = r.headers.get("Content-Disposition") || r.headers.get("content-disposition");
     if (cd) {
@@ -409,14 +460,11 @@ async function downloadFile(i) {
       const raw = (m1 && m1[1]) || (m2 && m2[1]);
       if (raw) { try { fileName = decodeURIComponent(raw.replace(/^"|"$/g, "")); } catch { fileName = raw; } }
     }
-
-    // Fallback: se o nome vier sem extensão, deduz pelo Content-Type
     if (!/\.[a-z0-9]{2,5}$/i.test(fileName)) {
       const ct = r.headers.get("Content-Type") || "";
       const extMap = { "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp", "application/pdf": ".pdf", "video/mp4": ".mp4", "audio/mpeg": ".mp3", "application/zip": ".zip", "text/plain": ".txt" };
       fileName += extMap[ct] || "";
     }
-
     const blob = await r.blob();
     const url = URL.createObjectURL(blob);
     const a = el("a", { href: url, download: fileName });
@@ -431,6 +479,7 @@ async function downloadFile(i) {
 async function acceptFile(i) {
   if (await run(() => post("/api/workspace/share/accept", { fileId: i.id }), "Arquivo aceito")) {
     invalidateCache(S.user.uid, S.folder); load();
+    atualizarUso();
   }
 }
 async function viewFile(i, download = false) {
@@ -452,6 +501,7 @@ function notifModal() {
   const ov = modal("Notificações", box, [closeBtn({ remove: () => ov.remove() })]);
 }
 
+// ---------- Upload ----------
 async function uploadFiles(list) {
   const files = [...list]; if (!files.length) return;
   const name = el("div", {}), bar = el("i"), cnt = el("small", { style: "color:var(--mut)" });
@@ -468,7 +518,7 @@ async function uploadFiles(list) {
         const x = new XMLHttpRequest();
         x.open("POST", API + "/api/workspace/upload");
         x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (e.loaded / e.total * 100) + "%"; };
-        x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} x.status < 300 && d.ok !== false ? res() : rej(new Error(d.error || "Falha no envio")); };
+        x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} x.status < 300 && d.ok !== false ? res() : rej(new Error(d.error || d.erro || "Falha no envio")); };
         x.onerror = () => rej(new Error("Erro de rede"));
         x.send(fd);
       });
@@ -478,8 +528,10 @@ async function uploadFiles(list) {
   ov.remove();
   invalidateCache(S.user.uid, S.folder);
   load();
+  atualizarUso();  // ⭐ atualiza barra de uso
 }
 
+// ---------- Drag & drop ----------
 let dragDepth = 0;
 addEventListener("dragenter", e => { if (!S.user) return; e.preventDefault(); dragDepth++; $("dropOv").classList.remove("hidden"); });
 addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropOv").classList.add("hidden"); } });
@@ -506,14 +558,50 @@ async function receberArquivoPublico() {
   return false;
 }
 
+// ---------- Uso / armazenamento (absorvido do drive.js) ----------
+const tamanho = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : (b / 1048576).toFixed(1) + " MB";
+async function atualizarUso() {
+  try {
+    const u = await get("/api/workspace/usage");
+    $("usoBarra").style.width = (u.percentage || 0) + "%";
+    $("usoTexto").textContent = `${tamanho(u.usedBytes || 0)} de ${tamanho(u.limitBytes || 0)} usados (${u.percentage || 0}%). ${tamanho(u.remainingBytes || 0)} livres.`;
+  } catch { $("usoTexto").textContent = "Não foi possível carregar."; }
+}
+
+// ---------- Sidebar (menu mobile) ----------
+$("inicio").onclick = () => { location.hash = ""; $("side").classList.remove("open"); };
+$("menuBtn").onclick = e => { e.stopPropagation(); $("side").classList.toggle("open"); };
+document.addEventListener("click", e => {
+  const s = $("side");
+  if (s.classList.contains("open") && !s.contains(e.target) && e.target !== $("menuBtn")) s.classList.remove("open");
+});
+
+// ---------- Grade/lista + ordenação (absorvido do drive.js) ----------
+$("bVista").onclick = () => {
+  const lista = $("grid").classList.toggle("lista");
+  $("bVista").textContent = lista ? "Grade" : "Lista";
+  try { localStorage.setItem("kloewa_vista", lista ? "lista" : "grade"); } catch {}
+};
+try { if (localStorage.getItem("kloewa_vista") === "lista") $("bVista").click(); } catch {}
+
+$("bOrdem").onclick = () => {
+  ordem *= -1;
+  $("bOrdem").textContent = ordem > 0 ? "Nome ↑" : "Nome ↓";
+  render();
+};
+
+// ---------- Auth ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
   $("app").classList.remove("hidden");
+  atualizarUso();
+  try { cores = (await get("/api/workspace/color")).colors || {}; } catch {}
   await receberArquivoPublico();
   load(); loadNotifs();
 });
 
+// ---------- Wire up ----------
 $("bNewFolder").append(...withIcon("plus", "Nova pasta"));
 $("bUpload").append(...withIcon("upload", "Upload"));
 $("bNotif").prepend(icon("bell"));
