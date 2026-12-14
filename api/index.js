@@ -5,25 +5,19 @@ export default async function handler(req, res) {
   const { action, id, token, share, download, owner, type, name } = req.query;
   if (!action) return res.status(400).send("Ação não especificada.");
 
-  // ---------- VIEW ----------
   if (action === "view") {
     if (!id && !share) return res.status(400).send("ID ou share obrigatório.");
-
-    // ⭐ Se tem share, usa a rota pública do Worker (sem token)
     const workerUrl = share
       ? `${WORKER_URL}/api/workspace/public/${encodeURIComponent(share)}`
       : `${WORKER_URL}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=${encodeURIComponent(type || "file")}`;
-
     try {
       const fileRes = await fetch(workerUrl);
       if (!fileRes.ok) {
         const txt = await fileRes.text().catch(() => "");
         return res.status(fileRes.status).send(txt || "Acesso negado.");
       }
-
       const contentType = fileRes.headers.get("content-type") || "application/octet-stream";
       const isFolder = contentType.includes("application/json");
-
       const html = buildHtml({ id, token, share, owner, type, name, isFolder, contentType });
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.send(html);
@@ -33,25 +27,20 @@ export default async function handler(req, res) {
     }
   }
 
-  // ---------- STREAM ----------
   if (action === "stream") {
-    // ⭐ Se tem share, stream vem da rota pública (sem token)
     const workerUrl = share
-      ? `${WORKER_URL}/api/workspace/public/${encodeURIComponent(share)}`
+      ? `${WORKER_URL}/api/workspace/public/${encodeURIComponent(share)}${download === "true" ? "?download=true" : ""}`
       : `${WORKER_URL}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=${encodeURIComponent(type || "file")}${download === "true" ? "&download=true" : ""}`;
-
     try {
       const response = await fetch(workerUrl);
       if (!response.ok) {
         const txt = await response.text().catch(() => "");
         return res.status(response.status).send(txt || "Erro.");
       }
-
       res.setHeader("Content-Type", response.headers.get("content-type") || "application/octet-stream");
       const cd = response.headers.get("content-disposition");
       if (cd) res.setHeader("Content-Disposition", cd);
       else if (download === "true") res.setHeader("Content-Disposition", `attachment; filename="arquivo"`);
-
       const reader = response.body?.getReader?.();
       if (!reader) {
         const buffer = await response.arrayBuffer();
@@ -72,12 +61,8 @@ export default async function handler(req, res) {
   return res.status(404).send("Ação não encontrada.");
 }
 
-// ============================================================
-// HTML que monta o componente React (visualizador)
-// ============================================================
 function buildHtml({ id, token, share, owner, type, name, isFolder, contentType }) {
   const safe = v => String(v || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -139,29 +124,19 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
   data-name="${safe(name || "")}"
   data-isfolder="${isFolder ? "1" : "0"}"
   data-ct="${safe(contentType)}"></div>
-
 <script type="text/babel" data-presets="react">
   const { useEffect, useRef, useState, useCallback } = React;
   const root = document.getElementById("root");
   const P = {
-    id: root.dataset.id,
-    token: root.dataset.token,
-    share: root.dataset.share,
-    owner: root.dataset.owner,
-    type: root.dataset.type || "file",
-    name: root.dataset.name || "Arquivo",
-    isFolder: root.dataset.isfolder === "1",
+    id: root.dataset.id, token: root.dataset.token, share: root.dataset.share,
+    owner: root.dataset.owner, type: root.dataset.type || "file",
+    name: root.dataset.name || "Arquivo", isFolder: root.dataset.isfolder === "1",
     ct: root.dataset.ct || ""
   };
-
-  // ⭐ stream com share usa a rota pública; sem share usa view com token
   const streamUrl = (fid, dl) => {
-    if (P.share) {
-      return \`/api?action=stream&share=\${encodeURIComponent(P.share)}&id=\${encodeURIComponent(fid || P.id)}&type=file\${dl ? "&download=true" : ""}\`;
-    }
+    if (P.share) return \`/api?action=stream&share=\${encodeURIComponent(P.share)}&id=\${encodeURIComponent(fid || P.id)}&type=file\${dl ? "&download=true" : ""}\`;
     return \`/api?action=stream&id=\${encodeURIComponent(fid || P.id)}&token=\${encodeURIComponent(P.token || "")}\${dl ? "&download=true" : ""}\`;
   };
-
   const isImg = (t, n) => /^image\\//.test(t || "") || /\\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(n || "");
   const isVideo = (t, n) => /^video\\//.test(t || "") || /\\.(mp4|webm|mov|m4v|ogv)$/i.test(n || "");
   const isAudio = (t, n) => /^audio\\//.test(t || "") || /\\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(n || "");
@@ -223,12 +198,8 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
         <div className="viewer-top">
           <div className="viewer-title">{name || "Arquivo"}</div>
           <div className="viewer-actions">
-            <a className="ibtn" href={streamUrl(id, true)} title="Baixar">
-              <svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg>
-            </a>
-            <button className="ibtn" onClick={() => url && window.open(url, "_blank")} title="Abrir em nova aba">
-              <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" /></svg>
-            </button>
+            <a className="ibtn" href={streamUrl(id, true)} title="Baixar"><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg></a>
+            <button className="ibtn" onClick={() => url && window.open(url, "_blank")} title="Abrir em nova aba"><svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" /></svg></button>
           </div>
         </div>
         <div className="viewer-body">
@@ -238,10 +209,7 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
           {isP && <div className="viewer-pdf"><iframe src={url} title={name} /></div>}
           {isT && <div className="viewer-text"><pre>{text ?? "Carregando..."}</pre></div>}
           {!isI && !isV && !isA && !isP && !isT && (
-            <div className="viewer-noprev">
-              <p>Pré-visualização não disponível.</p>
-              <a className="btn pri" href={streamUrl(id, true)}>Baixar arquivo</a>
-            </div>
+            <div className="viewer-noprev"><p>Pré-visualização não disponível.</p><a className="btn pri" href={streamUrl(id, true)}>Baixar arquivo</a></div>
           )}
         </div>
       </div>
@@ -266,7 +234,6 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
     const [viewer, setViewer] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-
     useEffect(() => {
       async function load() {
         try {
@@ -288,17 +255,14 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
       }
       load();
     }, []);
-
     const openFile = useCallback((f) => {
       const url = streamUrl(f.id);
       setViewer({ id: f.id, name: f.name, type: f.type, url, ct: f.type });
     }, []);
-
     if (loading) return <div className="viewer-noprev"><p>Carregando...</p></div>;
     if (error) return <div className="viewer-noprev"><p>{error}</p></div>;
     return viewer ? <Viewer file={viewer} /> : <FolderList files={files} onOpen={openFile} />;
   }
-
   ReactDOM.createRoot(root).render(<App />);
 </script>
 </body>
