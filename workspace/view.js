@@ -8,7 +8,10 @@ const isAudio = (t, n) => /^audio\//.test(t || "") || /\.(mp3|wav|ogg|m4a|aac|fl
 const isPdf = (t, n) => /pdf/.test(t || "") || /\.pdf$/i.test(n || "");
 const isText = (t, n) => /^text\//.test(t || "") || /\.(txt|md|csv|json|log|xml|html|css|js|ts)$/i.test(n || "");
 
-const streamUrl = (id, token, dl) => `/api?action=stream&id=${encodeURIComponent(id)}&token=${encodeURIComponent(token || "")}${dl ? "&download=true" : ""}`;
+const streamUrl = (id, token, dl, share) => {
+  if (share) return `/api?action=stream&share=${encodeURIComponent(share)}&id=${encodeURIComponent(id)}&type=file${dl ? "&download=true" : ""}`;
+  return `/api?action=stream&id=${encodeURIComponent(id)}&token=${encodeURIComponent(token || "")}${dl ? "&download=true" : ""}`;
+};
 
 function AudioPlayer({ src, name }) {
   const audioRef = useRef(null);
@@ -50,7 +53,7 @@ function AudioPlayer({ src, name }) {
 }
 
 function Viewer({ file, onClose }) {
-  const { id, name, type, url, token } = file;
+  const { id, name, type, url, token, share } = file;
   const [text, setText] = useState(null);
   useEffect(() => {
     if (isText(type, name) && url) {
@@ -63,7 +66,7 @@ function Viewer({ file, onClose }) {
       <div className="viewer-top">
         <div className="viewer-title">{name}</div>
         <div className="viewer-actions">
-          <a className="ibtn" href={streamUrl(id, token, true)} title="Baixar"><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg></a>
+          <a className="ibtn" href={streamUrl(id, token, true, share)} title="Baixar"><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg></a>
           <button className="ibtn" onClick={() => url && window.open(url, "_blank")} title="Nova aba"><svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" /></svg></button>
           {onClose && <button className="ibtn" onClick={onClose} title="Fechar"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" /></svg></button>}
         </div>
@@ -75,7 +78,7 @@ function Viewer({ file, onClose }) {
         {isP && <div className="viewer-pdf"><iframe src={url} title={name} /></div>}
         {isT && <div className="viewer-text"><pre>{text ?? "Carregando..."}</pre></div>}
         {!isI && !isV && !isA && !isP && !isT && (
-          <div className="viewer-noprev"><p>Pré-visualização não disponível.</p><a className="btn pri" href={streamUrl(id, token, true)}>Baixar</a></div>
+          <div className="viewer-noprev"><p>Pré-visualização não disponível.</p><a className="btn pri" href={streamUrl(id, token, true, share)}>Baixar</a></div>
         )}
       </div>
     </div>
@@ -95,7 +98,7 @@ function FolderList({ files, onOpen }) {
   );
 }
 
-function App({ id, token, type, name, isFolder }) {
+function App({ id, token, type, name, share, isFolder }) {
   const [files, setFiles] = useState([]);
   const [viewer, setViewer] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -105,35 +108,33 @@ function App({ id, token, type, name, isFolder }) {
     async function load() {
       try {
         if (isFolder) {
-          const api = `/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=file`;
+          const api = share
+            ? `/api/workspace/public/${encodeURIComponent(share)}`
+            : `/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=file`;
           const r = await fetch(api);
           if (!r.ok) { setError("Acesso negado."); setLoading(false); return; }
           const data = await r.json();
           setFiles(data.files || []);
           setLoading(false);
         } else {
-          const url = streamUrl(id, token);
-          setViewer({ id, name, type, url, token });
+          const url = streamUrl(id, token, false, share);
+          setViewer({ id, name, type, url, token, share });
           setLoading(false);
         }
       } catch { setError("Erro ao carregar."); setLoading(false); }
     }
     load();
-  }, [id, token, type, name, isFolder]);
+  }, [id, token, type, name, share, isFolder]);
 
   const openFile = useCallback((f) => {
-    const url = streamUrl(f.id, token);
-    setViewer({ id: f.id, name: f.name, type: f.type, url, token });
-  }, [token]);
+    const url = streamUrl(f.id, token, false, share);
+    setViewer({ id: f.id, name: f.name, type: f.type, url, token, share });
+  }, [token, share]);
 
   if (loading) return <div className="viewer-noprev"><p>Carregando...</p></div>;
   if (error) return <div className="viewer-noprev"><p>{error}</p></div>;
   return viewer ? <Viewer file={viewer} onClose={() => setViewer(null)} /> : <FolderList files={files} onOpen={openFile} />;
 }
 
-// Uso direto:
-// createRoot(document.getElementById("root")).render(
-//   <App id={...} token={...} type={...} name={...} isFolder={...} />
-// );
 export { App, Viewer, AudioPlayer, FolderList };
 export default App;
