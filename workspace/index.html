@@ -10,7 +10,6 @@
 </head>
 <body>
 
-<!-- SIDEBAR (absorvido do drive.js) -->
 <aside id="side">
   <h1>kloewa Drive</h1>
   <button type="button" id="inicio">Meu Workspace</button>
@@ -19,7 +18,6 @@
   <small id="usoTexto">Carregando...</small>
 </aside>
 
-<!-- APP -->
 <section id="app" class="hidden">
   <header>
     <button class="ibtn" id="menuBtn" aria-label="Menu">☰</button>
@@ -40,6 +38,16 @@
 <div id="ctx" class="hidden"></div>
 <div id="toasts"></div>
 <div id="dropOv" class="ov drop hidden">Solte os arquivos para enviar</div>
+
+<div id="remoteUpload" class="remote-upload hidden">
+  <div class="ru-icon"><span class="spin"></span></div>
+  <div class="ru-info">
+    <div class="ru-title">Outro dispositivo está enviando…</div>
+    <div class="ru-file" id="ruFile">—</div>
+    <div class="pbar"><i id="ruBar"></i></div>
+    <div class="ru-pct" id="ruPct">0%</div>
+  </div>
+</div>
 
 <script type="module" src="script.js"></script>
 <script>
