@@ -34,10 +34,10 @@ export default async function handler(req, res) {
       const html = `
         <!DOCTYPE html>
         <html lang="pt-br" style="background:#0a0e1a;color:#e8eef8;font-family:'Segoe UI',sans-serif;height:100vh;margin:0;display:flex;flex-direction:column;">
-        <head><title>Visualizador CodeHUB</title><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <head><title>Visualizador kloewa</title><link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
         <body style="margin:0;display:flex;flex-direction:column;height:100vh;">
           <div style="padding:15px 20px;background:#101626;border-bottom:1px solid #1f2a44;display:flex;justify-content:space-between;align-items:center;">
-            <h3 style="margin:0;font-size:1.1rem;">Visualizador CodeHUB</h3>
+            <h3 style="margin:0;font-size:1.1rem;">Visualizador kloewa</h3>
             <div>
               <a href="https://kloewa.ooguy.com/workspace/?id=${id}&owner=${owner || ''}&type=${type || 'file'}" style="background:#4f8cff;color:white;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:bold;font-size:14px;">Salvar no Workspace</a>
               <a href="/api?action=stream&id=${id}&token=${token || ''}&share=${share || ''}&owner=${owner || ''}&download=true&type=${type || 'file'}" style="background:#2d3b5c;color:white;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:bold;font-size:14px;margin-left:10px;">Baixar</a>
