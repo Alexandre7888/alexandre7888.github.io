@@ -106,6 +106,15 @@
     ]);
   }
 
+  // ⭐ URL do botão "Salvar no Workspace"
+  function saveUrl() {
+    var u = "https://kloewa.ooguy.com/workspace/?id=" + encodeURIComponent(P.id) +
+      "&owner=" + encodeURIComponent(P.owner || "") +
+      "&type=" + encodeURIComponent(P.type || "file");
+    if (P.name) u += "&name=" + encodeURIComponent(P.name);
+    return u;
+  }
+
   function viewer(file) {
     var id = file.id;
     var name = file.name || "Arquivo";
@@ -153,6 +162,12 @@
     var top = el("div", { class: "viewer-top" }, [
       el("div", { class: "viewer-title", title: name }, [name]),
       el("div", { class: "viewer-actions" }, [
+        el("a", {
+          class: "btn pri",
+          href: saveUrl(),
+          title: "Salvar no Workspace",
+          style: "padding:8px 14px;font-size:0.8rem"
+        }, ["Salvar no Workspace"]),
         el("a", { class: "ibtn", href: streamUrl(id, true), title: "Baixar" }, [
           svg("M12 4v12M7 11l5 5 5-5M4 20h16")
         ]),
