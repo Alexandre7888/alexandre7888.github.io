@@ -24,6 +24,9 @@ const CORES = ["#a8c7fa", "#c4a7f7", "#22c55e", "#fbbf24", "#ef4444", "#f472b6"]
 let cores = {}, ordem = 1;
 const sanitizeId = id => String(id || "").replace(/[.$#\[\]\/]/g, "_");
 
+// ⭐ cache em memória dos links públicos por item (evita gerar share duplicado)
+const publicShares = {}; // { [id]: { shareId, shareUrl } }
+
 // ---------- Ícones ----------
 const P = {
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
@@ -181,7 +184,6 @@ function render() {
   items.forEach(i => g.append(card(i)));
 }
 
-// ⭐ CARD CORRIGIDO: botões com stopPropagation e open só fora deles
 function card(i) {
   const thumb = el("div", { class: "thumb" });
   if (i._t === "folder") thumb.append(icon("folder"));
@@ -208,7 +210,6 @@ function card(i) {
   const corId = sanitizeId(idParaCard);
   if (cores[corId]) c.style.setProperty("--c", cores[corId]);
 
-  // ⭐ Botão ⋯ com bloqueio de propagação total (mobile + desktop)
   const dots = el("button", { class: "dots", type: "button", "aria-label": "Opções" }, icon("dots"));
   const abrirCtx = e => {
     e.preventDefault(); e.stopPropagation();
@@ -237,35 +238,21 @@ function card(i) {
   let pressTimer = null;
   let longPressFired = false;
 
-  // Desktop: contextmenu abre menu
-  c.addEventListener("contextmenu", e => {
-    if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); }
-  });
-
-  // Mobile: long press abre menu
+  c.addEventListener("contextmenu", e => { if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); } });
   c.addEventListener("touchstart", e => {
     if (!isTouch) return;
     longPressFired = false;
     const t = e.touches[0];
-    pressTimer = setTimeout(() => {
-      longPressFired = true;
-      showCtx(t.clientX, t.clientY, i);
-    }, 500);
+    pressTimer = setTimeout(() => { longPressFired = true; showCtx(t.clientX, t.clientY, i); }, 500);
   }, { passive: true });
-
   c.addEventListener("touchend", e => {
     if (!isTouch) return;
     clearTimeout(pressTimer);
     if (longPressFired) { e.preventDefault(); return; }
-    // ⭐ Só abre o arquivo se o toque não foi em botão
-    const target = e.target;
-    if (target.closest(".dots, .trash, .accept, button")) return;
+    if (e.target.closest(".dots, .trash, .accept, button")) return;
     open(i);
   });
-
   c.addEventListener("touchmove", () => { clearTimeout(pressTimer); }, { passive: true });
-
-  // Desktop: clique no card (fora dos botões) abre
   c.addEventListener("click", e => {
     if (isTouch) return;
     if (e.button !== 0) return;
@@ -385,7 +372,7 @@ function askDelete(i) {
   ov = modal(isFolder ? "Excluir pasta" : "Excluir arquivo", body, [closeBtn({ remove: () => ov.remove() }), ok]);
 }
 
-function privacyModal(i) {
+function privacyModal(i, onDone) {
   const defs = [["private", "lock", "Privado", "Só você acessa"], ["restricted", "users", "Restrito", "Só pessoas com acesso"], ["public", "globe", "Público", "Qualquer pessoa com o link"]];
   const wrap = el("div", { style: "display:grid;gap:8px" });
   const btns = defs.map(([val, ic, name, desc]) => {
@@ -393,7 +380,12 @@ function privacyModal(i) {
       btns.forEach(x => x.disabled = true); ov.dataset.lock = "1";
       const sp = el("span", { class: "spin" }); b.append(sp);
       const d = await run(() => post("/api/workspace/privacy", { itemId: i.id || i.key, type: i._t, privacy: val }));
-      if (d) { showToast("Privacidade atualizada", "success"); load(); } else { sp.remove(); btns.forEach(x => x.disabled = false); }
+      if (d) {
+        i.privacy = val;
+        showToast("Privacidade atualizada", "success");
+        load();
+        if (typeof onDone === "function") onDone(val);
+      } else { sp.remove(); btns.forEach(x => x.disabled = false); }
       delete ov.dataset.lock;
       if (d) ov.remove();
     } }, icon(ic), el("span", {}, name, el("small", {}, desc)));
@@ -434,11 +426,44 @@ function escolherCor(id) {
   ov = modal("Alterar cor", linha, [closeBtn({ remove: () => ov.remove() })]);
 }
 
-async function publicLink(i) {
-  if ((i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de gerar o link.", "error"); return; }
+// ============================================================
+// ⭐ LINK PÚBLICO — obrigatório ser público
+// ============================================================
+function garantirPublico(i) {
+  // Se já é público, segue
+  if ((i.privacy || "private") === "public") return true;
+  // Se não é, abre o modal de privacidade e, ao salvar como público, chama o callback
+  showToast("Para gerar o link, mude a privacidade para Público.", "info");
+  privacyModal(i, (novaPriv) => {
+    if (novaPriv === "public") {
+      // depois que o usuário salvou como público, gera o link
+      gerarLinkPublico(i);
+    }
+  });
+  return false;
+}
+
+async function gerarLinkPublico(i) {
+  // Reaproveita o share se já existir
+  if (publicShares[i.id]) return publicShares[i.id].shareUrl;
+
   const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
-  if (!d || !d.shareUrl) { if (d) showToast("O servidor não devolveu o link público.", "error"); return; }
-  const inp = el("input", { class: "input", id: "publicUrl", readonly: "", value: d.shareUrl });
+  if (!d || !d.shareUrl) {
+    if (d) showToast("O servidor não devolveu o link público.", "error");
+    return null;
+  }
+  // Salva na memória
+  const shareId = new URL(d.shareUrl).searchParams.get("share");
+  publicShares[i.id] = { shareId, shareUrl: d.shareUrl };
+  return d.shareUrl;
+}
+
+async function publicLink(i) {
+  if (!garantirPublico(i)) return;
+  const url = await gerarLinkPublico(i);
+  if (!url) return;
+
+  const inp = el("input", { class: "input", id: "publicUrl", readonly: "", value: url });
   const cp = el("button", { class: "btn pri", type: "button" }, ...withIcon("link", "Copiar Link"));
   cp.onclick = () => travarBotao(cp, "Copiando...", async () => {
     try { await navigator.clipboard.writeText(inp.value); } catch { inp.select(); document.execCommand("copy"); }
@@ -448,19 +473,26 @@ async function publicLink(i) {
 }
 
 async function shareNative(i) {
-  if ((i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de compartilhar.", "error"); return; }
-  const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
-  if (!d || !d.shareUrl) { showToast("Não foi possível gerar o link público.", "error"); return; }
+  if (!garantirPublico(i)) return;
+  const url = await gerarLinkPublico(i);
+  if (!url) return;
+
   if (navigator.share) {
-    try { await navigator.share({ title: i.name || "Arquivo", text: "Compartilhado do Workspace", url: d.shareUrl }); } catch (e) { if (e.name !== "AbortError") showToast("Erro: " + e.message, "error"); }
+    try { await navigator.share({ title: i.name || "Arquivo", text: "Compartilhado do Workspace", url }); }
+    catch (e) { if (e.name !== "AbortError") showToast("Erro: " + e.message, "error"); }
   } else {
-    try { await navigator.clipboard.writeText(d.shareUrl); showToast("Link copiado!", "success"); } catch { showToast("Link: " + d.shareUrl, "info"); }
+    try { await navigator.clipboard.writeText(url); showToast("Link copiado!", "success"); }
+    catch { showToast("Link: " + url, "info"); }
   }
 }
 
 function shareMail(i) {
+  if (!garantirPublico(i)) return;
   promptModal("Compartilhar por e-mail", "E-mail do destinatário", "", "Compartilhar", async email => {
-    await run(() => post("/api/workspace/share", { fileId: i.id, email }), "Compartilhado");
+    // garante que o link público existe antes de mandar por e-mail
+    const url = await gerarLinkPublico(i);
+    if (!url) return;
+    await run(() => post("/api/workspace/share", { fileId: i.id, email, shareUrl: url }), "Compartilhado");
   });
 }
 
@@ -762,7 +794,7 @@ $("fileIn").onchange = e => { uploadFiles(e.target.files); e.target.value = ""; 
 $("q").oninput = e => { S.q = e.target.value; render(); };
 addEventListener("hashchange", () => { if (S.user) load(); });
 
-// ---------- APP SHELL (garante montagem depois do DOM) ----------
+// ---------- APP SHELL ----------
 function montarAppShell() {
   if (typeof AppShell === "undefined") return;
   try {
