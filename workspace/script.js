@@ -181,6 +181,7 @@ function render() {
   items.forEach(i => g.append(card(i)));
 }
 
+// ⭐ CARD CORRIGIDO: botões com stopPropagation e open só fora deles
 function card(i) {
   const thumb = el("div", { class: "thumb" });
   if (i._t === "folder") thumb.append(icon("folder"));
@@ -207,36 +208,71 @@ function card(i) {
   const corId = sanitizeId(idParaCard);
   if (cores[corId]) c.style.setProperty("--c", cores[corId]);
 
-  const dots = el("button", { class: "dots", "aria-label": "Opções", onclick: e => {
-    e.stopPropagation(); showCtx(e.clientX, e.clientY, i);
-  } }, icon("dots"));
+  // ⭐ Botão ⋯ com bloqueio de propagação total (mobile + desktop)
+  const dots = el("button", { class: "dots", type: "button", "aria-label": "Opções" }, icon("dots"));
+  const abrirCtx = e => {
+    e.preventDefault(); e.stopPropagation();
+    showCtx(e.clientX || e.touches?.[0]?.clientX || 0, e.clientY || e.touches?.[0]?.clientY || 0, i);
+  };
+  dots.addEventListener("click", abrirCtx);
+  dots.addEventListener("touchstart", e => { e.stopPropagation(); }, { passive: true });
+  dots.addEventListener("touchend", e => { e.preventDefault(); e.stopPropagation(); abrirCtx(e); }, { passive: false });
   c.append(dots);
 
   if (i._t === "file") {
-    c.append(el("button", { class: "trash", "aria-label": "Excluir", onclick: e => { e.stopPropagation(); askDelete(i); } }, icon("trash")));
-    if (isRecv(i)) c.append(el("div", { class: "accept" }, el("button", { class: "btn pri", onclick: e => { e.stopPropagation(); acceptFile(i); } }, "Aceitar")));
+    const trash = el("button", { class: "trash", type: "button", "aria-label": "Excluir" }, icon("trash"));
+    trash.addEventListener("click", e => { e.stopPropagation(); askDelete(i); });
+    trash.addEventListener("touchstart", e => { e.stopPropagation(); }, { passive: true });
+    trash.addEventListener("touchend", e => { e.preventDefault(); e.stopPropagation(); askDelete(i); }, { passive: false });
+    c.append(trash);
+
+    if (isRecv(i)) {
+      const accBtn = el("button", { class: "btn pri", type: "button" }, "Aceitar");
+      accBtn.addEventListener("click", e => { e.stopPropagation(); acceptFile(i); });
+      accBtn.addEventListener("touchend", e => { e.preventDefault(); e.stopPropagation(); acceptFile(i); }, { passive: false });
+      c.append(el("div", { class: "accept" }, accBtn));
+    }
   }
 
   let pressTimer = null;
   let longPressFired = false;
-  c.addEventListener("contextmenu", e => { if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); } });
+
+  // Desktop: contextmenu abre menu
+  c.addEventListener("contextmenu", e => {
+    if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); }
+  });
+
+  // Mobile: long press abre menu
   c.addEventListener("touchstart", e => {
     if (!isTouch) return;
     longPressFired = false;
+    const t = e.touches[0];
     pressTimer = setTimeout(() => {
       longPressFired = true;
-      const t = e.touches[0];
       showCtx(t.clientX, t.clientY, i);
     }, 500);
   }, { passive: true });
+
   c.addEventListener("touchend", e => {
     if (!isTouch) return;
     clearTimeout(pressTimer);
     if (longPressFired) { e.preventDefault(); return; }
+    // ⭐ Só abre o arquivo se o toque não foi em botão
+    const target = e.target;
+    if (target.closest(".dots, .trash, .accept, button")) return;
     open(i);
   });
+
   c.addEventListener("touchmove", () => { clearTimeout(pressTimer); }, { passive: true });
-  c.addEventListener("click", e => { if (!isTouch && e.button === 0) open(i); });
+
+  // Desktop: clique no card (fora dos botões) abre
+  c.addEventListener("click", e => {
+    if (isTouch) return;
+    if (e.button !== 0) return;
+    if (e.target.closest(".dots, .trash, .accept, button")) return;
+    open(i);
+  });
+
   return c;
 }
 
@@ -264,10 +300,16 @@ function showCtx(x, y, i) {
     ["trash", i._t === "folder" ? "Excluir pasta" : "Excluir", () => askDelete(i), "dng"]
   ].filter(Boolean);
   const m = $("ctx"); m.replaceChildren();
-  items.forEach(([ic, label, fn, cls]) => m.append(el("button", { class: cls || "", onclick: () => { hideCtx(); fn(); } }, icon(ic), label)));
+  items.forEach(([ic, label, fn, cls]) => {
+    const btn = el("button", { class: cls || "", type: "button" }, icon(ic), label);
+    btn.addEventListener("click", ev => { ev.stopPropagation(); hideCtx(); fn(); });
+    btn.addEventListener("touchend", ev => { ev.preventDefault(); ev.stopPropagation(); hideCtx(); fn(); }, { passive: false });
+    m.append(btn);
+  });
   m.classList.remove("hidden");
-  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + "px";
-  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + "px";
+  const w = m.offsetWidth || 200, h = m.offsetHeight || 240;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
 }
 const hideCtx = () => $("ctx").classList.add("hidden");
 document.addEventListener("click", hideCtx);
@@ -281,12 +323,12 @@ function modal(title, body, actions = []) {
   const f = m.querySelector("input,button"); if (f) f.focus();
   return ov;
 }
-const closeBtn = ov => el("button", { class: "btn", onclick: () => ov.remove() }, "Cancelar");
+const closeBtn = ov => el("button", { class: "btn", type: "button", onclick: () => ov.remove() }, "Cancelar");
 
 function promptModal(title, label, value, confirmText, onOk) {
   const inp = el("input", { class: "input", value: value || "", placeholder: label });
   let ov;
-  const ok = el("button", { class: "btn pri" }, confirmText);
+  const ok = el("button", { class: "btn pri", type: "button" }, confirmText);
   ok.onclick = () => travarBotao(ok, "Aguarde...", async () => {
     const v = inp.value.trim();
     if (!v) return;
@@ -318,7 +360,7 @@ function moveItem(i) {
   sel.append(el("option", { value: "root" }, "Raiz"));
   S.folders.filter(f => (f.id || f.key) !== (i.id || i.key)).forEach(f => sel.append(el("option", { value: f.id || f.key }, f.name)));
   let ov;
-  const ok = el("button", { class: "btn pri" }, "Mover");
+  const ok = el("button", { class: "btn pri", type: "button" }, "Mover");
   ok.onclick = () => travarBotao(ok, "Movendo...", async () => {
     const d = await run(() => post("/api/workspace/move", { itemId: i.id || i.key, itemType: i._t, targetFolderId: sel.value }), "Item movido");
     if (d) { ov.remove(); load(); }
@@ -332,7 +374,7 @@ function askDelete(i) {
     ? `Excluir a pasta "${i.name}" e todo o seu conteúdo? Esta ação não pode ser desfeita.`
     : `Excluir o arquivo "${i.name}"? Esta ação não pode ser desfeita.`);
   let ov;
-  const ok = el("button", { class: "btn pri", style: "background:var(--err);border-color:var(--err)" }, "Excluir");
+  const ok = el("button", { class: "btn pri", type: "button", style: "background:var(--err);border-color:var(--err)" }, "Excluir");
   ok.onclick = () => travarBotao(ok, "Excluindo...", async () => {
     const payload = isFolder
       ? { fileId: i.id || i.key, type: "folder", folderKey: S.folder }
@@ -347,7 +389,7 @@ function privacyModal(i) {
   const defs = [["private", "lock", "Privado", "Só você acessa"], ["restricted", "users", "Restrito", "Só pessoas com acesso"], ["public", "globe", "Público", "Qualquer pessoa com o link"]];
   const wrap = el("div", { style: "display:grid;gap:8px" });
   const btns = defs.map(([val, ic, name, desc]) => {
-    const b = el("button", { class: "opt" + ((i.privacy || "private") === val ? " on" : ""), onclick: async () => {
+    const b = el("button", { class: "opt" + ((i.privacy || "private") === val ? " on" : ""), type: "button", onclick: async () => {
       btns.forEach(x => x.disabled = true); ov.dataset.lock = "1";
       const sp = el("span", { class: "spin" }); b.append(sp);
       const d = await run(() => post("/api/workspace/privacy", { itemId: i.id || i.key, type: i._t, privacy: val }));
@@ -397,7 +439,7 @@ async function publicLink(i) {
   const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
   if (!d || !d.shareUrl) { if (d) showToast("O servidor não devolveu o link público.", "error"); return; }
   const inp = el("input", { class: "input", id: "publicUrl", readonly: "", value: d.shareUrl });
-  const cp = el("button", { class: "btn pri" }, ...withIcon("link", "Copiar Link"));
+  const cp = el("button", { class: "btn pri", type: "button" }, ...withIcon("link", "Copiar Link"));
   cp.onclick = () => travarBotao(cp, "Copiando...", async () => {
     try { await navigator.clipboard.writeText(inp.value); } catch { inp.select(); document.execCommand("copy"); }
     showToast("Link copiado!", "success");
@@ -468,7 +510,7 @@ async function acceptFile(i) {
 }
 
 // ============================================================
-// ⭐ VISUALIZADOR INTERNO (estilo Google Drive)
+// VISUALIZADOR INTERNO
 // ============================================================
 const fmtTime = s => {
   if (!isFinite(s) || s < 0) s = 0;
@@ -481,9 +523,9 @@ async function viewFile(i) {
   const top = el("div", { class: "viewer-top" },
     el("div", { class: "viewer-title", title: i.name }, i.name || "Arquivo"),
     el("div", { class: "viewer-actions" },
-      el("button", { class: "ibtn", title: "Baixar", onclick: () => { downloadFile(i); } }, icon("down")),
-      el("button", { class: "ibtn", title: "Abrir em nova aba", onclick: () => { if (currentBlobUrl) window.open(currentBlobUrl, "_blank"); } }, icon("external")),
-      el("button", { class: "ibtn", title: "Fechar", onclick: () => closeViewer() }, icon("close"))
+      el("button", { class: "ibtn", type: "button", title: "Baixar", onclick: () => { downloadFile(i); } }, icon("down")),
+      el("button", { class: "ibtn", type: "button", title: "Abrir em nova aba", onclick: () => { if (currentBlobUrl) window.open(currentBlobUrl, "_blank"); } }, icon("external")),
+      el("button", { class: "ibtn", type: "button", title: "Fechar", onclick: () => closeViewer() }, icon("close"))
     )
   );
   const body = el("div", { class: "viewer-body" }, el("div", { class: "spin" }));
@@ -524,25 +566,25 @@ async function viewFile(i) {
     } else {
       view = el("div", { class: "viewer-noprev" },
         el("p", {}, "Pré-visualização não disponível para este tipo de arquivo."),
-        el("button", { class: "btn pri", onclick: () => downloadFile(i) }, ...withIcon("down", "Baixar arquivo"))
+        el("button", { class: "btn pri", type: "button", onclick: () => downloadFile(i) }, ...withIcon("down", "Baixar arquivo"))
       );
     }
     body.replaceChildren(view);
   } catch (e) {
     body.replaceChildren(el("div", { class: "viewer-noprev" },
       el("p", {}, "Erro ao carregar: " + (e.message || "desconhecido")),
-      el("button", { class: "btn", onclick: closeViewer }, "Fechar")
+      el("button", { class: "btn", type: "button", onclick: closeViewer }, "Fechar")
     ));
   }
 }
 
 function buildAudioPlayer(url, nome) {
   const audio = el("audio", { src: url, preload: "metadata" });
-  const playBtn = el("button", { class: "ap-btn", title: "Play/Pause" }, icon("play"));
+  const playBtn = el("button", { class: "ap-btn", type: "button", title: "Play/Pause" }, icon("play"));
   const seek = el("input", { type: "range", class: "ap-seek", min: "0", max: "100", value: "0", step: "0.1" });
   const cur = el("span", { class: "ap-time" }, "0:00");
   const tot = el("span", { class: "ap-time" }, "0:00");
-  const volBtn = el("button", { class: "ap-btn", title: "Volume" }, icon("vol"));
+  const volBtn = el("button", { class: "ap-btn", type: "button", title: "Volume" }, icon("vol"));
   const vol = el("input", { type: "range", class: "ap-vol", min: "0", max: "1", step: "0.05", value: "1" });
   const wrap = el("div", { class: "ap" },
     el("div", { class: "ap-name" }, nome),
@@ -555,7 +597,6 @@ function buildAudioPlayer(url, nome) {
   audio.onplay = () => { playing = true; setPlay(); };
   audio.onpause = () => { playing = false; setPlay(); };
   audio.onended = () => { playing = false; setPlay(); };
-
   audio.onloadedmetadata = () => { tot.textContent = fmtTime(audio.duration); };
   audio.ontimeupdate = () => {
     cur.textContent = fmtTime(audio.currentTime);
@@ -668,7 +709,7 @@ $("bOrdem").onclick = () => {
 };
 
 // ============================================================
-// ⭐ SSE: mostrar upload de outro dispositivo em tempo real
+// SSE: upload de outro dispositivo
 // ============================================================
 let es = null;
 
@@ -676,52 +717,31 @@ async function iniciarSSE() {
   if (es || !auth.currentUser) return;
   const tokenid = await auth.currentUser.getIdToken(true);
   es = new EventSource(`${API}/api/workspace/upload-events?tokenid=${encodeURIComponent(tokenid)}`);
-
-  es.addEventListener("connected", () => { /* conexão aberta */ });
-
+  es.addEventListener("connected", () => {});
   es.addEventListener("progress", (ev) => {
     try {
       const d = JSON.parse(ev.data);
-      if (d.status === "uploading") {
-        mostrarUploadRemoto(d);
-      } else if (d.status === "done") {
-        esconderUploadRemoto();
-        showToast(`"${d.fileName}" enviado por outro dispositivo`, "success");
-        load();
-      } else if (d.status === "error") {
-        esconderUploadRemoto();
-        showToast(`Falha no envio de "${d.fileName}"`, "error");
-      }
+      if (d.status === "uploading") mostrarUploadRemoto(d);
+      else if (d.status === "done") { esconderUploadRemoto(); showToast(`"${d.fileName}" enviado por outro dispositivo`, "success"); load(); }
+      else if (d.status === "error") { esconderUploadRemoto(); showToast(`Falha no envio de "${d.fileName}"`, "error"); }
     } catch {}
   });
-
-  es.onerror = () => {
-    es?.close(); es = null;
-    setTimeout(() => { if (auth.currentUser) iniciarSSE(); }, 5000);
-  };
+  es.onerror = () => { es?.close(); es = null; setTimeout(() => { if (auth.currentUser) iniciarSSE(); }, 5000); };
 }
 
 function mostrarUploadRemoto(d) {
-  const box = $("remoteUpload");
-  if (!box) return;
+  const box = $("remoteUpload"); if (!box) return;
   box.classList.remove("hidden");
   $("ruFile").textContent = d.fileName || "—";
   $("ruBar").style.width = (d.percentage || 0) + "%";
   $("ruPct").textContent = (d.percentage || 0) + "%";
 }
-
-function esconderUploadRemoto() {
-  const box = $("remoteUpload");
-  if (box) box.classList.add("hidden");
-}
+function esconderUploadRemoto() { const box = $("remoteUpload"); if (box) box.classList.add("hidden"); }
 
 // ---------- AUTH ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
-  if (!u) {
-    location.replace(LOGIN_URL);
-    return;
-  }
+  if (!u) { location.replace(LOGIN_URL); return; }
   $("app").classList.remove("hidden");
   atualizarUso();
   try { cores = (await get("/api/workspace/color")).colors || {}; } catch {}
@@ -741,3 +761,17 @@ $("bNotif").onclick = notifModal;
 $("fileIn").onchange = e => { uploadFiles(e.target.files); e.target.value = ""; };
 $("q").oninput = e => { S.q = e.target.value; render(); };
 addEventListener("hashchange", () => { if (S.user) load(); });
+
+// ---------- APP SHELL (garante montagem depois do DOM) ----------
+function montarAppShell() {
+  if (typeof AppShell === "undefined") return;
+  try {
+    const shell = new AppShell();
+    if (!shell.mounted) shell.mount();
+  } catch (e) { console.error("Erro no AppShell:", e); }
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", montarAppShell, { once: true });
+} else {
+  montarAppShell();
+}
