@@ -23,9 +23,7 @@ const $ = id => document.getElementById(id);
 const CORES = ["#a8c7fa", "#c4a7f7", "#22c55e", "#fbbf24", "#ef4444", "#f472b6"];
 let cores = {}, ordem = 1;
 const sanitizeId = id => String(id || "").replace(/[.$#\[\]\/]/g, "_");
-
-// ⭐ cache em memória dos links públicos por item (evita gerar share duplicado)
-const publicShares = {}; // { [id]: { shareId, shareUrl } }
+const publicShares = {};
 
 // ---------- Ícones ----------
 const P = {
@@ -237,7 +235,6 @@ function card(i) {
 
   let pressTimer = null;
   let longPressFired = false;
-
   c.addEventListener("contextmenu", e => { if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); } });
   c.addEventListener("touchstart", e => {
     if (!isTouch) return;
@@ -259,7 +256,6 @@ function card(i) {
     if (e.target.closest(".dots, .trash, .accept, button")) return;
     open(i);
   });
-
   return c;
 }
 
@@ -269,7 +265,6 @@ function open(i) {
   viewFile(i);
 }
 
-// ---------- MENU DE CONTEXTO ----------
 function showCtx(x, y, i) {
   const f = i._t === "file";
   const recv = isRecv(i);
@@ -302,7 +297,6 @@ const hideCtx = () => $("ctx").classList.add("hidden");
 document.addEventListener("click", hideCtx);
 document.addEventListener("keydown", e => { if (e.key === "Escape") hideCtx(); });
 
-// ---------- MODAIS ----------
 function modal(title, body, actions = []) {
   const ov = el("div", { class: "ov", onmousedown: e => { if (e.target === ov && !ov.dataset.lock) ov.remove(); } });
   const m = el("div", { class: "modal", role: "dialog", "aria-label": title }, el("h3", {}, title), body, el("div", { class: "row" }, actions));
@@ -426,33 +420,23 @@ function escolherCor(id) {
   ov = modal("Alterar cor", linha, [closeBtn({ remove: () => ov.remove() })]);
 }
 
-// ============================================================
-// ⭐ LINK PÚBLICO — obrigatório ser público
-// ============================================================
+// ---------- LINK PÚBLICO (obrigatório ser público) ----------
 function garantirPublico(i) {
-  // Se já é público, segue
   if ((i.privacy || "private") === "public") return true;
-  // Se não é, abre o modal de privacidade e, ao salvar como público, chama o callback
   showToast("Para gerar o link, mude a privacidade para Público.", "info");
   privacyModal(i, (novaPriv) => {
-    if (novaPriv === "public") {
-      // depois que o usuário salvou como público, gera o link
-      gerarLinkPublico(i);
-    }
+    if (novaPriv === "public") gerarLinkPublico(i);
   });
   return false;
 }
 
 async function gerarLinkPublico(i) {
-  // Reaproveita o share se já existir
   if (publicShares[i.id]) return publicShares[i.id].shareUrl;
-
   const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
   if (!d || !d.shareUrl) {
     if (d) showToast("O servidor não devolveu o link público.", "error");
     return null;
   }
-  // Salva na memória
   const shareId = new URL(d.shareUrl).searchParams.get("share");
   publicShares[i.id] = { shareId, shareUrl: d.shareUrl };
   return d.shareUrl;
@@ -462,7 +446,6 @@ async function publicLink(i) {
   if (!garantirPublico(i)) return;
   const url = await gerarLinkPublico(i);
   if (!url) return;
-
   const inp = el("input", { class: "input", id: "publicUrl", readonly: "", value: url });
   const cp = el("button", { class: "btn pri", type: "button" }, ...withIcon("link", "Copiar Link"));
   cp.onclick = () => travarBotao(cp, "Copiando...", async () => {
@@ -476,7 +459,6 @@ async function shareNative(i) {
   if (!garantirPublico(i)) return;
   const url = await gerarLinkPublico(i);
   if (!url) return;
-
   if (navigator.share) {
     try { await navigator.share({ title: i.name || "Arquivo", text: "Compartilhado do Workspace", url }); }
     catch (e) { if (e.name !== "AbortError") showToast("Erro: " + e.message, "error"); }
@@ -489,7 +471,6 @@ async function shareNative(i) {
 function shareMail(i) {
   if (!garantirPublico(i)) return;
   promptModal("Compartilhar por e-mail", "E-mail do destinatário", "", "Compartilhar", async email => {
-    // garante que o link público existe antes de mandar por e-mail
     const url = await gerarLinkPublico(i);
     if (!url) return;
     await run(() => post("/api/workspace/share", { fileId: i.id, email, shareUrl: url }), "Compartilhado");
@@ -541,9 +522,7 @@ async function acceptFile(i) {
   }
 }
 
-// ============================================================
-// VISUALIZADOR INTERNO
-// ============================================================
+// ---------- VISUALIZADOR ----------
 const fmtTime = s => {
   if (!isFinite(s) || s < 0) s = 0;
   const m = Math.floor(s / 60), sec = Math.floor(s % 60);
@@ -741,24 +720,45 @@ $("bOrdem").onclick = () => {
 };
 
 // ============================================================
-// SSE: upload de outro dispositivo
+// SSE: upload de outro dispositivo (não reconecta em loop)
 // ============================================================
 let es = null;
+let sseTimer = null;
 
 async function iniciarSSE() {
-  if (es || !auth.currentUser) return;
+  if (es || !auth.currentUser || document.hidden) return;
   const tokenid = await auth.currentUser.getIdToken(true);
   es = new EventSource(`${API}/api/workspace/upload-events?tokenid=${encodeURIComponent(tokenid)}`);
-  es.addEventListener("connected", () => {});
+
+  es.addEventListener("connected", () => { /* conexão aberta */ });
+
   es.addEventListener("progress", (ev) => {
     try {
       const d = JSON.parse(ev.data);
-      if (d.status === "uploading") mostrarUploadRemoto(d);
-      else if (d.status === "done") { esconderUploadRemoto(); showToast(`"${d.fileName}" enviado por outro dispositivo`, "success"); load(); }
-      else if (d.status === "error") { esconderUploadRemoto(); showToast(`Falha no envio de "${d.fileName}"`, "error"); }
+      if (d.status === "uploading") {
+        mostrarUploadRemoto(d);
+      } else if (d.status === "done") {
+        esconderUploadRemoto();
+        showToast(`"${d.fileName}" enviado por outro dispositivo`, "success");
+        const jaTem = S.files.some(f => f.id === d.uploadId) || (S.files || []).some(f => f.name === d.fileName);
+        if (!jaTem) load();
+      } else if (d.status === "error") {
+        esconderUploadRemoto();
+        if (d.error) showToast(`Falha no envio de "${d.fileName}": ${d.error}`, "error");
+      }
     } catch {}
   });
-  es.onerror = () => { es?.close(); es = null; setTimeout(() => { if (auth.currentUser) iniciarSSE(); }, 5000); };
+
+  es.onerror = () => {
+    fecharSSE();
+    // não reconecta em loop: só tenta de novo em 60s, e só se a aba estiver visível
+    clearTimeout(sseTimer);
+    sseTimer = setTimeout(() => { if (auth.currentUser && !document.hidden) iniciarSSE(); }, 60000);
+  };
+}
+
+function fecharSSE() {
+  if (es) { try { es.close(); } catch {} es = null; }
 }
 
 function mostrarUploadRemoto(d) {
@@ -770,10 +770,25 @@ function mostrarUploadRemoto(d) {
 }
 function esconderUploadRemoto() { const box = $("remoteUpload"); if (box) box.classList.add("hidden"); }
 
+// Pausa o SSE quando a aba fica oculta; retoma quando volta
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    fecharSSE();
+    esconderUploadRemoto();
+  } else if (auth.currentUser) {
+    iniciarSSE();
+  }
+});
+
 // ---------- AUTH ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
-  if (!u) { location.replace(LOGIN_URL); return; }
+  if (!u) {
+    fecharSSE();
+    esconderUploadRemoto();
+    location.replace(LOGIN_URL);
+    return;
+  }
   $("app").classList.remove("hidden");
   atualizarUso();
   try { cores = (await get("/api/workspace/color")).colors || {}; } catch {}
