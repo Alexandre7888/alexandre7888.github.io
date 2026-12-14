@@ -10,15 +10,29 @@
 </head>
 <body>
 
+<!-- SIDEBAR (absorvido do drive.js) -->
+<aside id="side">
+  <h1>kloewa Drive</h1>
+  <button type="button" id="inicio">Meu Workspace</button>
+  <p>Armazenamento</p>
+  <div class="pbar"><i id="usoBarra"></i></div>
+  <small id="usoTexto">Carregando...</small>
+</aside>
+
 <!-- APP -->
 <section id="app" class="hidden">
   <header>
+    <button class="ibtn" id="menuBtn" aria-label="Menu">☰</button>
     <h2 id="title"></h2>
     <button class="btn" id="bNewFolder"></button>
     <button class="btn pri" id="bUpload"></button>
     <button class="ibtn" id="bNotif" aria-label="Notificações"><span class="badge hidden" id="badge">0</span></button>
   </header>
-  <div class="bar"><div class="search" id="searchWrap"><input id="q" class="input" placeholder="Pesquisar por nome"></div></div>
+  <div class="bar"><div class="search" id="searchWrap"><input id="q" class="input" placeholder="Pesquisar no Drive"></div></div>
+  <div class="tools">
+    <button class="btn" id="bOrdem">Nome ↑</button>
+    <button class="btn" id="bVista">Lista</button>
+  </div>
   <main id="grid"></main>
   <input type="file" id="fileIn" multiple class="hidden">
 </section>
