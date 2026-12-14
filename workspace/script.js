@@ -22,9 +22,11 @@ const isTouch = window.matchMedia("(pointer: coarse)").matches || 'ontouchstart'
 const S = { user: null, folder: "root", files: [], folders: [], q: "", notifs: [], loaded: false };
 const $ = id => document.getElementById(id);
 
-// ⭐ Estado das novas features (absorvido do drive.js)
 const CORES = ["#a8c7fa", "#c4a7f7", "#22c55e", "#fbbf24", "#ef4444", "#f472b6"];
 let cores = {}, ordem = 1;
+
+// sanitiza id para casar com a chave que o Worker grava
+const sanitizeId = id => String(id || "").replace(/[.$#\[\]\/]/g, "_");
 
 // ---------- Cache ----------
 const CACHE_PREFIX = "kloewa_ws_";
@@ -91,7 +93,7 @@ function showToast(msg, type = "info") {
   $("toasts").append(t); setTimeout(() => t.remove(), 3800);
 }
 
-// ---------- API helpers ----------
+// ---------- API ----------
 async function token() { return await auth.currentUser.getIdToken(true); }
 const JSON_H = { "Content-Type": "application/json" };
 const NET_ERR = "Erro de conexão. Verifique sua internet.";
@@ -122,6 +124,26 @@ async function blobUrl(path, params = {}) {
 async function run(fn, okMsg) {
   try { const d = await fn(); if (okMsg) showToast(okMsg, "success"); return d; }
   catch (e) { showToast(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR), "error"); return null; }
+}
+
+// ⭐ Trava um botão com spinner enquanto a promise roda
+async function travarBotao(btn, texto, fn) {
+  if (btn.dataset.lock === "1") return null;
+  btn.dataset.lock = "1";
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.replaceChildren(el("span", { class: "spin" }), texto || "Aguarde...");
+  try { return await fn(); }
+  finally { btn.dataset.lock = ""; btn.disabled = false; btn.innerHTML = original; }
+}
+
+// ⭐ Trava vários botões de uma vez
+async function travarTodos(btns, fn) {
+  if (btns.some(b => b.dataset.lock === "1")) return null;
+  const originais = btns.map(b => b.innerHTML);
+  btns.forEach(b => { b.dataset.lock = "1"; b.disabled = true; });
+  try { return await fn(); }
+  finally { btns.forEach((b, i) => { b.dataset.lock = ""; b.disabled = false; b.innerHTML = originais[i]; }); }
 }
 
 // ---------- Firebase RTDB ----------
@@ -164,7 +186,6 @@ async function load() {
     const b = el("button", { class: "btn", onclick: () => { location.hash = ""; } }, ...withIcon("back", "Voltar"));
     $("title").prepend(b);
   }
-
   const cached = loadCache(S.user.uid, S.folder);
   if (cached) {
     S.files = cached.files; S.folders = cached.folders; S.loaded = true;
@@ -172,7 +193,6 @@ async function load() {
   } else {
     $("grid").replaceChildren(el("div", { class: "empty" }, "Carregando..."));
   }
-
   try {
     const d = await get("/api/workspace/list", { folder: S.folder });
     if (!d) return;
@@ -185,17 +205,13 @@ async function load() {
   }
 }
 
-// ---------- Helpers de tipo/ícone ----------
 const isImg = f => /^image\//.test(f.type || f.mimeType || "") || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name || "");
 const isPdf = f => /pdf/.test(f.type || f.mimeType || "") || /\.pdf$/i.test(f.name || "");
 const isRecv = f => f.received && !f.accepted;
 const privIcon = p => p === "public" ? "globe" : p === "restricted" ? "users" : "lock";
-
-// ⭐ NOVO: detecta tipo p/ cor do ícone (absorvido do drive.js)
 const tipo = n => /\.pdf$/i.test(n) ? "pdf" : /\.(xlsx?|csv)$/i.test(n) ? "planilha" : /\.apk$/i.test(n) ? "apk"
   : /\.(mp4|mov|webm)$/i.test(n) ? "video" : /\.(docx?|txt)$/i.test(n) ? "doc" : "";
 
-// ---------- Render (com sort + cor) ----------
 function render() {
   const q = S.q.toLowerCase();
   const items = [
@@ -203,7 +219,6 @@ function render() {
     ...S.files.map(x => ({ ...x, _t: "file" }))
   ].filter(i => (i.name || "").toLowerCase().includes(q));
 
-  // ⭐ Sort: pastas primeiro, depois por nome respeitando ordem
   items.sort((a, b) => {
     const fa = a._t === "folder" ? 0 : 1;
     const fb2 = b._t === "folder" ? 0 : 1;
@@ -228,14 +243,16 @@ function card(i) {
   } else thumb.append(icon(isPdf(i) ? "pdf" : "pdf"));
 
   const kind = i._t === "file" ? tipo(i.name || "") : "";
-  const attrs = { class: "card", tabindex: "0", "data-id": i.id };
+  const idParaCard = i.id || i.key; // ⭐ garante id para pasta também
+  const attrs = { class: "card", tabindex: "0", "data-id": idParaCard };
   if (kind) attrs["data-kind"] = kind;
 
   const c = el("div", attrs, thumb,
     el("div", { class: "meta" }, el("span", { class: "n", title: i.name }, i.name || ""), icon(privIcon(i._priv || i.privacy))));
 
-  // ⭐ Cor customizada
-  if (cores[i.id]) c.style.setProperty("--c", cores[i.id]);
+  // ⭐ cor aplicada usando id sanitizado
+  const corId = sanitizeId(idParaCard);
+  if (cores[corId]) c.style.setProperty("--c", cores[corId]);
 
   const dots = el("button", { class: "dots", "aria-label": "Opções", onclick: e => {
     e.stopPropagation(); showCtx(e.clientX, e.clientY, i);
@@ -249,11 +266,7 @@ function card(i) {
 
   let pressTimer = null;
   let longPressFired = false;
-
-  c.addEventListener("contextmenu", e => {
-    if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); }
-  });
-
+  c.addEventListener("contextmenu", e => { if (!isTouch) { e.preventDefault(); showCtx(e.clientX, e.clientY, i); } });
   c.addEventListener("touchstart", e => {
     if (!isTouch) return;
     longPressFired = false;
@@ -263,22 +276,19 @@ function card(i) {
       showCtx(t.clientX, t.clientY, i);
     }, 500);
   }, { passive: true });
-
   c.addEventListener("touchend", e => {
     if (!isTouch) return;
     clearTimeout(pressTimer);
     if (longPressFired) { e.preventDefault(); return; }
     open(i);
   });
-
   c.addEventListener("touchmove", () => { clearTimeout(pressTimer); }, { passive: true });
   c.addEventListener("click", e => { if (!isTouch && e.button === 0) open(i); });
-
   return c;
 }
 
 function open(i) {
-  if (i._t === "folder") { location.hash = encodeURIComponent(i.name) + "/"; return; }
+  if (i._t === "folder") { location.hash = encodeURIComponent(i.key || i.name) + "/"; return; }
   if (isRecv(i)) { showToast("Aceite o arquivo para visualizar.", "info"); return; }
   viewFile(i);
 }
@@ -286,6 +296,7 @@ function open(i) {
 function showCtx(x, y, i) {
   const f = i._t === "file";
   const recv = isRecv(i);
+  const idItem = i.id || i.key; // ⭐ garante identificador para pastas
   const items = [
     f && !recv && ["eye", "Visualizar", () => viewFile(i)],
     f && !recv && ["down", "Baixar", () => downloadFile(i)],
@@ -293,7 +304,7 @@ function showCtx(x, y, i) {
     !recv && ["move", "Mover", () => moveItem(i)],
     !recv && ["edit", "Renomear", () => rename(i)],
     !recv && ["lock", "Privacidade", () => privacyModal(i)],
-    !recv && ["dots", "Alterar cor", () => escolherCor(i.id)],   // ⭐ NOVO
+    !recv && ["dots", "Alterar cor", () => escolherCor(idItem)],
     f && ["link", "Link público", () => publicLink(i)],
     f && ["mail", "Compartilhar por e-mail", () => shareMail(i)],
     ["trash", i._t === "folder" ? "Excluir pasta" : "Excluir", () => askDelete(i), "dng"]
@@ -320,36 +331,45 @@ const closeBtn = ov => el("button", { class: "btn", onclick: () => ov.remove() }
 
 function promptModal(title, label, value, confirmText, onOk) {
   const inp = el("input", { class: "input", value: value || "", placeholder: label });
-  let ov; const ok = el("button", { class: "btn pri", onclick: async () => { const v = inp.value.trim(); if (!v) return; ok.disabled = true; await onOk(v); ov.remove(); } }, confirmText);
+  let ov;
+  const ok = el("button", { class: "btn pri" }, confirmText);
+  ok.onclick = () => travarBotao(ok, "Aguarde...", async () => {
+    const v = inp.value.trim();
+    if (!v) return;
+    ov.dataset.lock = "1";
+    try { await onOk(v); ov.remove(); }
+    finally { delete ov.dataset.lock; }
+  });
   inp.addEventListener("keydown", e => { if (e.key === "Enter") ok.click(); });
   ov = modal(title, inp, [closeBtn({ remove: () => ov.remove() }), ok]);
   inp.select();
 }
+
 function newFolder() {
   promptModal("Nova pasta", "Nome da pasta", "", "Criar", async name => {
-    if (await run(() => post("/api/workspace/folder/create", { folderName: name, parent: S.folder }), "Pasta criada")) {
-      invalidateCache(S.user.uid, S.folder); load();
-    }
+    await run(() => post("/api/workspace/folder/create", { folderName: name, parent: S.folder }), "Pasta criada");
+    invalidateCache(S.user.uid, S.folder); load();
   });
 }
+
 function rename(i) {
   promptModal("Renomear", "Novo nome", i.name, "Salvar", async name => {
-    if (await run(() => post("/api/workspace/rename", { id: i.id, type: i._t, newName: name, parent: S.folder }), "Renomeado")) {
-      invalidateCache(S.user.uid, S.folder); load();
-    }
+    await run(() => post("/api/workspace/rename", { id: i.id || i.key, type: i._t, newName: name, parent: S.folder }), "Renomeado");
+    invalidateCache(S.user.uid, S.folder); load();
   });
 }
+
 function moveItem(i) {
   const sel = el("select", { class: "input" });
   sel.append(el("option", { value: "root" }, "Raiz"));
-  S.folders.filter(f => f.id !== i.id).forEach(f => sel.append(el("option", { value: f.id }, f.name)));
-  const ok = el("button", { class: "btn pri", onclick: async () => {
-    ok.disabled = true;
-    if (await run(() => post("/api/workspace/move", { itemId: i.id, itemType: i._t, targetFolderId: sel.value }), "Item movido")) {
-      invalidateCache(S.user.uid, S.folder); ov.remove(); load();
-    } else ok.disabled = false;
-  } }, "Mover");
-  const ov = modal("Mover para", sel, [closeBtn({ remove: () => ov.remove() }), ok]);
+  S.folders.filter(f => (f.id || f.key) !== (i.id || i.key)).forEach(f => sel.append(el("option", { value: f.id || f.key }, f.name)));
+  let ov;
+  const ok = el("button", { class: "btn pri" }, "Mover");
+  ok.onclick = () => travarBotao(ok, "Movendo...", async () => {
+    const d = await run(() => post("/api/workspace/move", { itemId: i.id || i.key, itemType: i._t, targetFolderId: sel.value }), "Item movido");
+    if (d) { invalidateCache(S.user.uid, S.folder); ov.remove(); load(); }
+  });
+  ov = modal("Mover para", sel, [closeBtn({ remove: () => ov.remove() }), ok]);
 }
 
 function askDelete(i) {
@@ -357,17 +377,16 @@ function askDelete(i) {
   const body = el("p", {}, isFolder
     ? `Excluir a pasta "${i.name}" e todo o seu conteúdo? Esta ação não pode ser desfeita.`
     : `Excluir o arquivo "${i.name}"? Esta ação não pode ser desfeita.`);
-  const ok = el("button", { class: "btn pri", style: "background:var(--err);border-color:var(--err)", onclick: async () => {
-    ok.disabled = true;
+  let ov;
+  const ok = el("button", { class: "btn pri", style: "background:var(--err);border-color:var(--err)" }, "Excluir");
+  ok.onclick = () => travarBotao(ok, "Excluindo...", async () => {
     const payload = isFolder
-      ? { fileId: i.id, type: "folder", folderKey: S.folder }
+      ? { fileId: i.id || i.key, type: "folder", folderKey: S.folder }
       : { fileId: i.id, ikFileId: i.ikFileId };
-    if (await run(() => post("/api/workspace/delete", payload), isFolder ? "Pasta excluída" : "Arquivo excluído")) {
-      invalidateCache(S.user.uid, S.folder); ov.remove(); load();
-      atualizarUso();  // ⭐ atualiza barra de uso
-    } else ok.disabled = false;
-  } }, "Excluir");
-  const ov = modal(isFolder ? "Excluir pasta" : "Excluir arquivo", body, [closeBtn({ remove: () => ov.remove() }), ok]);
+    const d = await run(() => post("/api/workspace/delete", payload), isFolder ? "Pasta excluída" : "Arquivo excluído");
+    if (d) { invalidateCache(S.user.uid, S.folder); ov.remove(); load(); atualizarUso(); }
+  });
+  ov = modal(isFolder ? "Excluir pasta" : "Excluir arquivo", body, [closeBtn({ remove: () => ov.remove() }), ok]);
 }
 
 function privacyModal(i) {
@@ -378,7 +397,7 @@ function privacyModal(i) {
       btns.forEach(x => x.disabled = true); ov.dataset.lock = "1";
       const sp = el("span", { class: "spin" }); b.append(sp);
       const w = waitPriv(i, val);
-      const d = await run(() => post("/api/workspace/privacy", { itemId: i.id, type: i._t, privacy: val }));
+      const d = await run(() => post("/api/workspace/privacy", { itemId: i.id || i.key, type: i._t, privacy: val }));
       if (d) { await w.p; showToast("Privacidade atualizada", "success"); invalidateCache(S.user.uid, S.folder); } else w.cancel();
       delete ov.dataset.lock;
       if (d) ov.remove(); else { sp.remove(); btns.forEach(x => x.disabled = false); }
@@ -389,41 +408,55 @@ function privacyModal(i) {
   const ov = modal("Privacidade", wrap, [closeBtn({ remove: () => { if (!ov.dataset.lock) ov.remove(); } })]);
 }
 
-// ⭐ NOVO: escolher cor (absorvido do drive.js)
+// ⭐ Escolher cor com trava em todos e id sanitizado
 function escolherCor(id) {
+  if (!id) { showToast("Item sem identificador.", "error"); return; }
+  const corId = sanitizeId(id);
   const linha = el("div", { class: "cores" });
+  let ov;
+  const btns = [];
   for (const cor of [...CORES, null]) {
     const b = el("button", { class: "cor", type: "button", "aria-label": cor || "Cor padrão" }, cor ? "" : "Padrão");
     if (cor) b.style.background = cor;
-    b.onclick = async () => {
+    b.onclick = () => travarTodos(btns, async () => {
       try {
-        await post("/api/workspace/color", { itemId: id, color: cor });
-        cores[id] = cor;
+        const r = await fetch(API + "/api/workspace/color", {
+          method: "POST", headers: JSON_H,
+          body: JSON.stringify({ tokenid: await token(), itemId: id, color: cor })
+        });
+        const d = await parse(r);
+        if (d.ok === false) throw new Error(d.erro || d.error || "Servidor recusou");
+        if (cor) cores[corId] = cor; else delete cores[corId];
         render();
         ov.remove();
-      } catch (e) { showToast("A cor não foi salva: " + e.message, "error"); }
-    };
+        showToast("Cor atualizada", "success");
+      } catch (e) {
+        showToast("A cor não foi salva: " + (e.message || "erro desconhecido"), "error");
+      }
+    });
+    btns.push(b);
     linha.append(b);
   }
-  const ov = modal("Alterar cor", linha, [closeBtn({ remove: () => ov.remove() })]);
+  ov = modal("Alterar cor", linha, [closeBtn({ remove: () => ov.remove() })]);
 }
 
 async function publicLink(i) {
   if ((i._priv || i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de gerar o link.", "error"); return; }
-  const d = await run(() => post("/api/workspace/public-share", { itemId: i.id, type: i._t }));
+  const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
   if (!d) return;
   if (!d.shareUrl) { showToast("O servidor não devolveu o link público.", "error"); return; }
   const inp = el("input", { class: "input", id: "publicUrl", readonly: "", value: d.shareUrl });
-  const cp = el("button", { class: "btn pri", onclick: async () => {
+  const cp = el("button", { class: "btn pri" }, ...withIcon("link", "Copiar Link"));
+  cp.onclick = () => travarBotao(cp, "Copiando...", async () => {
     try { await navigator.clipboard.writeText(inp.value); } catch { inp.select(); document.execCommand("copy"); }
     showToast("Link copiado!", "success");
-  } }, ...withIcon("link", "Copiar Link"));
+  });
   const ov = modal("Link público", inp, [closeBtn({ remove: () => ov.remove() }), cp]);
 }
 
 async function shareNative(i) {
   if ((i._priv || i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de compartilhar.", "error"); return; }
-  const d = await run(() => post("/api/workspace/public-share", { itemId: i.id, type: i._t }));
+  const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
   if (!d || !d.shareUrl) { showToast("Não foi possível gerar o link público.", "error"); return; }
   if (navigator.share) {
     try { await navigator.share({ title: i.name || "Arquivo", text: "Compartilhado do Workspace", url: d.shareUrl }); } catch (e) { if (e.name !== "AbortError") showToast("Erro: " + e.message, "error"); }
@@ -438,18 +471,13 @@ function shareMail(i) {
   });
 }
 
-// ---------- Download ----------
 async function downloadFile(i) {
   try {
     showToast("Preparando download...", "info");
     const q = new URLSearchParams({ tokenid: await token(), owner: i.ownerUid || "", type: "file", download: "true" });
     const r = await fetch(API + "/api/workspace/view/" + i.id + "?" + q, { headers: JSON_H });
     if (!r.ok) {
-      if (r.status === 401) {
-        showToast("Sessão expirada. Faça login novamente.", "error");
-        setTimeout(() => location.replace(LOGIN_URL), 1500);
-        return;
-      }
+      if (r.status === 401) { showToast("Sessão expirada. Faça login novamente.", "error"); setTimeout(() => location.replace(LOGIN_URL), 1500); return; }
       throw new Error("Falha ao baixar (" + r.status + ")");
     }
     let fileName = i.name || "arquivo";
@@ -471,17 +499,23 @@ async function downloadFile(i) {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     showToast("Download iniciado: " + fileName, "success");
-  } catch (e) {
-    showToast("Erro ao baixar: " + e.message, "error");
-  }
+  } catch (e) { showToast("Erro ao baixar: " + e.message, "error"); }
 }
 
 async function acceptFile(i) {
-  if (await run(() => post("/api/workspace/share/accept", { fileId: i.id }), "Arquivo aceito")) {
-    invalidateCache(S.user.uid, S.folder); load();
-    atualizarUso();
+  const btn = document.querySelector(`.card[data-id="${i.id}"] .accept .btn`);
+  if (btn) {
+    await travarBotao(btn, "Aceitando...", async () => {
+      const d = await run(() => post("/api/workspace/share/accept", { fileId: i.id }), "Arquivo aceito");
+      if (d) { invalidateCache(S.user.uid, S.folder); load(); atualizarUso(); }
+    });
+  } else {
+    if (await run(() => post("/api/workspace/share/accept", { fileId: i.id }), "Arquivo aceito")) {
+      invalidateCache(S.user.uid, S.folder); load(); atualizarUso();
+    }
   }
 }
+
 async function viewFile(i, download = false) {
   if (download) return downloadFile(i);
   const u = await run(() => blobUrl("/api/workspace/view/" + i.id, { owner: i.ownerUid || "", type: "file" }));
@@ -501,7 +535,6 @@ function notifModal() {
   const ov = modal("Notificações", box, [closeBtn({ remove: () => ov.remove() })]);
 }
 
-// ---------- Upload ----------
 async function uploadFiles(list) {
   const files = [...list]; if (!files.length) return;
   const name = el("div", {}), bar = el("i"), cnt = el("small", { style: "color:var(--mut)" });
@@ -527,11 +560,9 @@ async function uploadFiles(list) {
   }
   ov.remove();
   invalidateCache(S.user.uid, S.folder);
-  load();
-  atualizarUso();  // ⭐ atualiza barra de uso
+  load(); atualizarUso();
 }
 
-// ---------- Drag & drop ----------
 let dragDepth = 0;
 addEventListener("dragenter", e => { if (!S.user) return; e.preventDefault(); dragDepth++; $("dropOv").classList.remove("hidden"); });
 addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropOv").classList.add("hidden"); } });
@@ -558,7 +589,6 @@ async function receberArquivoPublico() {
   return false;
 }
 
-// ---------- Uso / armazenamento (absorvido do drive.js) ----------
 const tamanho = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : (b / 1048576).toFixed(1) + " MB";
 async function atualizarUso() {
   try {
@@ -568,7 +598,6 @@ async function atualizarUso() {
   } catch { $("usoTexto").textContent = "Não foi possível carregar."; }
 }
 
-// ---------- Sidebar (menu mobile) ----------
 $("inicio").onclick = () => { location.hash = ""; $("side").classList.remove("open"); };
 $("menuBtn").onclick = e => { e.stopPropagation(); $("side").classList.toggle("open"); };
 document.addEventListener("click", e => {
@@ -576,7 +605,6 @@ document.addEventListener("click", e => {
   if (s.classList.contains("open") && !s.contains(e.target) && e.target !== $("menuBtn")) s.classList.remove("open");
 });
 
-// ---------- Grade/lista + ordenação (absorvido do drive.js) ----------
 $("bVista").onclick = () => {
   const lista = $("grid").classList.toggle("lista");
   $("bVista").textContent = lista ? "Grade" : "Lista";
@@ -590,7 +618,6 @@ $("bOrdem").onclick = () => {
   render();
 };
 
-// ---------- Auth ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
@@ -601,7 +628,6 @@ onAuthStateChanged(auth, async u => {
   load(); loadNotifs();
 });
 
-// ---------- Wire up ----------
 $("bNewFolder").append(...withIcon("plus", "Nova pasta"));
 $("bUpload").append(...withIcon("upload", "Upload"));
 $("bNotif").prepend(icon("bell"));
