@@ -1,6 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
@@ -16,7 +15,6 @@ const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getDatabase(app);
 
 const isTouch = window.matchMedia("(pointer: coarse)").matches || 'ontouchstart' in window;
 const S = { user: null, folder: "root", files: [], folders: [], q: "", notifs: [], loaded: false };
@@ -24,28 +22,7 @@ const $ = id => document.getElementById(id);
 
 const CORES = ["#a8c7fa", "#c4a7f7", "#22c55e", "#fbbf24", "#ef4444", "#f472b6"];
 let cores = {}, ordem = 1;
-
-// sanitiza id para casar com a chave que o Worker grava
 const sanitizeId = id => String(id || "").replace(/[.$#\[\]\/]/g, "_");
-
-// ---------- Cache ----------
-const CACHE_PREFIX = "kloewa_ws_";
-const CACHE_TTL = 1000 * 60 * 60;
-function cacheKey(uid, folder) { return `${CACHE_PREFIX}${uid}_${folder}`; }
-function saveCache(uid, folder, files, folders) {
-  try { localStorage.setItem(cacheKey(uid, folder), JSON.stringify({ files, folders, ts: Date.now() })); } catch (e) {}
-}
-function loadCache(uid, folder) {
-  try {
-    const raw = localStorage.getItem(cacheKey(uid, folder));
-    if (!raw) return null;
-    const d = JSON.parse(raw);
-    if (!d || !d.files || !d.folders) return null;
-    if (Date.now() - d.ts > CACHE_TTL) { localStorage.removeItem(cacheKey(uid, folder)); return null; }
-    return d;
-  } catch (e) { return null; }
-}
-function invalidateCache(uid, folder) { try { localStorage.removeItem(cacheKey(uid, folder)); } catch (e) {} }
 
 // ---------- Ícones ----------
 const P = {
@@ -68,7 +45,13 @@ const P = {
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   mail: "M3 6h18v12H3zM3 7l9 7 9-7",
   share: "M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13",
-  dots: "M12 6h.01M12 12h.01M12 18h.01"
+  dots: "M12 6h.01M12 12h.01M12 18h.01",
+  close: "M18 6L6 18M6 6l12 12",
+  play: "M8 5v14l11-7z",
+  pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+  vol: "M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07",
+  mute: "M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6",
+  external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"
 };
 function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -110,7 +93,7 @@ async function get(path, params = {}) {
   const q = new URLSearchParams({ tokenid: await token(), ...params });
   return parse(await fetch(API + path + "?" + q, { headers: JSON_H }));
 }
-async function blobUrl(path, params = {}) {
+async function fetchBlob(path, params = {}) {
   const q = new URLSearchParams({ tokenid: await token(), ...params });
   const r = await fetch(API + path + "?" + q, { headers: JSON_H });
   if (r.status === 401) {
@@ -118,15 +101,14 @@ async function blobUrl(path, params = {}) {
     setTimeout(() => location.replace(LOGIN_URL), 1500);
     throw new Error("Sessão expirada");
   }
-  if (!r.ok) throw new Error("Falha ao carregar arquivo");
-  return URL.createObjectURL(await r.blob());
+  if (!r.ok) throw new Error("Falha ao carregar arquivo (" + r.status + ")");
+  return { blob: await r.blob(), contentType: r.headers.get("Content-Type") || "" };
 }
 async function run(fn, okMsg) {
   try { const d = await fn(); if (okMsg) showToast(okMsg, "success"); return d; }
   catch (e) { showToast(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR), "error"); return null; }
 }
 
-// ⭐ Trava um botão com spinner enquanto a promise roda
 async function travarBotao(btn, texto, fn) {
   if (btn.dataset.lock === "1") return null;
   btn.dataset.lock = "1";
@@ -136,8 +118,6 @@ async function travarBotao(btn, texto, fn) {
   try { return await fn(); }
   finally { btn.dataset.lock = ""; btn.disabled = false; btn.innerHTML = original; }
 }
-
-// ⭐ Trava vários botões de uma vez
 async function travarTodos(btns, fn) {
   if (btns.some(b => b.dataset.lock === "1")) return null;
   const originais = btns.map(b => b.innerHTML);
@@ -146,39 +126,12 @@ async function travarTodos(btns, fn) {
   finally { btns.forEach((b, i) => { b.dataset.lock = ""; b.disabled = false; b.innerHTML = originais[i]; }); }
 }
 
-// ---------- Firebase RTDB ----------
-const fb = { files: {}, folders: {}, parent: null, key: "", unsubs: [], waiters: [] };
-const findFb = (map, i) => map[i.id] || Object.values(map).find(v => v && v.name === i.name);
-function listen() {
-  const key = S.user.uid + "|" + S.folder;
-  if (key === fb.key) return;
-  fb.key = key; fb.unsubs.forEach(u => u()); fb.unsubs = [];
-  fb.files = {}; fb.folders = {}; fb.parent = null;
-  const base = S.folder === "root" ? `workspace/${S.user.uid}` : `workspace/${S.user.uid}/folders/${S.folder}`;
-  const watch = (path, fn) => fb.unsubs.push(onValue(ref(db, path), s => { fn(s.val()); applyPriv(); }, e => console.error("RTDB:", e)));
-  watch(base + "/files", v => fb.files = v || {});
-  watch(base + "/folders", v => fb.folders = v || {});
-  if (S.folder !== "root") watch(base + "/privacy", v => fb.parent = v);
-}
-function applyPriv() {
-  const lock = fb.parent === "private";
-  const merge = (list, map) => list.forEach(i => { const m = findFb(map, i); if (m && m.privacy) i.privacy = m.privacy; i._priv = lock ? "private" : (i.privacy || "private"); });
-  merge(S.files, fb.files); merge(S.folders, fb.folders);
-  fb.waiters = fb.waiters.filter(w => { const m = findFb(w.item._t === "folder" ? fb.folders : fb.files, w.item); if (m && m.privacy === w.val) { w.res(); return false; } return true; });
-  if (S.loaded) render();
-}
-function waitPriv(item, val) {
-  let w; const p = new Promise(res => { w = { item, val, res }; fb.waiters.push(w); setTimeout(res, 8000); });
-  const m = findFb(item._t === "folder" ? fb.folders : fb.files, item);
-  if (m && m.privacy === val) w.res();
-  return { p, cancel: () => { fb.waiters = fb.waiters.filter(x => x !== w); } };
-}
-
 // ---------- Navegação / load ----------
 function currentFolder() {
   const h = decodeURIComponent(location.hash.slice(1)).replace(/\/+$/, "");
   return h || "root";
 }
+
 async function load() {
   S.folder = currentFolder(); S.loaded = false;
   $("title").replaceChildren(icon("folder"), S.folder === "root" ? "Meu Workspace" : S.folder);
@@ -186,27 +139,24 @@ async function load() {
     const b = el("button", { class: "btn", onclick: () => { location.hash = ""; } }, ...withIcon("back", "Voltar"));
     $("title").prepend(b);
   }
-  const cached = loadCache(S.user.uid, S.folder);
-  if (cached) {
-    S.files = cached.files; S.folders = cached.folders; S.loaded = true;
-    listen(); applyPriv();
-  } else {
-    $("grid").replaceChildren(el("div", { class: "empty" }, "Carregando..."));
-  }
+  $("grid").replaceChildren(el("div", { class: "empty" }, "Carregando..."));
   try {
     const d = await get("/api/workspace/list", { folder: S.folder });
-    if (!d) return;
-    S.files = d.files || []; S.folders = d.folders || [];
+    S.files = d.files || [];
+    S.folders = d.folders || [];
     S.loaded = true;
-    saveCache(S.user.uid, S.folder, S.files, S.folders);
-    listen(); applyPriv();
+    render();
   } catch (e) {
-    if (!cached) showToast("Erro ao carregar.", "error");
+    $("grid").replaceChildren(el("div", { class: "empty" }, "Erro ao carregar."));
+    showToast("Erro ao carregar: " + e.message, "error");
   }
 }
 
-const isImg = f => /^image\//.test(f.type || f.mimeType || "") || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name || "");
+const isImg = f => /^image\//.test(f.type || f.mimeType || "") || /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(f.name || "");
 const isPdf = f => /pdf/.test(f.type || f.mimeType || "") || /\.pdf$/i.test(f.name || "");
+const isVideo = f => /^video\//.test(f.type || "") || /\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name || "");
+const isAudio = f => /^audio\//.test(f.type || "") || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(f.name || "");
+const isText = f => /^text\//.test(f.type || "") || /\.(txt|md|csv|json|log|xml|html|css|js|ts)$/i.test(f.name || "");
 const isRecv = f => f.received && !f.accepted;
 const privIcon = p => p === "public" ? "globe" : p === "restricted" ? "users" : "lock";
 const tipo = n => /\.pdf$/i.test(n) ? "pdf" : /\.(xlsx?|csv)$/i.test(n) ? "planilha" : /\.apk$/i.test(n) ? "apk"
@@ -237,20 +187,23 @@ function card(i) {
   else if (isImg(i)) {
     thumb.append(icon("image"));
     const path = isRecv(i) ? "/api/workspace/preview/" + i.id : "/api/workspace/view/" + i.id;
-    blobUrl(path, { owner: i.ownerUid || "", type: "file" }).then(u => {
-      const im = el("img", { src: u, alt: "", class: isRecv(i) ? "blur" : "" }); thumb.replaceChildren(im);
+    fetchBlob(path, { owner: i.ownerUid || "", type: "file" }).then(({ blob }) => {
+      const u = URL.createObjectURL(blob);
+      const im = el("img", { src: u, alt: "", class: isRecv(i) ? "blur" : "" });
+      thumb.replaceChildren(im);
     }).catch(() => {});
-  } else thumb.append(icon(isPdf(i) ? "pdf" : "pdf"));
+  } else if (isVideo(i)) thumb.append(icon("video"));
+  else if (isAudio(i)) thumb.append(icon("audio"));
+  else thumb.append(icon(isPdf(i) ? "pdf" : "pdf"));
 
   const kind = i._t === "file" ? tipo(i.name || "") : "";
-  const idParaCard = i.id || i.key; // ⭐ garante id para pasta também
+  const idParaCard = i.id || i.key;
   const attrs = { class: "card", tabindex: "0", "data-id": idParaCard };
   if (kind) attrs["data-kind"] = kind;
 
   const c = el("div", attrs, thumb,
-    el("div", { class: "meta" }, el("span", { class: "n", title: i.name }, i.name || ""), icon(privIcon(i._priv || i.privacy))));
+    el("div", { class: "meta" }, el("span", { class: "n", title: i.name }, i.name || ""), icon(privIcon(i.privacy))));
 
-  // ⭐ cor aplicada usando id sanitizado
   const corId = sanitizeId(idParaCard);
   if (cores[corId]) c.style.setProperty("--c", cores[corId]);
 
@@ -288,15 +241,16 @@ function card(i) {
 }
 
 function open(i) {
-  if (i._t === "folder") { location.hash = encodeURIComponent(i.key || i.name) + "/"; return; }
+  if (i._t === "folder") { location.hash = encodeURIComponent(i.id || i.key || i.name) + "/"; return; }
   if (isRecv(i)) { showToast("Aceite o arquivo para visualizar.", "info"); return; }
   viewFile(i);
 }
 
+// ---------- MENU DE CONTEXTO ----------
 function showCtx(x, y, i) {
   const f = i._t === "file";
   const recv = isRecv(i);
-  const idItem = i.id || i.key; // ⭐ garante identificador para pastas
+  const idItem = i.id || i.key;
   const items = [
     f && !recv && ["eye", "Visualizar", () => viewFile(i)],
     f && !recv && ["down", "Baixar", () => downloadFile(i)],
@@ -319,7 +273,7 @@ const hideCtx = () => $("ctx").classList.add("hidden");
 document.addEventListener("click", hideCtx);
 document.addEventListener("keydown", e => { if (e.key === "Escape") hideCtx(); });
 
-// ---------- Modais ----------
+// ---------- MODAIS ----------
 function modal(title, body, actions = []) {
   const ov = el("div", { class: "ov", onmousedown: e => { if (e.target === ov && !ov.dataset.lock) ov.remove(); } });
   const m = el("div", { class: "modal", role: "dialog", "aria-label": title }, el("h3", {}, title), body, el("div", { class: "row" }, actions));
@@ -348,14 +302,14 @@ function promptModal(title, label, value, confirmText, onOk) {
 function newFolder() {
   promptModal("Nova pasta", "Nome da pasta", "", "Criar", async name => {
     await run(() => post("/api/workspace/folder/create", { folderName: name, parent: S.folder }), "Pasta criada");
-    invalidateCache(S.user.uid, S.folder); load();
+    load();
   });
 }
 
 function rename(i) {
   promptModal("Renomear", "Novo nome", i.name, "Salvar", async name => {
     await run(() => post("/api/workspace/rename", { id: i.id || i.key, type: i._t, newName: name, parent: S.folder }), "Renomeado");
-    invalidateCache(S.user.uid, S.folder); load();
+    load();
   });
 }
 
@@ -367,7 +321,7 @@ function moveItem(i) {
   const ok = el("button", { class: "btn pri" }, "Mover");
   ok.onclick = () => travarBotao(ok, "Movendo...", async () => {
     const d = await run(() => post("/api/workspace/move", { itemId: i.id || i.key, itemType: i._t, targetFolderId: sel.value }), "Item movido");
-    if (d) { invalidateCache(S.user.uid, S.folder); ov.remove(); load(); }
+    if (d) { ov.remove(); load(); }
   });
   ov = modal("Mover para", sel, [closeBtn({ remove: () => ov.remove() }), ok]);
 }
@@ -384,7 +338,7 @@ function askDelete(i) {
       ? { fileId: i.id || i.key, type: "folder", folderKey: S.folder }
       : { fileId: i.id, ikFileId: i.ikFileId };
     const d = await run(() => post("/api/workspace/delete", payload), isFolder ? "Pasta excluída" : "Arquivo excluído");
-    if (d) { invalidateCache(S.user.uid, S.folder); ov.remove(); load(); atualizarUso(); }
+    if (d) { ov.remove(); load(); atualizarUso(); }
   });
   ov = modal(isFolder ? "Excluir pasta" : "Excluir arquivo", body, [closeBtn({ remove: () => ov.remove() }), ok]);
 }
@@ -396,11 +350,10 @@ function privacyModal(i) {
     const b = el("button", { class: "opt" + ((i.privacy || "private") === val ? " on" : ""), onclick: async () => {
       btns.forEach(x => x.disabled = true); ov.dataset.lock = "1";
       const sp = el("span", { class: "spin" }); b.append(sp);
-      const w = waitPriv(i, val);
       const d = await run(() => post("/api/workspace/privacy", { itemId: i.id || i.key, type: i._t, privacy: val }));
-      if (d) { await w.p; showToast("Privacidade atualizada", "success"); invalidateCache(S.user.uid, S.folder); } else w.cancel();
+      if (d) { showToast("Privacidade atualizada", "success"); load(); } else { sp.remove(); btns.forEach(x => x.disabled = false); }
       delete ov.dataset.lock;
-      if (d) ov.remove(); else { sp.remove(); btns.forEach(x => x.disabled = false); }
+      if (d) ov.remove();
     } }, icon(ic), el("span", {}, name, el("small", {}, desc)));
     return b;
   });
@@ -408,7 +361,6 @@ function privacyModal(i) {
   const ov = modal("Privacidade", wrap, [closeBtn({ remove: () => { if (!ov.dataset.lock) ov.remove(); } })]);
 }
 
-// ⭐ Escolher cor com trava em todos e id sanitizado
 function escolherCor(id) {
   if (!id) { showToast("Item sem identificador.", "error"); return; }
   const corId = sanitizeId(id);
@@ -441,10 +393,9 @@ function escolherCor(id) {
 }
 
 async function publicLink(i) {
-  if ((i._priv || i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de gerar o link.", "error"); return; }
+  if ((i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de gerar o link.", "error"); return; }
   const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
-  if (!d) return;
-  if (!d.shareUrl) { showToast("O servidor não devolveu o link público.", "error"); return; }
+  if (!d || !d.shareUrl) { if (d) showToast("O servidor não devolveu o link público.", "error"); return; }
   const inp = el("input", { class: "input", id: "publicUrl", readonly: "", value: d.shareUrl });
   const cp = el("button", { class: "btn pri" }, ...withIcon("link", "Copiar Link"));
   cp.onclick = () => travarBotao(cp, "Copiando...", async () => {
@@ -455,7 +406,7 @@ async function publicLink(i) {
 }
 
 async function shareNative(i) {
-  if ((i._priv || i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de compartilhar.", "error"); return; }
+  if ((i.privacy) !== "public") { showToast("Mude a privacidade para Público antes de compartilhar.", "error"); return; }
   const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
   if (!d || !d.shareUrl) { showToast("Não foi possível gerar o link público.", "error"); return; }
   if (navigator.share) {
@@ -471,6 +422,7 @@ function shareMail(i) {
   });
 }
 
+// ---------- DOWNLOAD ----------
 async function downloadFile(i) {
   try {
     showToast("Preparando download...", "info");
@@ -507,22 +459,123 @@ async function acceptFile(i) {
   if (btn) {
     await travarBotao(btn, "Aceitando...", async () => {
       const d = await run(() => post("/api/workspace/share/accept", { fileId: i.id }), "Arquivo aceito");
-      if (d) { invalidateCache(S.user.uid, S.folder); load(); atualizarUso(); }
+      if (d) { load(); atualizarUso(); }
     });
   } else {
     if (await run(() => post("/api/workspace/share/accept", { fileId: i.id }), "Arquivo aceito")) {
-      invalidateCache(S.user.uid, S.folder); load(); atualizarUso();
+      load(); atualizarUso();
     }
   }
 }
 
-async function viewFile(i, download = false) {
-  if (download) return downloadFile(i);
-  const u = await run(() => blobUrl("/api/workspace/view/" + i.id, { owner: i.ownerUid || "", type: "file" }));
-  if (!u) return;
-  window.open(u, "_blank");
+// ============================================================
+// ⭐ VISUALIZADOR INTERNO (estilo Google Drive)
+// ============================================================
+const fmtTime = s => {
+  if (!isFinite(s) || s < 0) s = 0;
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return m + ":" + String(sec).padStart(2, "0");
+};
+
+async function viewFile(i) {
+  // Cria overlay full-screen
+  const ov = el("div", { class: "viewer-ov" });
+  const top = el("div", { class: "viewer-top" },
+    el("div", { class: "viewer-title", title: i.name }, i.name || "Arquivo"),
+    el("div", { class: "viewer-actions" },
+      el("button", { class: "ibtn", title: "Baixar", onclick: () => { downloadFile(i); } }, icon("down")),
+      el("button", { class: "ibtn", title: "Abrir em nova aba", onclick: () => { if (currentBlobUrl) window.open(currentBlobUrl, "_blank"); } }, icon("external")),
+      el("button", { class: "ibtn", title: "Fechar", onclick: () => closeViewer() }, icon("close"))
+    )
+  );
+  const body = el("div", { class: "viewer-body" }, el("div", { class: "spin" }));
+  ov.append(top, body);
+  document.body.append(ov);
+  document.body.style.overflow = "hidden";
+
+  let currentBlobUrl = null;
+  function closeViewer() {
+    if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+    ov.remove();
+    document.body.style.overflow = "";
+    document.removeEventListener("keydown", onKey);
+  }
+  function onKey(e) { if (e.key === "Escape") closeViewer(); }
+  document.addEventListener("keydown", onKey);
+  ov.addEventListener("click", e => { if (e.target === ov) closeViewer(); });
+
+  try {
+    const path = isRecv(i) ? "/api/workspace/preview/" + i.id : "/api/workspace/view/" + i.id;
+    const { blob, contentType } = await fetchBlob(path, { owner: i.ownerUid || "", type: "file" });
+    const url = URL.createObjectURL(blob);
+    currentBlobUrl = url;
+
+    let view;
+    if (isImg(i) || contentType.startsWith("image/")) {
+      view = el("div", { class: "viewer-img" }, el("img", { src: url, alt: i.name || "" }));
+    } else if (isVideo(i) || contentType.startsWith("video/")) {
+      view = el("div", { class: "viewer-video" }, el("video", { src: url, controls: "controls", autoplay: "", playsinline: "" }));
+    } else if (isAudio(i) || contentType.startsWith("audio/")) {
+      view = buildAudioPlayer(url, i.name || "Áudio");
+    } else if (isPdf(i) || contentType === "application/pdf") {
+      view = el("div", { class: "viewer-pdf" }, el("iframe", { src: url, title: i.name || "PDF" }));
+    } else if (isText(i) || contentType.startsWith("text/")) {
+      // Limita a 200 KB para não travar
+      const textBlob = blob.size > 200 * 1024 ? blob.slice(0, 200 * 1024) : blob;
+      const txt = await textBlob.text();
+      view = el("div", { class: "viewer-text" }, el("pre", {}, txt + (blob.size > 200 * 1024 ? "\n\n… (arquivo truncado em 200 KB)" : "")));
+    } else {
+      view = el("div", { class: "viewer-noprev" },
+        el("p", {}, "Pré-visualização não disponível para este tipo de arquivo."),
+        el("button", { class: "btn pri", onclick: () => downloadFile(i) }, ...withIcon("down", "Baixar arquivo"))
+      );
+    }
+    body.replaceChildren(view);
+  } catch (e) {
+    body.replaceChildren(el("div", { class: "viewer-noprev" },
+      el("p", {}, "Erro ao carregar: " + (e.message || "desconhecido")),
+      el("button", { class: "btn", onclick: closeViewer }, "Fechar")
+    ));
+  }
 }
 
+// Player de áudio customizado
+function buildAudioPlayer(url, nome) {
+  const audio = el("audio", { src: url, preload: "metadata" });
+  const playBtn = el("button", { class: "ap-btn", title: "Play/Pause" }, icon("play"));
+  const seek = el("input", { type: "range", class: "ap-seek", min: "0", max: "100", value: "0", step: "0.1" });
+  const cur = el("span", { class: "ap-time" }, "0:00");
+  const tot = el("span", { class: "ap-time" }, "0:00");
+  const volBtn = el("button", { class: "ap-btn", title: "Volume" }, icon("vol"));
+  const vol = el("input", { type: "range", class: "ap-vol", min: "0", max: "1", step: "0.05", value: "1" });
+  const wrap = el("div", { class: "ap" },
+    el("div", { class: "ap-name" }, nome),
+    el("div", { class: "ap-controls" }, playBtn, cur, seek, tot, volBtn, vol)
+  );
+
+  let playing = false;
+  const setPlay = () => { playBtn.replaceChildren(icon(playing ? "pause" : "play")); };
+  playBtn.onclick = () => { if (audio.paused) { audio.play(); playing = true; } else { audio.pause(); playing = false; } setPlay(); };
+  audio.onplay = () => { playing = true; setPlay(); };
+  audio.onpause = () => { playing = false; setPlay(); };
+  audio.onended = () => { playing = false; setPlay(); };
+
+  audio.onloadedmetadata = () => { tot.textContent = fmtTime(audio.duration); };
+  audio.ontimeupdate = () => {
+    cur.textContent = fmtTime(audio.currentTime);
+    if (audio.duration) seek.value = (audio.currentTime / audio.duration) * 100;
+  };
+  seek.oninput = () => {
+    if (audio.duration) audio.currentTime = (seek.value / 100) * audio.duration;
+  };
+  vol.oninput = () => { audio.volume = Number(vol.value); };
+  volBtn.onclick = () => { audio.muted = !audio.muted; volBtn.replaceChildren(icon(audio.muted ? "mute" : "vol")); };
+
+  // Retorna o wrapper e inicia o áudio quando o usuário clicar no play
+  return wrap;
+}
+
+// ---------- NOTIFICAÇÕES ----------
 async function loadNotifs() {
   const d = await get("/api/workspace/notifications").catch(() => null);
   S.notifs = (d && (d.notifications || d.items)) || [];
@@ -535,6 +588,7 @@ function notifModal() {
   const ov = modal("Notificações", box, [closeBtn({ remove: () => ov.remove() })]);
 }
 
+// ---------- UPLOAD ----------
 async function uploadFiles(list) {
   const files = [...list]; if (!files.length) return;
   const name = el("div", {}), bar = el("i"), cnt = el("small", { style: "color:var(--mut)" });
@@ -559,10 +613,10 @@ async function uploadFiles(list) {
     } catch (e) { showToast(e.message, "error"); }
   }
   ov.remove();
-  invalidateCache(S.user.uid, S.folder);
   load(); atualizarUso();
 }
 
+// ---------- DRAG & DROP ----------
 let dragDepth = 0;
 addEventListener("dragenter", e => { if (!S.user) return; e.preventDefault(); dragDepth++; $("dropOv").classList.remove("hidden"); });
 addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropOv").classList.add("hidden"); } });
@@ -581,7 +635,6 @@ async function receberArquivoPublico() {
     if (res && res.ok) {
       showToast(res.mensagem || "Arquivo salvo no Workspace!", "success");
       window.history.replaceState({}, "", location.pathname + location.hash);
-      invalidateCache(S.user.uid, S.folder);
       await load();
       return true;
     } else showToast(res?.erro || "Não foi possível salvar.", "error");
@@ -589,6 +642,7 @@ async function receberArquivoPublico() {
   return false;
 }
 
+// ---------- USO ----------
 const tamanho = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : (b / 1048576).toFixed(1) + " MB";
 async function atualizarUso() {
   try {
@@ -598,6 +652,7 @@ async function atualizarUso() {
   } catch { $("usoTexto").textContent = "Não foi possível carregar."; }
 }
 
+// ---------- SIDEBAR ----------
 $("inicio").onclick = () => { location.hash = ""; $("side").classList.remove("open"); };
 $("menuBtn").onclick = e => { e.stopPropagation(); $("side").classList.toggle("open"); };
 document.addEventListener("click", e => {
@@ -605,6 +660,7 @@ document.addEventListener("click", e => {
   if (s.classList.contains("open") && !s.contains(e.target) && e.target !== $("menuBtn")) s.classList.remove("open");
 });
 
+// ---------- VISTA / ORDEM ----------
 $("bVista").onclick = () => {
   const lista = $("grid").classList.toggle("lista");
   $("bVista").textContent = lista ? "Grade" : "Lista";
@@ -618,6 +674,7 @@ $("bOrdem").onclick = () => {
   render();
 };
 
+// ---------- AUTH ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
@@ -628,6 +685,7 @@ onAuthStateChanged(auth, async u => {
   load(); loadNotifs();
 });
 
+// ---------- WIRE UP ----------
 $("bNewFolder").append(...withIcon("plus", "Nova pasta"));
 $("bUpload").append(...withIcon("upload", "Upload"));
 $("bNotif").prepend(icon("bell"));
