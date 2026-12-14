@@ -5,20 +5,25 @@ export default async function handler(req, res) {
   const { action, id, token, share, download, owner, type, name } = req.query;
   if (!action) return res.status(400).send("Ação não especificada.");
 
-  // ---------- VIEW: devolve HTML que monta o componente React ----------
+  // ---------- VIEW ----------
   if (action === "view") {
-    if (!id) return res.status(400).send("ID obrigatório.");
+    if (!id && !share) return res.status(400).send("ID ou share obrigatório.");
 
+    // ⭐ Se tem share, usa a rota pública do Worker (sem token)
     const workerUrl = share
       ? `${WORKER_URL}/api/workspace/public/${encodeURIComponent(share)}`
       : `${WORKER_URL}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=${encodeURIComponent(type || "file")}`;
 
     try {
       const fileRes = await fetch(workerUrl);
-      if (!fileRes.ok) return res.status(fileRes.status).send("Acesso negado.");
+      if (!fileRes.ok) {
+        const txt = await fileRes.text().catch(() => "");
+        return res.status(fileRes.status).send(txt || "Acesso negado.");
+      }
 
       const contentType = fileRes.headers.get("content-type") || "application/octet-stream";
       const isFolder = contentType.includes("application/json");
+
       const html = buildHtml({ id, token, share, owner, type, name, isFolder, contentType });
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.send(html);
@@ -28,15 +33,19 @@ export default async function handler(req, res) {
     }
   }
 
-  // ---------- STREAM: proxy com streaming real ----------
+  // ---------- STREAM ----------
   if (action === "stream") {
+    // ⭐ Se tem share, stream vem da rota pública (sem token)
     const workerUrl = share
       ? `${WORKER_URL}/api/workspace/public/${encodeURIComponent(share)}`
       : `${WORKER_URL}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&type=${encodeURIComponent(type || "file")}${download === "true" ? "&download=true" : ""}`;
 
     try {
       const response = await fetch(workerUrl);
-      if (!response.ok) return res.status(response.status).send("Erro.");
+      if (!response.ok) {
+        const txt = await response.text().catch(() => "");
+        return res.status(response.status).send(txt || "Erro.");
+      }
 
       res.setHeader("Content-Type", response.headers.get("content-type") || "application/octet-stream");
       const cd = response.headers.get("content-disposition");
@@ -63,9 +72,12 @@ export default async function handler(req, res) {
   return res.status(404).send("Ação não encontrada.");
 }
 
-// Monta o HTML que carrega o React + o componente workspace/view.js
+// ============================================================
+// HTML que monta o componente React (visualizador)
+// ============================================================
 function buildHtml({ id, token, share, owner, type, name, isFolder, contentType }) {
   const safe = v => String(v || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -81,8 +93,7 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%;background:radial-gradient(circle at 30% 20%,var(--bg1),var(--bg2));color:var(--text);font-family:'Segoe UI',system-ui,sans-serif}
   #root{height:100%;display:flex;flex-direction:column}
-  .viewer-ov{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.92);display:flex;flex-direction:column}
-  .viewer-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:rgba(0,0,0,.4);color:#fff;flex-shrink:0}
+  .viewer-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:rgba(16,22,38,.8);border-bottom:1px solid var(--border);color:#fff;flex-shrink:0}
   .viewer-title{font-size:.95rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
   .viewer-actions{display:flex;gap:8px;flex-shrink:0}
   .ibtn{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none}
@@ -133,13 +144,24 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
   const { useEffect, useRef, useState, useCallback } = React;
   const root = document.getElementById("root");
   const P = {
-    id: root.dataset.id, token: root.dataset.token, share: root.dataset.share,
-    owner: root.dataset.owner, type: root.dataset.type || "file",
-    name: root.dataset.name || "Arquivo", isFolder: root.dataset.isfolder === "1",
+    id: root.dataset.id,
+    token: root.dataset.token,
+    share: root.dataset.share,
+    owner: root.dataset.owner,
+    type: root.dataset.type || "file",
+    name: root.dataset.name || "Arquivo",
+    isFolder: root.dataset.isfolder === "1",
     ct: root.dataset.ct || ""
   };
-  const WORKER = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
-  const streamUrl = (fid, dl) => \`/api?action=stream&id=\${encodeURIComponent(fid)}&token=\${encodeURIComponent(P.token || "")}\${dl ? "&download=true" : ""}\`;
+
+  // ⭐ stream com share usa a rota pública; sem share usa view com token
+  const streamUrl = (fid, dl) => {
+    if (P.share) {
+      return \`/api?action=stream&share=\${encodeURIComponent(P.share)}&id=\${encodeURIComponent(fid || P.id)}&type=file\${dl ? "&download=true" : ""}\`;
+    }
+    return \`/api?action=stream&id=\${encodeURIComponent(fid || P.id)}&token=\${encodeURIComponent(P.token || "")}\${dl ? "&download=true" : ""}\`;
+  };
+
   const isImg = (t, n) => /^image\\//.test(t || "") || /\\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(n || "");
   const isVideo = (t, n) => /^video\\//.test(t || "") || /\\.(mp4|webm|mov|m4v|ogv)$/i.test(n || "");
   const isAudio = (t, n) => /^audio\\//.test(t || "") || /\\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(n || "");
@@ -249,7 +271,9 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
       async function load() {
         try {
           if (P.isFolder) {
-            const api = \`/api/workspace/view/\${encodeURIComponent(P.id)}?tokenid=\${encodeURIComponent(P.token || "")}&type=file\`;
+            const api = P.share
+              ? \`/api/workspace/public/\${encodeURIComponent(P.share)}\`
+              : \`/api/workspace/view/\${encodeURIComponent(P.id)}?tokenid=\${encodeURIComponent(P.token || "")}&type=file\`;
             const r = await fetch(api);
             if (!r.ok) { setError("Acesso negado."); setLoading(false); return; }
             const data = await r.json();
