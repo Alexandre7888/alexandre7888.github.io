@@ -1,21 +1,40 @@
 // api/stream.js
 export default async function handler(req, res) {
   const { id, token, share, download } = req.query;
-  
-  const workerUrl = share 
-    ? `https://proud-flower-677b.braatzjunioralexandre5.workers.dev/api/workspace/public/${share}`
-    : `https://proud-flower-677b.braatzjunioralexandre5.workers.dev/api/workspace/view/${id}?tokenid=${token}`;
+  const WORKER = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
+
+  if (!share && !id) return res.status(400).send("ID ou share obrigatório.");
+
+  const workerUrl = share
+    ? `${WORKER}/api/workspace/public/${encodeURIComponent(share)}`
+    : `${WORKER}/api/workspace/view/${encodeURIComponent(id)}?tokenid=${encodeURIComponent(token || "")}&download=${download === "true" ? "true" : "false"}`;
 
   try {
     const response = await fetch(workerUrl);
-    if (!response.ok) return res.status(response.status).send("Erro no acesso.");
+    if (!response.ok) {
+      const txt = await response.text().catch(() => "");
+      return res.status(response.status).send(txt || "Erro no acesso.");
+    }
 
-    res.setHeader("Content-Type", response.headers.get("content-type"));
-    if (download) res.setHeader("Content-Disposition", `attachment; filename="arquivo"`);
-    
-    const buffer = await response.arrayBuffer();
-    res.send(Buffer.from(buffer));
+    res.setHeader("Content-Type", response.headers.get("content-type") || "application/octet-stream");
+    const cd = response.headers.get("content-disposition");
+    if (cd) res.setHeader("Content-Disposition", cd);
+    else if (download === "true") res.setHeader("Content-Disposition", `attachment; filename="arquivo"`);
+
+    // Encaminha o stream (não carrega tudo na memória)
+    const reader = response.body?.getReader?.();
+    if (!reader) {
+      const buffer = await response.arrayBuffer();
+      return res.send(Buffer.from(buffer));
+    }
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(Buffer.from(value));
+    }
+    return res.end();
   } catch (e) {
-    res.status(500).send("Erro interno.");
+    console.error("stream error:", e);
+    return res.status(500).send("Erro interno.");
   }
 }
