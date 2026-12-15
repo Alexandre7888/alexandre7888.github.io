@@ -2,7 +2,7 @@
 const WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 
 export default async function handler(req, res) {
-  const { action, id, token, share, download, owner, type, name } = req.query;
+  const { action, id, token, share, download, owner, type, name, folder } = req.query;
   if (!action) return res.status(400).send("Ação não especificada.");
 
   // ---------- VIEW ----------
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
       const contentType = fileRes.headers.get("content-type") || "application/octet-stream";
       const isFolder = contentType.includes("application/json");
 
-      // ⭐ Busca o nome real via ?meta=true (share ou token)
+      // ⭐ Busca o nome real do arquivo via ?meta=true (share ou token)
       let fileName = name || "";
       if (!isFolder) {
         try {
@@ -38,7 +38,7 @@ export default async function handler(req, res) {
         } catch {}
       }
 
-      const html = buildHtml({ id, token, share, owner, type, name: fileName, isFolder, contentType });
+      const html = buildHtml({ id, token, share, owner, type, name: fileName, folder, isFolder, contentType });
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.send(html);
     } catch (e) {
@@ -85,7 +85,7 @@ export default async function handler(req, res) {
   return res.status(404).send("Ação não encontrada.");
 }
 
-function buildHtml({ id, token, share, owner, type, name, isFolder, contentType }) {
+function buildHtml({ id, token, share, owner, type, name, folder, isFolder, contentType }) {
   const safe = v => String(v || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -143,6 +143,7 @@ function buildHtml({ id, token, share, owner, type, name, isFolder, contentType 
   data-owner="${safe(owner)}"
   data-type="${safe(type || "file")}"
   data-name="${safe(name || "")}"
+  data-folder="${safe(folder || "")}"
   data-isfolder="${isFolder ? "1" : "0"}"
   data-ct="${safe(contentType)}"></div>
 <script src="/workspace/viewer.js"></script>
