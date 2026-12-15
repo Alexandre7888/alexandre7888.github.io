@@ -17,7 +17,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
 const isTouch = window.matchMedia("(pointer: coarse)").matches || 'ontouchstart' in window;
-const S = { user: null, folder: "root", files: [], folders: [], q: "", notifs: [], loaded: false };
+const S = { user: null, folder: "root", files: [], folders: [], q: "", notifs: [], loaded: false, pendingFile: null };
 const $ = id => document.getElementById(id);
 
 const CORES = ["#a8c7fa", "#c4a7f7", "#22c55e", "#fbbf24", "#ef4444", "#f472b6"];
@@ -58,7 +58,7 @@ function icon(name) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24");
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  p.setAttribute("d", P[name]); s.appendChild(p); return s;
+  p.setAttribute("d", P[name] || P.pdf); s.appendChild(p); return s;
 }
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -83,7 +83,11 @@ const JSON_H = { "Content-Type": "application/json" };
 const NET_ERR = "Erro de conexão. Verifique sua internet.";
 async function parse(r) {
   let d; try { d = await r.json(); } catch { throw new Error(NET_ERR); }
-  if (!r.ok || d.ok === false) throw new Error(d.error || d.erro || d.message || "Erro " + r.status);
+  if (!r.ok || d.ok === false) {
+    const err = new Error(d.error || d.erro || d.message || "Erro " + r.status);
+    err.status = r.status; // o front consegue distinguir 401, 404, 409...
+    throw err;
+  }
   return d;
 }
 async function post(path, body) {
@@ -127,27 +131,57 @@ async function travarTodos(btns, fn) {
   finally { btns.forEach((b, i) => { b.dataset.lock = ""; b.disabled = false; b.innerHTML = originais[i]; }); }
 }
 
-// ---------- Navegação: caminho completo ----------
-function currentFolder() {
+// ============================================================
+// CAMINHOS / URL — uma única lógica para o front inteiro
+//   pasta:    #oi/ll/            (termina com barra)
+//   arquivo:  #oi/ll/{id}        (sem barra no final)
+//   raiz:     (sem hash)
+// Cada segmento é codificado separado; as barras ficam como barras.
+// ============================================================
+const paiDe = p => {
+  const s = String(p || "").split("/").filter(Boolean);
+  s.pop();
+  return s.length ? s.join("/") : "root";
+};
+
+function hashDe(pasta, arquivoId = null) {
+  const segs = (!pasta || pasta === "root") ? [] : String(pasta).split("/").filter(Boolean).map(encodeURIComponent);
+  if (arquivoId) return "#" + [...segs, encodeURIComponent(arquivoId)].join("/");
+  return segs.length ? "#" + segs.join("/") + "/" : "";
+}
+const urlComHash = h => location.pathname + location.search + h;
+
+function lerHash() {
   const raw = location.hash.slice(1);
-  if (!raw) return "root";
-  const path = decodeURIComponent(raw).replace(/^\/+|\/+$/g, "");
-  return path || "root";
+  if (!raw) return { folder: "root", fileId: null };
+  const terminaComBarra = raw.endsWith("/");
+  const segs = raw.split("/").filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
+  let fileId = null;
+  if (!terminaComBarra && segs.length) fileId = segs.pop();
+  // compatível com links antigos tipo #oi%2Fll/ (um segmento já com barra dentro)
+  const folder = segs.join("/").split("/").filter(Boolean).join("/");
+  return { folder: folder || "root", fileId };
 }
 
+// id usado pelo backend: pasta = caminho completo, arquivo = id
+const idItem = i => i._t === "folder" ? (i.key || i.id) : i.id;
+
+let fecharViewerAtual = null;
+
 async function load() {
-  S.folder = currentFolder();
+  const { folder, fileId } = lerHash();
+  S.folder = folder;
+  S.pendingFile = fileId;
   S.loaded = false;
+  if (!fileId && fecharViewerAtual) fecharViewerAtual(false);
 
   const titulo = S.folder === "root" ? "Meu Workspace" : S.folder;
   $("title").replaceChildren(icon("folder"), titulo);
 
   if (S.folder !== "root") {
-    const voltar = S.folder.includes("/")
-      ? S.folder.split("/").slice(0, -1).join("/")
-      : "";
-    const b = el("button", { class: "btn", onclick: () => { location.hash = voltar ? encodeURIComponent(voltar) + "/" : ""; } },
-      ...withIcon("back", voltar ? "Voltar" : "Raiz"));
+    const voltar = paiDe(S.folder);
+    const b = el("button", { class: "btn", onclick: () => { location.hash = hashDe(voltar); } },
+      ...withIcon("back", voltar !== "root" ? "Voltar" : "Raiz"));
     $("title").prepend(b);
   }
 
@@ -159,8 +193,16 @@ async function load() {
     S.folders = d.folders || [];
     S.loaded = true;
     render();
+
+    // hash com arquivo (#oi/ll/{id}) → abre o visualizador depois de carregar a pasta
+    if (S.pendingFile) {
+      const alvo = S.files.find(f => f.id === S.pendingFile);
+      S.pendingFile = null;
+      if (alvo) { if (!document.querySelector(".viewer-ov")) viewFile({ ...alvo, _t: "file" }); }
+      else history.replaceState(null, "", urlComHash(hashDe(S.folder)));
+    }
   } catch (e) {
-    $("grid").replaceChildren(el("div", { class: "empty" }, "Erro ao carregar."));
+    $("grid").replaceChildren(el("div", { class: "empty" }, e.status === 404 ? "Pasta não encontrada." : "Erro ao carregar."));
     showToast("Erro ao carregar: " + e.message, "error");
   }
 }
@@ -271,19 +313,17 @@ function card(i) {
   return c;
 }
 
-// ⭐ URL no formato #pasta/subpasta/ ou #pasta/subpasta/arquivo
+// ⭐ Pasta:   #oi/ll/        Arquivo: #oi/ll/{id}
 function open(i) {
   if (i._t === "folder") {
-    const caminho = (i.key || (S.folder === "root" ? i.id : `${S.folder}/${i.id}`)).replace(/\/+$/, "");
-    location.hash = encodeURIComponent(caminho) + "/";
+    const caminho = i.key || (S.folder === "root" ? i.id : `${S.folder}/${i.id}`);
+    location.hash = hashDe(caminho);
     return;
   }
   if (isRecv(i)) { showToast("Aceite o arquivo para visualizar.", "info"); return; }
 
-  const pasta = i.folder && i.folder !== "root" ? i.folder.replace(/\/+$/, "") : "";
-  const caminho = pasta ? `${pasta}/${i.name || i.id}` : (i.name || i.id);
-  const novoHash = "#" + encodeURIComponent(caminho);
-  if (location.hash !== novoHash) history.replaceState(null, "", novoHash);
+  const novoHash = hashDe(S.folder, i.id);
+  if (location.hash !== novoHash) history.replaceState(null, "", urlComHash(novoHash));
 
   viewFile(i);
 }
@@ -291,15 +331,15 @@ function open(i) {
 function showCtx(x, y, i) {
   const f = i._t === "file";
   const recv = isRecv(i);
-  const idItem = i.id || i.key;
+  const idCor = i.id || i.key;
   const items = [
-    f && !recv && ["eye", "Visualizar", () => viewFile(i)],
+    f && !recv && ["eye", "Visualizar", () => open(i)],
     f && !recv && ["down", "Baixar", () => downloadFile(i)],
     f && !recv && ["share", "Compartilhar", () => shareNative(i)],
     !recv && ["move", "Mover", () => moveItem(i)],
     !recv && ["edit", "Renomear", () => rename(i)],
     !recv && ["lock", "Privacidade", () => privacyModal(i)],
-    !recv && ["dots", "Alterar cor", () => escolherCor(idItem)],
+    !recv && ["dots", "Alterar cor", () => escolherCor(idCor)],
     f && ["link", "Link público", () => publicLink(i)],
     f && ["mail", "Compartilhar por e-mail", () => shareMail(i)],
     ["trash", i._t === "folder" ? "Excluir pasta" : "Excluir", () => askDelete(i), "dng"]
@@ -346,6 +386,7 @@ function promptModal(title, label, value, confirmText, onOk) {
   inp.select();
 }
 
+// parent = caminho COMPLETO da pasta onde o usuário está (ex.: "oi/ll")
 function newFolder() {
   promptModal("Nova pasta", "Nome da pasta", "", "Criar", async name => {
     await run(() => post("/api/workspace/folder/create", { folderName: name, parent: S.folder }), "Pasta criada");
@@ -356,7 +397,7 @@ function newFolder() {
 function rename(i) {
   promptModal("Renomear", "Novo nome", i.name, "Salvar", async name => {
     await run(() => post("/api/workspace/rename", {
-      id: i.id || i.key,
+      id: idItem(i),          // pasta: caminho completo; arquivo: id
       type: i._t,
       newName: name,
       parent: S.folder
@@ -369,7 +410,12 @@ function moveItem(i) {
   const sel = el("select", { class: "input" });
   sel.append(el("option", { value: "root" }, "Raiz"));
 
-  // lista pastas do nível atual (e a raiz)
+  // pasta imediatamente acima (se não for a raiz)
+  if (S.folder !== "root") {
+    const pai = paiDe(S.folder);
+    if (pai !== "root") sel.append(el("option", { value: pai }, "Pasta acima (" + pai + ")"));
+  }
+  // subpastas do nível atual, sempre com o caminho completo no value
   S.folders
     .filter(f => (f.key || f.id) !== (i.key || i.id))
     .forEach(f => sel.append(el("option", { value: f.key || f.id }, f.key || f.name)));
@@ -378,7 +424,7 @@ function moveItem(i) {
   const ok = el("button", { class: "btn pri", type: "button" }, "Mover");
   ok.onclick = () => travarBotao(ok, "Movendo...", async () => {
     const d = await run(() => post("/api/workspace/move", {
-      itemId: i.id || i.key,
+      itemId: idItem(i),
       itemType: i._t,
       targetFolderId: sel.value,
       sourceFolderId: S.folder
@@ -397,8 +443,8 @@ function askDelete(i) {
   const ok = el("button", { class: "btn pri", type: "button", style: "background:var(--err);border-color:var(--err)" }, "Excluir");
   ok.onclick = () => travarBotao(ok, "Excluindo...", async () => {
     const payload = isFolder
-      ? { fileId: i.id || i.key, type: "folder", folderKey: S.folder }
-      : { fileId: i.id, ikFileId: i.ikFileId };
+      ? { fileId: idItem(i), type: "folder", folderKey: S.folder }
+      : { fileId: i.id, type: "file", folderKey: S.folder, ikFileId: i.ikFileId };
     const d = await run(() => post("/api/workspace/delete", payload), isFolder ? "Pasta excluída" : "Arquivo excluído");
     if (d) { ov.remove(); load(); atualizarUso(); }
   });
@@ -412,7 +458,7 @@ function privacyModal(i, onDone) {
     const b = el("button", { class: "opt" + ((i.privacy || "private") === val ? " on" : ""), type: "button", onclick: async () => {
       btns.forEach(x => x.disabled = true); ov.dataset.lock = "1";
       const sp = el("span", { class: "spin" }); b.append(sp);
-      const d = await run(() => post("/api/workspace/privacy", { itemId: i.id || i.key, type: i._t, privacy: val }));
+      const d = await run(() => post("/api/workspace/privacy", { itemId: idItem(i), type: i._t, privacy: val, folder: S.folder }));
       if (d) {
         i.privacy = val;
         showToast("Privacidade atualizada", "success");
@@ -470,14 +516,15 @@ function garantirPublico(i) {
 }
 
 async function gerarLinkPublico(i) {
-  if (publicShares[i.id]) return publicShares[i.id].shareUrl;
-  const d = await run(() => post("/api/workspace/public-share", { itemId: i.id || i.key, type: i._t }));
+  const chaveCache = idItem(i);
+  if (publicShares[chaveCache]) return publicShares[chaveCache].shareUrl;
+  const d = await run(() => post("/api/workspace/public-share", { itemId: idItem(i), type: i._t, folder: S.folder }));
   if (!d || !d.shareUrl) {
     if (d) showToast("O servidor não devolveu o link público.", "error");
     return null;
   }
   const shareId = new URL(d.shareUrl).searchParams.get("share");
-  publicShares[i.id] = { shareId, shareUrl: d.shareUrl };
+  publicShares[chaveCache] = { shareId, shareUrl: d.shareUrl };
   return d.shareUrl;
 }
 
@@ -575,7 +622,7 @@ async function viewFile(i) {
     el("div", { class: "viewer-actions" },
       el("button", { class: "ibtn", type: "button", title: "Baixar", onclick: () => { downloadFile(i); } }, icon("down")),
       el("button", { class: "ibtn", type: "button", title: "Abrir em nova aba", onclick: () => { if (currentBlobUrl) window.open(currentBlobUrl, "_blank"); } }, icon("external")),
-      el("button", { class: "ibtn", type: "button", title: "Fechar", onclick: () => closeViewer() }, icon("close"))
+      el("button", { class: "ibtn", type: "button", title: "Fechar", onclick: () => closeViewer(true) }, icon("close"))
     )
   );
   const body = el("div", { class: "viewer-body" }, el("div", { class: "spin" }));
@@ -584,15 +631,19 @@ async function viewFile(i) {
   document.body.style.overflow = "hidden";
 
   let currentBlobUrl = null;
-  function closeViewer() {
+  // restaurarHash=true: ao fechar, a URL volta para a pasta (#oi/ll/)
+  function closeViewer(restaurarHash = true) {
     if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
     ov.remove();
     document.body.style.overflow = "";
     document.removeEventListener("keydown", onKey);
+    if (fecharViewerAtual === closeViewer) fecharViewerAtual = null;
+    if (restaurarHash !== false) history.replaceState(null, "", urlComHash(hashDe(S.folder)));
   }
-  function onKey(e) { if (e.key === "Escape") closeViewer(); }
+  fecharViewerAtual = closeViewer;
+  function onKey(e) { if (e.key === "Escape") closeViewer(true); }
   document.addEventListener("keydown", onKey);
-  ov.addEventListener("click", e => { if (e.target === ov) closeViewer(); });
+  ov.addEventListener("click", e => { if (e.target === ov) closeViewer(true); });
 
   try {
     const path = isRecv(i) ? "/api/workspace/preview/" + i.id : "/api/workspace/view/" + i.id;
@@ -623,7 +674,7 @@ async function viewFile(i) {
   } catch (e) {
     body.replaceChildren(el("div", { class: "viewer-noprev" },
       el("p", {}, "Erro ao carregar: " + (e.message || "desconhecido")),
-      el("button", { class: "btn", type: "button", onclick: closeViewer }, "Fechar")
+      el("button", { class: "btn", type: "button", onclick: () => closeViewer(true) }, "Fechar")
     ));
   }
 }
@@ -673,8 +724,10 @@ function notifModal() {
 }
 
 // ---------- UPLOAD ----------
+// folder = caminho COMPLETO da pasta atual (ex.: "oi/ll"), o mesmo que está na URL
 async function uploadFiles(list) {
   const files = [...list]; if (!files.length) return;
+  const pastaDestino = S.folder;
   const name = el("div", {}), bar = el("i"), cnt = el("small", { style: "color:var(--mut)" });
   const ov = modal("Enviando arquivos", el("div", { style: "display:grid;gap:10px" }, name, el("div", { class: "pbar" }, bar), cnt), []);
   ov.dataset.lock = "1";
@@ -684,7 +737,7 @@ async function uploadFiles(list) {
     try {
       const fd = new FormData();
       fd.append("tokenid", await token()); fd.append("file", f); fd.append("filename", f.name);
-      fd.append("filetype", f.type || "application/octet-stream"); fd.append("folder", S.folder);
+      fd.append("filetype", f.type || "application/octet-stream"); fd.append("folder", pastaDestino);
       await new Promise((res, rej) => {
         const x = new XMLHttpRequest();
         x.open("POST", API + "/api/workspace/upload");
