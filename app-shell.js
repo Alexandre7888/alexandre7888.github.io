@@ -1,8 +1,9 @@
-// app-shell.js v4.9.0 - Kloewa Pay + Configurações da conta (desktop e mobile)
+// app-shell.js v4.10.0 - Kloewa Pay + Configurações da conta + Pop-up de confirmação próprio (desktop e mobile)
 (function () {
   "use strict";
 
   const WORKER_URL = window.WORKER_URL || "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
+  const LOGIN_URL = "https://kloewa.ooguy.com/auth.html";
 
   const STYLES = `
     /* =========================================
@@ -51,7 +52,10 @@
     
     .app-shell-btn-logout { width: 100%; max-width: 200px; padding: 10px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 0.9rem; }
     .app-shell-btn-logout:hover { background: rgba(239, 68, 68, 0.2); }
-    .app-shell-btn-logout svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .app-shell-btn-logout svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    /* Quando o visitante não está logado, o botão vira "Entrar" (azul) */
+    .app-shell-btn-logout.is-login { background: rgba(79, 140, 255, 0.12); color: #4f8cff; border-color: rgba(79, 140, 255, 0.3); }
+    .app-shell-btn-logout.is-login:hover { background: rgba(79, 140, 255, 0.22); }
 
     .app-shell-modal-link {
       width: 100%; padding: 12px 16px; margin-top: 4px;
@@ -133,6 +137,57 @@
       width: 24px; height: 24px; min-width: 24px; max-width: 24px; max-height: 24px;
     }
 
+    /* =========================================
+       POP-UP DE CONFIRMAÇÃO (substitui o confirm() do navegador)
+       ========================================= */
+    .app-shell-dialog-overlay {
+      position: fixed; inset: 0; z-index: 3000;
+      background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+      opacity: 0; transition: opacity 0.2s ease;
+    }
+    .app-shell-dialog-overlay.show { opacity: 1; }
+
+    .app-shell-dialog {
+      width: 100%; max-width: 360px;
+      background: rgba(10, 15, 28, 0.98); border: 1px solid #1f2a44; border-radius: 20px;
+      padding: 28px 24px 20px; text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), 0 0 20px rgba(79, 140, 255, 0.12);
+      transform: translateY(12px) scale(0.96); transition: transform 0.2s ease;
+    }
+    .app-shell-dialog-overlay.show .app-shell-dialog { transform: translateY(0) scale(1); }
+
+    .app-shell-dialog-icon {
+      width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(79, 140, 255, 0.12); color: #4f8cff;
+    }
+    .app-shell-dialog-icon.danger { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
+    .app-shell-dialog-icon svg { width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .app-shell-dialog h3 { color: #e8eef8; font-size: 1.15rem; font-weight: 700; margin: 0 0 8px; }
+    .app-shell-dialog p { color: #8fa0bd; font-size: 0.9rem; line-height: 1.45; margin: 0 0 22px; }
+
+    .app-shell-dialog-actions { display: flex; gap: 10px; }
+    .app-shell-dialog-btn {
+      flex: 1; padding: 12px 14px; border-radius: 12px; font-size: 0.92rem; font-weight: 600;
+      cursor: pointer; border: 1px solid transparent; transition: 0.15s;
+    }
+    .app-shell-dialog-btn.cancel { background: rgba(255, 255, 255, 0.06); color: #e8eef8; border-color: #1f2a44; }
+    .app-shell-dialog-btn.cancel:hover { background: rgba(255, 255, 255, 0.12); }
+    .app-shell-dialog-btn.confirm { background: #4f8cff; color: #fff; }
+    .app-shell-dialog-btn.confirm:hover { background: #3f7bef; }
+    .app-shell-dialog-btn.confirm.danger { background: #ef4444; }
+    .app-shell-dialog-btn.confirm.danger:hover { background: #dc3535; }
+    .app-shell-dialog-btn:focus-visible { outline: 2px solid #4f8cff; outline-offset: 2px; }
+
+    /* Tema claro do pop-up */
+    [data-theme="light"] .app-shell-dialog { background: rgba(255, 255, 255, 0.98); border-color: #dbe3f0; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); }
+    [data-theme="light"] .app-shell-dialog h3 { color: #101828; }
+    [data-theme="light"] .app-shell-dialog p { color: #5b6b86; }
+    [data-theme="light"] .app-shell-dialog-btn.cancel { background: #f1f4fa; color: #101828; border-color: #dbe3f0; }
+    [data-theme="light"] .app-shell-dialog-btn.cancel:hover { background: #e6ebf5; }
+
     @media (max-width: 768px) {
       .app-shell-tab-left, .app-shell-tab-right { display: none !important; }
       .app-shell-mobile-nav { display: flex; }
@@ -150,10 +205,12 @@
     bell: '<svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>',
     menu: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>',
     out:  '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+    login:'<svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>',
     dark: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
     light:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
     sys:  '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
     card: '<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
+    question: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
     settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>'
   };
 
@@ -205,6 +262,85 @@
     return ua.includes("Windows") ? "Windows" : ua.includes("Mac") ? "Mac" : ua.includes("Android") ? "Android" : "Dispositivo";
   }
 
+  // =========================================
+  // POP-UP DE CONFIRMAÇÃO PRÓPRIO (Promise)
+  // Uso: const ok = await AppShell.confirm({ title, message, confirmText, cancelText, danger, icon });
+  // =========================================
+  function showConfirm(opts = {}) {
+    const {
+      title = "Tem certeza?",
+      message = "",
+      confirmText = "Confirmar",
+      cancelText = "Cancelar",
+      danger = false,
+      icon = "question"
+    } = opts;
+
+    return new Promise((resolve) => {
+      const previouslyFocused = document.activeElement;
+
+      const overlay = document.createElement("div");
+      overlay.className = "app-shell-dialog-overlay";
+      overlay.innerHTML = `
+        <div class="app-shell-dialog" role="dialog" aria-modal="true" aria-labelledby="appShellDialogTitle">
+          <div class="app-shell-dialog-icon ${danger ? "danger" : ""}">${ICONS[icon] || ICONS.question}</div>
+          <h3 id="appShellDialogTitle"></h3>
+          <p></p>
+          <div class="app-shell-dialog-actions">
+            <button type="button" class="app-shell-dialog-btn cancel"></button>
+            <button type="button" class="app-shell-dialog-btn confirm ${danger ? "danger" : ""}"></button>
+          </div>
+        </div>
+      `;
+
+      // textContent evita injeção de HTML nos textos
+      overlay.querySelector("h3").textContent = title;
+      overlay.querySelector("p").textContent = message;
+      const btnCancel = overlay.querySelector(".cancel");
+      const btnConfirm = overlay.querySelector(".confirm");
+      btnCancel.textContent = cancelText;
+      btnConfirm.textContent = confirmText;
+
+      if (!message) overlay.querySelector("p").style.display = "none";
+
+      let closed = false;
+      const close = (result) => {
+        if (closed) return;
+        closed = true;
+        document.removeEventListener("keydown", onKey, true);
+        overlay.classList.remove("show");
+        setTimeout(() => {
+          overlay.remove();
+          if (previouslyFocused && previouslyFocused.focus) {
+            try { previouslyFocused.focus(); } catch (e) {}
+          }
+        }, 200);
+        resolve(result);
+      };
+
+      const onKey = (e) => {
+        if (e.key === "Escape") { e.preventDefault(); close(false); }
+        else if (e.key === "Enter" && document.activeElement !== btnCancel) { e.preventDefault(); close(true); }
+        else if (e.key === "Tab") {
+          // mantém o foco preso dentro do pop-up
+          e.preventDefault();
+          (document.activeElement === btnConfirm ? btnCancel : btnConfirm).focus();
+        }
+      };
+
+      btnCancel.addEventListener("click", () => close(false));
+      btnConfirm.addEventListener("click", () => close(true));
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(false); });
+      document.addEventListener("keydown", onKey, true);
+
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => {
+        overlay.classList.add("show");
+        btnConfirm.focus();
+      });
+    });
+  }
+
   class AppShell {
     constructor(options = {}) {
       this.user = options.user || null;
@@ -212,6 +348,9 @@
       this.currentView = this._detectView();
       this._firebaseReady = false;
     }
+
+    // Disponível também como AppShell.confirm(...) para usar em qualquer página
+    static confirm(opts) { return showConfirm(opts); }
 
     _detectView() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -327,6 +466,50 @@
       } catch (e) { return null; }
     }
 
+    // =========================================
+    // LOGIN / LOGOUT com pop-up próprio
+    // =========================================
+    async _handleAuthButton() {
+      // Se há usuário logado -> pergunta se quer sair. Senão -> pergunta se quer entrar.
+      if (this.user) {
+        const ok = await showConfirm({
+          title: "Sair da conta?",
+          message: "Você precisará fazer login novamente para acessar sua conta.",
+          confirmText: "Sair",
+          cancelText: "Cancelar",
+          danger: true,
+          icon: "out"
+        });
+        if (!ok) return;
+        if (this._auth) {
+          try {
+            await this._auth.signOut();
+          } catch (e) { console.warn("[AppShell] signOut:", e.message); }
+        }
+        document.cookie = "firebaseToken=; Domain=.kloewa.ooguy.com; Path=/; Max-Age=0";
+        location.href = LOGIN_URL;
+      } else {
+        const ok = await showConfirm({
+          title: "Você deseja fazer login?",
+          message: "Entre na sua conta para acessar todos os recursos.",
+          confirmText: "Fazer login",
+          cancelText: "Agora não",
+          icon: "login"
+        });
+        if (ok) location.href = LOGIN_URL;
+      }
+    }
+
+    _updateAuthButtons() {
+      const loggedIn = !!this.user;
+      document.querySelectorAll('.js-auth-btn').forEach(btn => {
+        btn.classList.toggle('is-login', !loggedIn);
+        const mobile = btn.dataset.mobile === "1";
+        const label = loggedIn ? (mobile ? "Sair da conta" : "Sair") : "Entrar";
+        btn.innerHTML = `${loggedIn ? ICONS.out : ICONS.login} ${label}`;
+      });
+    }
+
     _renderLeftTab() {
       const menu = document.createElement("aside");
       menu.className = "app-shell-tab-left";
@@ -365,7 +548,7 @@
         <div class="app-shell-profile-avatar" id="appShellAvatar"><div class="app-shell-spinner"></div></div>
         <div class="app-shell-profile-name" id="appShellName">Carregando...</div>
         <div class="app-shell-profile-email" id="appShellEmail"></div>
-        <button class="app-shell-btn-logout" id="appShellBtnLogout">${ICONS.out} Sair</button>
+        <button class="app-shell-btn-logout js-auth-btn" id="appShellBtnLogout">${ICONS.out} Sair</button>
       `;
       document.body.appendChild(profile);
 
@@ -373,14 +556,7 @@
       this._nameEl = document.getElementById('appShellName');
       this._emailEl = document.getElementById('appShellEmail');
 
-      document.getElementById('appShellBtnLogout').addEventListener('click', () => {
-        if (confirm("Sair da conta?")) {
-          if (this._auth) this._auth.signOut().then(() => {
-            document.cookie = "firebaseToken=; Domain=.kloewa.ooguy.com; Path=/; Max-Age=0";
-            location.href = "https://kloewa.ooguy.com/auth.html";
-          });
-        }
-      });
+      document.getElementById('appShellBtnLogout').addEventListener('click', () => this._handleAuthButton());
     }
 
     _renderMobileNav() {
@@ -423,20 +599,13 @@
           <button class="app-theme-btn" data-set-theme="system">${ICONS.sys}</button>
         </div>
         
-        <button class="app-shell-btn-logout" id="appShellBtnLogoutMobile" style="margin-top:20px;">${ICONS.out} Sair da conta</button>
+        <button class="app-shell-btn-logout js-auth-btn" data-mobile="1" id="appShellBtnLogoutMobile" style="margin-top:20px;">${ICONS.out} Sair da conta</button>
       `;
       document.body.appendChild(modal);
 
       const btnMore = document.getElementById('mobileMoreBtn');
 
-      document.getElementById('appShellBtnLogoutMobile').addEventListener('click', () => {
-        if (confirm("Sair da conta?")) {
-          if (this._auth) this._auth.signOut().then(() => {
-            document.cookie = "firebaseToken=; Domain=.kloewa.ooguy.com; Path=/; Max-Age=0";
-            location.href = "https://kloewa.ooguy.com/auth.html";
-          });
-        }
-      });
+      document.getElementById('appShellBtnLogoutMobile').addEventListener('click', () => this._handleAuthButton());
 
       document.getElementById('appShellPayMobile').addEventListener('click', () => this._navigateToView('pay'));
       document.getElementById('appShellAccountMobile').addEventListener('click', () => this._navigateToView('account'));
@@ -481,6 +650,7 @@
 
       setElements(this._avatarEl, this._nameEl, this._emailEl);
       setElements(this._mobileAvatarEl, this._mobileNameEl, this._mobileEmailEl);
+      this._updateAuthButtons();
     }
 
     _applyView(view) {
