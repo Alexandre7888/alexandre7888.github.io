@@ -127,20 +127,32 @@ async function travarTodos(btns, fn) {
   finally { btns.forEach((b, i) => { b.dataset.lock = ""; b.disabled = false; b.innerHTML = originais[i]; }); }
 }
 
-// ---------- Navegação / load ----------
+// ---------- Navegação: caminho completo ----------
 function currentFolder() {
-  const h = decodeURIComponent(location.hash.slice(1)).replace(/\/+$/, "");
-  return h || "root";
+  const raw = location.hash.slice(1);
+  if (!raw) return "root";
+  const path = decodeURIComponent(raw).replace(/^\/+|\/+$/g, "");
+  return path || "root";
 }
 
 async function load() {
-  S.folder = currentFolder(); S.loaded = false;
-  $("title").replaceChildren(icon("folder"), S.folder === "root" ? "Meu Workspace" : S.folder);
+  S.folder = currentFolder();
+  S.loaded = false;
+
+  const titulo = S.folder === "root" ? "Meu Workspace" : S.folder;
+  $("title").replaceChildren(icon("folder"), titulo);
+
   if (S.folder !== "root") {
-    const b = el("button", { class: "btn", onclick: () => { location.hash = ""; } }, ...withIcon("back", "Voltar"));
+    const voltar = S.folder.includes("/")
+      ? S.folder.split("/").slice(0, -1).join("/")
+      : "";
+    const b = el("button", { class: "btn", onclick: () => { location.hash = voltar ? encodeURIComponent(voltar) + "/" : ""; } },
+      ...withIcon("back", voltar ? "Voltar" : "Raiz"));
     $("title").prepend(b);
   }
+
   $("grid").replaceChildren(el("div", { class: "empty" }, "Carregando..."));
+
   try {
     const d = await get("/api/workspace/list", { folder: S.folder });
     S.files = d.files || [];
@@ -259,9 +271,20 @@ function card(i) {
   return c;
 }
 
+// ⭐ URL no formato #pasta/subpasta/ ou #pasta/subpasta/arquivo
 function open(i) {
-  if (i._t === "folder") { location.hash = encodeURIComponent(i.id || i.key || i.name) + "/"; return; }
+  if (i._t === "folder") {
+    const caminho = (i.key || (S.folder === "root" ? i.id : `${S.folder}/${i.id}`)).replace(/\/+$/, "");
+    location.hash = encodeURIComponent(caminho) + "/";
+    return;
+  }
   if (isRecv(i)) { showToast("Aceite o arquivo para visualizar.", "info"); return; }
+
+  const pasta = i.folder && i.folder !== "root" ? i.folder.replace(/\/+$/, "") : "";
+  const caminho = pasta ? `${pasta}/${i.name || i.id}` : (i.name || i.id);
+  const novoHash = "#" + encodeURIComponent(caminho);
+  if (location.hash !== novoHash) history.replaceState(null, "", novoHash);
+
   viewFile(i);
 }
 
@@ -297,6 +320,7 @@ const hideCtx = () => $("ctx").classList.add("hidden");
 document.addEventListener("click", hideCtx);
 document.addEventListener("keydown", e => { if (e.key === "Escape") hideCtx(); });
 
+// ---------- Modais ----------
 function modal(title, body, actions = []) {
   const ov = el("div", { class: "ov", onmousedown: e => { if (e.target === ov && !ov.dataset.lock) ov.remove(); } });
   const m = el("div", { class: "modal", role: "dialog", "aria-label": title }, el("h3", {}, title), body, el("div", { class: "row" }, actions));
@@ -331,7 +355,12 @@ function newFolder() {
 
 function rename(i) {
   promptModal("Renomear", "Novo nome", i.name, "Salvar", async name => {
-    await run(() => post("/api/workspace/rename", { id: i.id || i.key, type: i._t, newName: name, parent: S.folder }), "Renomeado");
+    await run(() => post("/api/workspace/rename", {
+      id: i.id || i.key,
+      type: i._t,
+      newName: name,
+      parent: S.folder
+    }), "Renomeado");
     load();
   });
 }
@@ -339,11 +368,21 @@ function rename(i) {
 function moveItem(i) {
   const sel = el("select", { class: "input" });
   sel.append(el("option", { value: "root" }, "Raiz"));
-  S.folders.filter(f => (f.id || f.key) !== (i.id || i.key)).forEach(f => sel.append(el("option", { value: f.id || f.key }, f.name)));
+
+  // lista pastas do nível atual (e a raiz)
+  S.folders
+    .filter(f => (f.key || f.id) !== (i.key || i.id))
+    .forEach(f => sel.append(el("option", { value: f.key || f.id }, f.key || f.name)));
+
   let ov;
   const ok = el("button", { class: "btn pri", type: "button" }, "Mover");
   ok.onclick = () => travarBotao(ok, "Movendo...", async () => {
-    const d = await run(() => post("/api/workspace/move", { itemId: i.id || i.key, itemType: i._t, targetFolderId: sel.value }), "Item movido");
+    const d = await run(() => post("/api/workspace/move", {
+      itemId: i.id || i.key,
+      itemType: i._t,
+      targetFolderId: sel.value,
+      sourceFolderId: S.folder
+    }), "Item movido");
     if (d) { ov.remove(); load(); }
   });
   ov = modal("Mover para", sel, [closeBtn({ remove: () => ov.remove() }), ok]);
@@ -420,7 +459,7 @@ function escolherCor(id) {
   ov = modal("Alterar cor", linha, [closeBtn({ remove: () => ov.remove() })]);
 }
 
-// ---------- LINK PÚBLICO (obrigatório ser público) ----------
+// ---------- LINK PÚBLICO ----------
 function garantirPublico(i) {
   if ((i.privacy || "private") === "public") return true;
   showToast("Para gerar o link, mude a privacidade para Público.", "info");
@@ -719,9 +758,7 @@ $("bOrdem").onclick = () => {
   render();
 };
 
-// ============================================================
-// SSE: upload de outro dispositivo (não reconecta em loop)
-// ============================================================
+// ---------- SSE ----------
 let es = null;
 let sseTimer = null;
 
@@ -729,15 +766,12 @@ async function iniciarSSE() {
   if (es || !auth.currentUser || document.hidden) return;
   const tokenid = await auth.currentUser.getIdToken(true);
   es = new EventSource(`${API}/api/workspace/upload-events?tokenid=${encodeURIComponent(tokenid)}`);
-
-  es.addEventListener("connected", () => { /* conexão aberta */ });
-
+  es.addEventListener("connected", () => {});
   es.addEventListener("progress", (ev) => {
     try {
       const d = JSON.parse(ev.data);
-      if (d.status === "uploading") {
-        mostrarUploadRemoto(d);
-      } else if (d.status === "done") {
+      if (d.status === "uploading") mostrarUploadRemoto(d);
+      else if (d.status === "done") {
         esconderUploadRemoto();
         showToast(`"${d.fileName}" enviado por outro dispositivo`, "success");
         const jaTem = S.files.some(f => f.id === d.uploadId) || (S.files || []).some(f => f.name === d.fileName);
@@ -748,18 +782,14 @@ async function iniciarSSE() {
       }
     } catch {}
   });
-
   es.onerror = () => {
     fecharSSE();
-    // não reconecta em loop: só tenta de novo em 60s, e só se a aba estiver visível
     clearTimeout(sseTimer);
     sseTimer = setTimeout(() => { if (auth.currentUser && !document.hidden) iniciarSSE(); }, 60000);
   };
 }
 
-function fecharSSE() {
-  if (es) { try { es.close(); } catch {} es = null; }
-}
+function fecharSSE() { if (es) { try { es.close(); } catch {} es = null; } }
 
 function mostrarUploadRemoto(d) {
   const box = $("remoteUpload"); if (!box) return;
@@ -770,25 +800,15 @@ function mostrarUploadRemoto(d) {
 }
 function esconderUploadRemoto() { const box = $("remoteUpload"); if (box) box.classList.add("hidden"); }
 
-// Pausa o SSE quando a aba fica oculta; retoma quando volta
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    fecharSSE();
-    esconderUploadRemoto();
-  } else if (auth.currentUser) {
-    iniciarSSE();
-  }
+  if (document.hidden) { fecharSSE(); esconderUploadRemoto(); }
+  else if (auth.currentUser) iniciarSSE();
 });
 
 // ---------- AUTH ----------
 onAuthStateChanged(auth, async u => {
   S.user = u;
-  if (!u) {
-    fecharSSE();
-    esconderUploadRemoto();
-    location.replace(LOGIN_URL);
-    return;
-  }
+  if (!u) { fecharSSE(); esconderUploadRemoto(); location.replace(LOGIN_URL); return; }
   $("app").classList.remove("hidden");
   atualizarUso();
   try { cores = (await get("/api/workspace/color")).colors || {}; } catch {}
