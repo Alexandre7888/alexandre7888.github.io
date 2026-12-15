@@ -1,4 +1,4 @@
-// app-shell.js v4.10.0 - Kloewa Pay + Configurações da conta + Pop-up de confirmação próprio (desktop e mobile)
+// app-shell.js v4.11.0 - Kloewa Pay + Configurações da conta + Pop-up de confirmação próprio + Redirecionamento p/ login na Home (desktop e mobile)
 (function () {
   "use strict";
 
@@ -345,6 +345,8 @@
     constructor(options = {}) {
       this.user = options.user || null;
       this.autoFirebase = options.autoFirebase !== false;
+      // Na página inicial, se não houver login, redireciona automaticamente (pode desligar com requireLoginOnHome: false)
+      this.requireLoginOnHome = options.requireLoginOnHome !== false;
       this.currentView = this._detectView();
       this._firebaseReady = false;
     }
@@ -441,7 +443,11 @@
         this._auth = auth;
 
         onAuthStateChanged(auth, async (user) => {
-          if (!user) { this.setUser(null); return; }
+          if (!user) {
+            this.setUser(null);
+            this._redirectIfHomeLoggedOut();
+            return;
+          }
           this._showProfileLoading();
           const userData = await this._fetchFromWorker(user);
           if (userData) {
@@ -464,6 +470,15 @@
         const data = await r.json();
         return data.ok ? data.user : null;
       } catch (e) { return null; }
+    }
+
+    // Na Home sem login -> manda direto para a tela de login
+    _redirectIfHomeLoggedOut() {
+      if (!this.requireLoginOnHome) return;
+      if (this.currentView !== "home") return;
+      if (this._redirecting) return;
+      this._redirecting = true;
+      location.replace(LOGIN_URL);
     }
 
     // =========================================
