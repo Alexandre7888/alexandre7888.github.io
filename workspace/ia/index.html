@@ -2,48 +2,85 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
 <link rel="stylesheet" href="/workspace/ia/style.css">
 </head>
 <body>
-<div class="ia-app">
-  <header class="ia-header">
-    <div class="ia-title"><span class="ia-dot"></span><h1>Kloewa IA</h1></div>
-    <div class="ia-actions">
-      <button class="btn" id="btnNewChat">Nova conversa</button>
-      <button class="btn" id="btnChats">Conversas</button>
-    </div>
-  </header>
+<div class="app" id="app">
 
-  <section class="ia-connectors" id="connectors">
-    <div class="conn-card">
-      <div class="conn-info"><strong>Workspace</strong><small>Conectado automaticamente</small></div>
-      <button class="btn pri" disabled>Conectado ✓</button>
-    </div>
-    <div class="conn-card disabled">
-      <div class="conn-info"><strong>YouTube</strong><small>Em breve</small></div>
-      <button class="btn" disabled>Em breve</button>
-    </div>
-  </section>
+  <div class="backdrop" id="backdrop"></div>
 
-  <main class="ia-main">
-    <aside class="ia-side" id="sideChats"></aside>
-    <section class="ia-chat-area">
-      <div class="ia-messages" id="messages">
-        <div class="ia-empty"><strong>Kloewa IA</strong><br>Pergunte algo ou envie uma imagem/PDF.<br><small>Peça para listar pastas, ler arquivos ou gerar código.</small></div>
+  <!-- Menu hambúrguer: conversas -->
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <span class="brand"><span class="ia-dot"></span>Kloewa IA</span>
+      <button class="icon-btn" id="btnCloseMenu" title="Fechar">✕</button>
+    </div>
+    <button class="btn pri new-chat" id="btnNewChat">＋ Nova conversa</button>
+    <div class="drawer-label">Conversas</div>
+    <nav class="chat-list" id="sideChats"></nav>
+    <div class="drawer-foot"><small id="usageTxt">Carregando uso...</small></div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="btnMenu" title="Menu">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="topbar-title">
+        <span id="chatTitle">Nova conversa</span>
+        <span class="chat-id hidden" id="chatIdTag"></span>
       </div>
+      <button class="btn" id="btnConnectors">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
+        Conectores
+      </button>
+    </header>
+
+    <div class="ia-messages" id="messages"></div>
+
+    <div class="composer-wrap">
       <div class="ia-compose">
-        <div class="ia-file-chip hidden" id="fileChip"><span id="fileChipName"></span><button id="fileChipRemove" title="Remover">×</button></div>
-        <div class="ia-compose-row">
-          <textarea id="inputMsg" placeholder="Digite sua mensagem..."></textarea>
-          <button class="ia-send" id="btnSend" title="Enviar"><svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></button>
+        <div class="ia-file-chip hidden" id="fileChip">
+          <span id="fileChipName"></span>
+          <button id="fileChipRemove" title="Remover">×</button>
         </div>
-        <div class="ia-compose-foot"><small id="usageTxt">Carregando uso...</small><small id="stepsTxt"></small></div>
+        <div class="ia-compose-row">
+          <textarea id="inputMsg" rows="1" placeholder="Pergunte algo à Kloewa IA..."></textarea>
+          <button class="ia-send" id="btnSend" title="Enviar">
+            <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </div>
       </div>
-    </section>
-  </main>
+      <div class="ia-compose-foot"><small id="stepsTxt"></small></div>
+    </div>
+  </div>
+
+  <!-- Painel de conectores -->
+  <div class="modal" id="connModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Conectores</h2>
+        <button class="icon-btn" id="btnCloseConn">✕</button>
+      </div>
+      <p class="modal-sub">Conecte a IA aos seus serviços.</p>
+      <div class="conn-list">
+        <div class="conn-card">
+          <div class="conn-ico">📁</div>
+          <div class="conn-info"><strong>Workspace</strong><small>Conectado automaticamente</small></div>
+          <button class="btn pri" disabled>Conectado ✓</button>
+        </div>
+        <div class="conn-card disabled">
+          <div class="conn-ico">▶️</div>
+          <div class="conn-info"><strong>YouTube</strong><small>Em breve</small></div>
+          <button class="btn" disabled>Em breve</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </div>
 <script type="module" src="/workspace/ia/app.js"></script>
 </body>
