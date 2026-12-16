@@ -7,22 +7,8 @@
   <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
   <link rel="apple-touch-icon" href="https://api.kloewa.ooguy.com/assets/icon.png">
 
-  <!-- Manifest: o href é definido UMA vez, já no carregamento (o Chrome lê só uma vez) -->
-  <link rel="manifest" id="appManifest" href="https://proud-flower-677b.braatzjunioralexandre5.workers.dev/manifest.json">
-  <script>
-    (function () {
-      var WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
-      var token = null;
-      try {
-        token = localStorage.getItem("tokenid") || localStorage.getItem("firebaseToken") || localStorage.getItem("idToken");
-      } catch (e) {}
-      var url = token
-        ? WORKER_URL + "/manifest.json?token=" + encodeURIComponent(token)
-        : WORKER_URL + "/manifest.json";
-      document.getElementById("appManifest").setAttribute("href", url);
-    })();
-  </script>
-
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0a0e1a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -122,7 +108,7 @@
 
   <div class="install-bar" id="installBar">
     <div class="install-text">
-      <strong id="installTitle">Instalar kloewa</strong>
+      <strong>Instalar kloewa</strong>
       <span id="installMsg">Adicione à tela inicial para acesso rápido.</span>
     </div>
     <button class="install-btn" id="installBtn">Instalar</button>
@@ -151,35 +137,19 @@
       document.getElementById('emptyState').style.display = encontrou === 0 ? 'block' : 'none';
     }
 
-    // Guarda o token fresco para a PRÓXIMA visita (não troca o manifest da página atual)
-    (function salvarTokenFresco() {
-      async function salvar() {
-        try {
-          const u = window.firebaseAuth?.currentUser;
-          if (u) {
-            const fresh = await u.getIdToken();
-            try { localStorage.setItem("tokenid", fresh); } catch (e) {}
-          }
-        } catch (e) {}
-      }
-      window.addEventListener("firebase-ready", salvar);
-      window.addEventListener("auth-ready", salvar);
-    })();
-
-    // Instalação do PWA
+    // ===== PWA: instalar =====
     (function setupInstall() {
       let deferredPrompt = null;
       const bar = document.getElementById("installBar");
       const btn = document.getElementById("installBtn");
       const close = document.getElementById("installClose");
-      const title = document.getElementById("installTitle");
       const msg = document.getElementById("installMsg");
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
       const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
-      // Android / Desktop (Chrome, Edge)
       window.addEventListener("beforeinstallprompt", (e) => {
-        e.preventDefault(); deferredPrompt = e;
+        e.preventDefault();
+        deferredPrompt = e;
         if (!isStandalone && bar) bar.classList.add("active");
       });
 
@@ -188,26 +158,25 @@
         deferredPrompt.prompt();
         await deferredPrompt.userChoice;
         deferredPrompt = null;
-        if (bar) bar.classList.remove("active");
+        bar?.classList.remove("active");
       });
 
-      close?.addEventListener("click", () => { if (bar) bar.classList.remove("active"); });
+      close?.addEventListener("click", () => bar?.classList.remove("active"));
 
       window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        if (bar) bar.classList.remove("active");
+        bar?.classList.remove("active");
       });
 
-      // iOS: não existe beforeinstallprompt, mostra a dica manual
+      // iOS: instalação manual
       if (isIOS && !isStandalone && bar) {
-        title.textContent = "Instalar kloewa";
         msg.textContent = 'Toque em Compartilhar e depois em "Adicionar à Tela de Início".';
         btn.style.display = "none";
         bar.classList.add("active");
       }
     })();
 
-    // Service Worker
+    // ===== PWA: service worker =====
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js", { scope: "/" })
@@ -217,16 +186,11 @@
     }
   </script>
 
-  <!-- SDK Kloewa -->
   <script type="module">
     import { KloewaIdentity, kloewaFirebase } from "https://api.kloewa.ooguy.com/sdk.js";
-
     KloewaIdentity();
-
     kloewaFirebase().then(user => {
-      if (user) {
-        console.log("[Kloewa] Usuário logado via Firebase:", user.email);
-      }
+      if (user) console.log("[Kloewa] Usuário logado via Firebase:", user.email);
     }).catch(e => console.warn("[Kloewa] Firebase não inicializado:", e.message));
   </script>
 </body>
