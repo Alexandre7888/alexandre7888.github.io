@@ -25,6 +25,42 @@ let cores = {}, ordem = 1;
 const sanitizeId = id => String(id || "").replace(/[.$#\[\]\/]/g, "_");
 const publicShares = {};
 
+// ============================================================
+// ⭐ PROGRESSO DE MÍDIA (localStorage)
+// ============================================================
+const MEDIA_PREFIX = "kloewa_media_";
+const mediaKey = id => `${MEDIA_PREFIX}${id}`;
+
+function salvarProgressoMedia(id, tipo, currentTime, duration) {
+  try {
+    if (!id || !isFinite(currentTime)) return;
+    // não salva se acabou de começar ou já está no fim
+    if (currentTime < 1) { localStorage.removeItem(mediaKey(id)); return; }
+    if (duration && currentTime >= duration - 3) { localStorage.removeItem(mediaKey(id)); return; }
+    localStorage.setItem(mediaKey(id), JSON.stringify({
+      tipo, currentTime, duration, ts: Date.now()
+    }));
+  } catch {}
+}
+
+function lerProgressoMedia(id) {
+  try {
+    const raw = localStorage.getItem(mediaKey(id));
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (!d || !isFinite(d.currentTime)) return null;
+    // descarta se for muito antigo (7 dias) ou se estiver no início/fim
+    if (Date.now() - (d.ts || 0) > 7 * 24 * 60 * 60 * 1000) { localStorage.removeItem(mediaKey(id)); return null; }
+    if (d.currentTime < 1) return null;
+    if (d.duration && d.currentTime >= d.duration - 3) return null;
+    return d;
+  } catch { return null; }
+}
+
+function limparProgressoMedia(id) {
+  try { localStorage.removeItem(mediaKey(id)); } catch {}
+}
+
 // ---------- Ícones ----------
 const P = {
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
@@ -85,7 +121,7 @@ async function parse(r) {
   let d; try { d = await r.json(); } catch { throw new Error(NET_ERR); }
   if (!r.ok || d.ok === false) {
     const err = new Error(d.error || d.erro || d.message || "Erro " + r.status);
-    err.status = r.status; // o front consegue distinguir 401, 404, 409...
+    err.status = r.status;
     throw err;
   }
   return d;
@@ -132,11 +168,10 @@ async function travarTodos(btns, fn) {
 }
 
 // ============================================================
-// CAMINHOS / URL — uma única lógica para o front inteiro
-//   pasta:    #oi/ll/            (termina com barra)
-//   arquivo:  #oi/ll/{id}        (sem barra no final)
+// CAMINHOS / URL
+//   pasta:    #oi/ll/
+//   arquivo:  #oi/ll/{id}
 //   raiz:     (sem hash)
-// Cada segmento é codificado separado; as barras ficam como barras.
 // ============================================================
 const paiDe = p => {
   const s = String(p || "").split("/").filter(Boolean);
@@ -158,12 +193,10 @@ function lerHash() {
   const segs = raw.split("/").filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
   let fileId = null;
   if (!terminaComBarra && segs.length) fileId = segs.pop();
-  // compatível com links antigos tipo #oi%2Fll/ (um segmento já com barra dentro)
   const folder = segs.join("/").split("/").filter(Boolean).join("/");
   return { folder: folder || "root", fileId };
 }
 
-// id usado pelo backend: pasta = caminho completo, arquivo = id
 const idItem = i => i._t === "folder" ? (i.key || i.id) : i.id;
 
 let fecharViewerAtual = null;
@@ -194,7 +227,6 @@ async function load() {
     S.loaded = true;
     render();
 
-    // hash com arquivo (#oi/ll/{id}) → abre o visualizador depois de carregar a pasta
     if (S.pendingFile) {
       const alvo = S.files.find(f => f.id === S.pendingFile);
       S.pendingFile = null;
@@ -313,7 +345,6 @@ function card(i) {
   return c;
 }
 
-// ⭐ Pasta:   #oi/ll/        Arquivo: #oi/ll/{id}
 function open(i) {
   if (i._t === "folder") {
     const caminho = i.key || (S.folder === "root" ? i.id : `${S.folder}/${i.id}`);
@@ -386,7 +417,6 @@ function promptModal(title, label, value, confirmText, onOk) {
   inp.select();
 }
 
-// parent = caminho COMPLETO da pasta onde o usuário está (ex.: "oi/ll")
 function newFolder() {
   promptModal("Nova pasta", "Nome da pasta", "", "Criar", async name => {
     await run(() => post("/api/workspace/folder/create", { folderName: name, parent: S.folder }), "Pasta criada");
@@ -397,7 +427,7 @@ function newFolder() {
 function rename(i) {
   promptModal("Renomear", "Novo nome", i.name, "Salvar", async name => {
     await run(() => post("/api/workspace/rename", {
-      id: idItem(i),          // pasta: caminho completo; arquivo: id
+      id: idItem(i),
       type: i._t,
       newName: name,
       parent: S.folder
@@ -410,12 +440,10 @@ function moveItem(i) {
   const sel = el("select", { class: "input" });
   sel.append(el("option", { value: "root" }, "Raiz"));
 
-  // pasta imediatamente acima (se não for a raiz)
   if (S.folder !== "root") {
     const pai = paiDe(S.folder);
     if (pai !== "root") sel.append(el("option", { value: pai }, "Pasta acima (" + pai + ")"));
   }
-  // subpastas do nível atual, sempre com o caminho completo no value
   S.folders
     .filter(f => (f.key || f.id) !== (i.key || i.id))
     .forEach(f => sel.append(el("option", { value: f.key || f.id }, f.key || f.name)));
@@ -608,12 +636,35 @@ async function acceptFile(i) {
   }
 }
 
-// ---------- VISUALIZADOR ----------
+// ============================================================
+// VISUALIZADOR COM PROGRESSO (áudio/vídeo pausam ao fechar e
+// perguntam se quer continuar ou começar do início)
+// ============================================================
 const fmtTime = s => {
   if (!isFinite(s) || s < 0) s = 0;
   const m = Math.floor(s / 60), sec = Math.floor(s % 60);
   return m + ":" + String(sec).padStart(2, "0");
 };
+
+// Modal "Continuar de onde parou?" → resolve com true (continuar) ou false (início)
+function perguntarContinuar(nome, progresso) {
+  return new Promise(resolve => {
+    const body = el("div", { style: "display:flex;flex-direction:column;gap:10px" },
+      el("p", {}, `Você parou "${nome}" em ${fmtTime(progresso.currentTime)}. Deseja continuar de onde parou?`)
+    );
+    let decidido = false;
+    const decidir = val => { if (decidido) return; decidido = true; ov.remove(); resolve(val); };
+
+    const btnContinuar = el("button", { class: "btn pri", type: "button" }, `Continuar (${fmtTime(progresso.currentTime)})`);
+    const btnInicio = el("button", { class: "btn", type: "button" }, "Começar do início");
+    btnContinuar.onclick = () => decidir(true);
+    btnInicio.onclick = () => decidir(false);
+
+    const ov = modal("Continuar de onde parou?", body, [btnInicio, btnContinuar]);
+    ov.addEventListener("mousedown", e => { if (e.target === ov) decidir(false); });
+    // se fechar por Esc/fora sem clicar, começa do início
+  });
+}
 
 async function viewFile(i) {
   const ov = el("div", { class: "viewer-ov" });
@@ -631,8 +682,21 @@ async function viewFile(i) {
   document.body.style.overflow = "hidden";
 
   let currentBlobUrl = null;
-  // restaurarHash=true: ao fechar, a URL volta para a pasta (#oi/ll/)
+  let midiaAtual = null; // { el, tipo, id, onTimeUpdate }
+
+  // ⭐ Ao fechar: pausa mídia, salva progresso no localStorage e para o som
   function closeViewer(restaurarHash = true) {
+    if (midiaAtual) {
+      const { el: mediaEl, tipo, id } = midiaAtual;
+      try {
+        if (!mediaEl.paused) mediaEl.pause();
+        salvarProgressoMedia(id, tipo, mediaEl.currentTime, mediaEl.duration);
+        // garante que para de tocar e libera o áudio
+        mediaEl.removeAttribute("src");
+        mediaEl.load();
+      } catch {}
+      midiaAtual = null;
+    }
     if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
     ov.remove();
     document.body.style.overflow = "";
@@ -655,9 +719,9 @@ async function viewFile(i) {
     if (isImg(i) || contentType.startsWith("image/")) {
       view = el("div", { class: "viewer-img" }, el("img", { src: url, alt: i.name || "" }));
     } else if (isVideo(i) || contentType.startsWith("video/")) {
-      view = el("div", { class: "viewer-video" }, el("video", { src: url, controls: "controls", autoplay: "", playsinline: "" }));
+      view = buildVideoPlayer(url, i, (mediaEl) => { midiaAtual = { el: mediaEl, tipo: "video", id: i.id }; });
     } else if (isAudio(i) || contentType.startsWith("audio/")) {
-      view = buildAudioPlayer(url, i.name || "Áudio");
+      view = buildAudioPlayer(url, i.name || "Áudio", i, (mediaEl) => { midiaAtual = { el: mediaEl, tipo: "audio", id: i.id }; });
     } else if (isPdf(i) || contentType === "application/pdf") {
       view = el("div", { class: "viewer-pdf" }, el("iframe", { src: url, title: i.name || "PDF" }));
     } else if (isText(i) || contentType.startsWith("text/")) {
@@ -679,7 +743,44 @@ async function viewFile(i) {
   }
 }
 
-function buildAudioPlayer(url, nome) {
+// ---------- Player de VÍDEO com retomada ----------
+function buildVideoPlayer(url, item, registrar) {
+  const video = el("video", { src: url, controls: "controls", autoplay: "", playsinline: "" });
+  const wrap = el("div", { class: "viewer-video" }, video);
+
+  // ⭐ Retomada de progresso
+  (async () => {
+    const prog = lerProgressoMedia(item.id);
+    if (!prog || prog.tipo !== "video") return;
+    const continuar = await perguntarContinuar(item.name || "Vídeo", prog);
+    if (continuar) {
+      video.currentTime = prog.currentTime;
+    } else {
+      limparProgressoMedia(item.id);
+    }
+  })();
+
+  video.addEventListener("loadedmetadata", () => {
+    // se houver progresso e a pergunta já respondeu, garante a posição
+  });
+
+  video.addEventListener("timeupdate", () => {
+    if (!video.duration) return;
+    // salva a cada ~5s para não gravar demais
+    const t = video.currentTime;
+    if (Math.floor(t) % 5 === 0) salvarProgressoMedia(item.id, "video", t, video.duration);
+  });
+
+  video.addEventListener("ended", () => {
+    limparProgressoMedia(item.id);
+  });
+
+  if (registrar) registrar(video);
+  return wrap;
+}
+
+// ---------- Player de ÁUDIO com retomada ----------
+function buildAudioPlayer(url, nome, item, registrar) {
   const audio = el("audio", { src: url, preload: "metadata" });
   const playBtn = el("button", { class: "ap-btn", type: "button", title: "Play/Pause" }, icon("play"));
   const seek = el("input", { type: "range", class: "ap-seek", min: "0", max: "100", value: "0", step: "0.1" });
@@ -697,16 +798,36 @@ function buildAudioPlayer(url, nome) {
   playBtn.onclick = () => { if (audio.paused) { audio.play(); playing = true; } else { audio.pause(); playing = false; } setPlay(); };
   audio.onplay = () => { playing = true; setPlay(); };
   audio.onpause = () => { playing = false; setPlay(); };
-  audio.onended = () => { playing = false; setPlay(); };
+  audio.onended = () => {
+    playing = false; setPlay();
+    limparProgressoMedia(item.id);
+  };
   audio.onloadedmetadata = () => { tot.textContent = fmtTime(audio.duration); };
   audio.ontimeupdate = () => {
     cur.textContent = fmtTime(audio.currentTime);
     if (audio.duration) seek.value = (audio.currentTime / audio.duration) * 100;
+    if (audio.duration && Math.floor(audio.currentTime) % 5 === 0) {
+      salvarProgressoMedia(item.id, "audio", audio.currentTime, audio.duration);
+    }
   };
   seek.oninput = () => { if (audio.duration) audio.currentTime = (seek.value / 100) * audio.duration; };
   vol.oninput = () => { audio.volume = Number(vol.value); };
   volBtn.onclick = () => { audio.muted = !audio.muted; volBtn.replaceChildren(icon(audio.muted ? "mute" : "vol")); };
 
+  // ⭐ Retomada de progresso
+  (async () => {
+    const prog = lerProgressoMedia(item.id);
+    if (!prog || prog.tipo !== "audio") return;
+    const continuar = await perguntarContinuar(item.name || nome, prog);
+    if (continuar) {
+      audio.currentTime = prog.currentTime;
+      playBtn.onclick();
+    } else {
+      limparProgressoMedia(item.id);
+    }
+  })();
+
+  if (registrar) registrar(audio);
   return wrap;
 }
 
@@ -724,7 +845,6 @@ function notifModal() {
 }
 
 // ---------- UPLOAD ----------
-// folder = caminho COMPLETO da pasta atual (ex.: "oi/ll"), o mesmo que está na URL
 async function uploadFiles(list) {
   const files = [...list]; if (!files.length) return;
   const pastaDestino = S.folder;
