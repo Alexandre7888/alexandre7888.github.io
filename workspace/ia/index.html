@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kloewa IA</title>
+<link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
+<link rel="stylesheet" href="/workspace/ia/style.css">
+</head>
+<body>
+<div class="ia-app">
+  <header class="ia-header">
+    <div class="ia-title">
+      <span class="ia-dot"></span>
+      <h1>Kloewa IA</h1>
+    </div>
+    <div class="ia-actions">
+      <button class="btn" id="btnNewChat">Nova conversa</button>
+      <button class="btn" id="btnChats">Conversas</button>
+    </div>
+  </header>
+
+  <section class="ia-connectors" id="connectors">
+    <div class="conn-card" data-conn="workspace">
+      <div class="conn-info">
+        <strong>Workspace</strong>
+        <small>Ler e editar arquivos do seu Workspace</small>
+      </div>
+      <button class="btn pri" id="btnConnWorkspace">Conectar</button>
+    </div>
+    <div class="conn-card disabled">
+      <div class="conn-info">
+        <strong>YouTube</strong>
+        <small>Em breve</small>
+      </div>
+      <button class="btn" disabled>Em breve</button>
+    </div>
+  </section>
+
+  <main class="ia-main">
+    <aside class="ia-side" id="sideChats"></aside>
+    <section class="ia-chat-area">
+      <div class="ia-messages" id="messages">
+        <div class="ia-empty">
+          <strong>Kloewa IA</strong><br>
+          Pergunte algo ou envie uma imagem/PDF.<br>
+          <small>Você pode pedir para analisar, resumir ou gerar código/HTML.</small>
+        </div>
+      </div>
+      <div class="ia-compose">
+        <div class="ia-file-chip hidden" id="fileChip">
+          <span id="fileChipName"></span>
+          <button id="fileChipRemove" title="Remover">×</button>
+        </div>
+        <div class="ia-compose-row">
+          <textarea id="inputMsg" placeholder="Digite sua mensagem..."></textarea>
+          <button class="ia-send" id="btnSend" title="Enviar">
+            <svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>
+          </button>
+        </div>
+        <div class="ia-compose-foot">
+          <small id="usageTxt">Carregando uso...</small>
+          <small id="stepsTxt"></small>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script type="module" src="/workspace/ia/app.js"></script>
+</body>
+</html>
