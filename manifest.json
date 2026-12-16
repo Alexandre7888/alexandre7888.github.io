@@ -1,15 +1,17 @@
 {
   "name": "Kloewa",
   "short_name": "Kloewa",
-  "id": "/workspace/",
-  "start_url": "/workspace/",
+  "id": "/",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
+  "lang": "pt-BR",
   "background_color": "#0a0e1a",
   "theme_color": "#0a0e1a",
   "icons": [
     { "src": "https://api.kloewa.ooguy.com/assets/icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "https://api.kloewa.ooguy.com/assets/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "https://api.kloewa.ooguy.com/assets/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "https://api.kloewa.ooguy.com/assets/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
