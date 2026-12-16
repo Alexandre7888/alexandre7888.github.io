@@ -20,6 +20,39 @@ const $ = id => document.getElementById(id);
 
 const S = { user:null, chatId:null, chats:[], messages:[], sending:false, pendingFile:null };
 
+const SUGESTOES = [
+  "Listar as pastas do workspace",
+  "Ler um arquivo e resumir",
+  "Criar uma página HTML",
+  "Explicar um trecho de código"
+];
+
+/* ---------- UI: menu, conectores, hash ---------- */
+function abrirMenu() { $("app").classList.add("menu-open"); }
+function fecharMenu() { $("app").classList.remove("menu-open"); }
+function abrirConectores() { $("connModal").classList.add("open"); }
+function fecharConectores() { $("connModal").classList.remove("open"); }
+
+// hash da URL: #idDoChat
+function chatIdDaUrl() { return decodeURIComponent(location.hash.slice(1)) || null; }
+function setHash(id) {
+  history.replaceState(null, "", location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""));
+  atualizarTopo();
+}
+function atualizarTopo() {
+  const c = S.chats.find(x => x.id === S.chatId);
+  $("chatTitle").textContent = S.chatId ? (c?.title || "Conversa") : "Nova conversa";
+  const tag = $("chatIdTag");
+  if (S.chatId) {
+    tag.textContent = "#" + S.chatId.slice(0, 8);
+    tag.title = S.chatId;
+    tag.classList.remove("hidden");
+  } else {
+    tag.classList.add("hidden");
+  }
+}
+
+/* ---------- API ---------- */
 async function token() { return await auth.currentUser.getIdToken(true); }
 const JSON_H = { "Content-Type": "application/json" };
 
@@ -37,11 +70,23 @@ async function apiPost(path, body) {
   return d;
 }
 
+/* ---------- Mensagens ---------- */
 function renderMensagens() {
   const box = $("messages");
   box.replaceChildren();
   if (!S.messages.length) {
-    box.innerHTML = `<div class="ia-empty"><strong>Kloewa IA</strong><br>Pergunte algo ou envie uma imagem/PDF.<br><small>Peça para listar pastas, ler arquivos ou gerar código.</small></div>`;
+    const e = document.createElement("div");
+    e.className = "ia-empty";
+    e.innerHTML = `<div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou envie uma imagem/PDF.</p><div class="chips"></div>`;
+    const chips = e.querySelector(".chips");
+    for (const s of SUGESTOES) {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.textContent = s;
+      b.onclick = () => { $("inputMsg").value = s; $("inputMsg").focus(); };
+      chips.appendChild(b);
+    }
+    box.appendChild(e);
     return;
   }
   for (const m of S.messages) {
@@ -54,13 +99,23 @@ function renderMensagens() {
 }
 
 function addMensagem(role, content) { S.messages.push({ role, content, ts: Date.now() }); renderMensagens(); }
-function addStep(text) { const box = $("messages"); const d = document.createElement("div"); d.className = "ia-msg step"; d.textContent = "⏳ " + text; box.appendChild(d); box.scrollTop = box.scrollHeight; }
+function addStep(text) {
+  const box = $("messages");
+  const d = document.createElement("div");
+  d.className = "ia-msg step";
+  d.textContent = "⏳ " + text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+function removerSteps() { document.querySelectorAll(".ia-msg.step").forEach(el => el.remove()); }
 
+/* ---------- Chats ---------- */
 async function carregarChats() {
   try {
     const d = await apiGet("/api/ia/chats");
     S.chats = d.chats || [];
-    const side = $("sideChats"); side.replaceChildren();
+    const side = $("sideChats");
+    side.replaceChildren();
     for (const c of S.chats) {
       const b = document.createElement("button");
       b.className = "chat-item" + (c.id === S.chatId ? " active" : "");
@@ -68,20 +123,39 @@ async function carregarChats() {
       b.onclick = () => abrirChat(c.id);
       side.appendChild(b);
     }
+    atualizarTopo();
   } catch {}
 }
+
 async function abrirChat(chatId) {
   S.chatId = chatId;
-  try { const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId)); S.messages = d.messages || []; renderMensagens(); carregarChats(); }
-  catch (e) { alert("Erro ao abrir conversa: " + e.message); }
+  setHash(chatId);
+  fecharMenu();
+  try {
+    const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
+    S.messages = d.messages || [];
+    renderMensagens();
+    carregarChats();
+  } catch (e) { alert("Erro ao abrir conversa: " + e.message); }
 }
-function novoChat() { S.chatId = null; S.messages = []; S.pendingFile = null; $("fileChip").classList.add("hidden"); renderMensagens(); carregarChats(); }
+
+function novoChat() {
+  S.chatId = null; S.messages = []; S.pendingFile = null;
+  $("fileChip").classList.add("hidden");
+  setHash(null);
+  fecharMenu();
+  renderMensagens();
+  carregarChats();
+}
 
 async function carregarUso() {
-  try { const d = await apiGet("/api/ia/usage"); $("usageTxt").textContent = `Uso hoje: ${d.usado}/${d.limite} (${d.restante} restantes)`; }
-  catch { $("usageTxt").textContent = ""; }
+  try {
+    const d = await apiGet("/api/ia/usage");
+    $("usageTxt").textContent = `Uso hoje: ${d.usado}/${d.limite} (${d.restante} restantes)`;
+  } catch { $("usageTxt").textContent = ""; }
 }
 
+/* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
   if (S.sending) return;
   const msg = $("inputMsg").value.trim();
@@ -90,7 +164,8 @@ async function enviarMensagem() {
 
   const file = S.pendingFile;
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""));
-  $("inputMsg").value = ""; S.pendingFile = null; $("fileChip").classList.add("hidden");
+  $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
+  S.pendingFile = null; $("fileChip").classList.add("hidden");
 
   const body = {
     chatId: S.chatId || undefined,
@@ -106,14 +181,24 @@ async function enviarMensagem() {
     const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
       method:"POST", headers:JSON_H, body:JSON.stringify(body)
     });
-    if (!resp.ok) { const err = await resp.json().catch(() => ({})); throw new Error(err.erro || "Erro " + resp.status); }
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.erro || "Erro " + resp.status);
+    }
 
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
-    let buf = "", msgDiv = null;
+    let buf = "", msgDiv = null, full = "";
+
     const appendDelta = (text) => {
-      if (!msgDiv) { msgDiv = document.createElement("div"); msgDiv.className = "ia-msg assistant"; $("messages").appendChild(msgDiv); }
-      msgDiv.textContent += text;
+      if (!msgDiv) {
+        removerSteps();
+        msgDiv = document.createElement("div");
+        msgDiv.className = "ia-msg assistant";
+        $("messages").appendChild(msgDiv);
+      }
+      full += text;
+      msgDiv.textContent = full;
       $("messages").scrollTop = $("messages").scrollHeight;
     };
 
@@ -131,17 +216,28 @@ async function enviarMensagem() {
         if (!data) continue;
         try {
           const obj = JSON.parse(data);
-          if (ev === "chatId") S.chatId = obj.chatId;
+          if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); }
           else if (ev === "step") addStep(obj.text);
           else if (ev === "delta") appendDelta(obj.text);
-          else if (ev === "error") addMensagem("assistant", "Erro: " + obj.erro);
+          else if (ev === "error") {
+            if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
+            msgDiv = null;
+            addMensagem("assistant", "Erro: " + obj.erro);
+          }
         } catch {}
       }
     }
-  } catch (e) { addMensagem("assistant", "Erro: " + e.message); }
-  finally { S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = ""; carregarChats(); carregarUso(); }
+    if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
+  } catch (e) {
+    addMensagem("assistant", "Erro: " + e.message);
+  } finally {
+    removerSteps();
+    S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+    carregarChats(); carregarUso();
+  }
 }
 
+/* ---------- Arquivo vindo da URL ---------- */
 function lerArquivoDaUrl() {
   const p = new URLSearchParams(location.search);
   const id = p.get("fileId"); if (!id) return;
@@ -150,13 +246,37 @@ function lerArquivoDaUrl() {
   $("fileChip").classList.remove("hidden");
 }
 
+/* ---------- Inicialização ---------- */
 onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
-  await carregarChats(); await carregarUso(); lerArquivoDaUrl(); renderMensagens();
+  await carregarChats(); await carregarUso(); lerArquivoDaUrl();
+  const h = chatIdDaUrl();
+  if (h) await abrirChat(h); else renderMensagens();
 });
+
+window.addEventListener("hashchange", () => {
+  const h = chatIdDaUrl();
+  if (h && h !== S.chatId) abrirChat(h);
+  else if (!h && S.chatId) novoChat();
+});
+
+$("btnMenu").onclick = abrirMenu;
+$("btnCloseMenu").onclick = fecharMenu;
+$("backdrop").onclick = fecharMenu;
+$("btnConnectors").onclick = abrirConectores;
+$("btnCloseConn").onclick = fecharConectores;
+$("connModal").addEventListener("click", e => { if (e.target.id === "connModal") fecharConectores(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharConectores(); fecharMenu(); } });
 
 $("btnNewChat").onclick = novoChat;
 $("btnSend").onclick = enviarMensagem;
-$("inputMsg").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); } });
+$("inputMsg").addEventListener("input", e => {
+  const t = e.target;
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 160) + "px";
+});
+$("inputMsg").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
+});
 $("fileChipRemove").onclick = () => { S.pendingFile = null; $("fileChip").classList.add("hidden"); };
