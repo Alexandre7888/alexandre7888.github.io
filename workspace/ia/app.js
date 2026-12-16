@@ -13,12 +13,13 @@ const firebaseConfig = {
 };
 const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
+const MAX_UPLOAD = 20 * 1024 * 1024;
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 
-const S = { user:null, chatId:null, chats:[], messages:[], sending:false, pendingFile:null };
+const S = { user:null, chatId:null, chats:[], messages:[], sending:false, uploading:false, pendingFile:null };
 
 const SUGESTOES = [
   "Listar as pastas do workspace",
@@ -33,7 +34,6 @@ function fecharMenu() { $("app").classList.remove("menu-open"); }
 function abrirConectores() { $("connModal").classList.add("open"); }
 function fecharConectores() { $("connModal").classList.remove("open"); }
 
-// hash da URL: #idDoChat
 function chatIdDaUrl() { return decodeURIComponent(location.hash.slice(1)) || null; }
 function setHash(id) {
   history.replaceState(null, "", location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""));
@@ -52,19 +52,13 @@ function atualizarTopo() {
   }
 }
 
-/* ---------- API ---------- */
-async function token() { return await auth.currentUser.getIdToken(true); }
+/* ---------- API (token na query string) ---------- */
+async function token() { return await auth.currentUser.getIdToken(); }
 const JSON_H = { "Content-Type": "application/json" };
 
 async function apiGet(path) {
   const q = new URLSearchParams({ tokenid: await token() });
-  const r = await fetch(API + path + "?" + q, { headers: JSON_H });
-  const d = await r.json();
-  if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
-  return d;
-}
-async function apiPost(path, body) {
-  const r = await fetch(API + path, { method:"POST", headers:JSON_H, body:JSON.stringify({ tokenid: await token(), ...body }) });
+  const r = await fetch(API + path + "?" + q);
   const d = await r.json();
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
@@ -77,7 +71,7 @@ function renderMensagens() {
   if (!S.messages.length) {
     const e = document.createElement("div");
     e.className = "ia-empty";
-    e.innerHTML = `<div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou envie uma imagem/PDF.</p><div class="chips"></div>`;
+    e.innerHTML = `<div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p><div class="chips"></div>`;
     const chips = e.querySelector(".chips");
     for (const s of SUGESTOES) {
       const b = document.createElement("button");
@@ -92,13 +86,13 @@ function renderMensagens() {
   for (const m of S.messages) {
     const div = document.createElement("div");
     div.className = "ia-msg " + (m.role === "user" ? "user" : "assistant");
-    div.textContent = m.content || "";
+    div.textContent = (m.anexo?.fileName ? "📎 " + m.anexo.fileName + "\n" : "") + (m.content || "");
     box.appendChild(div);
   }
   box.scrollTop = box.scrollHeight;
 }
 
-function addMensagem(role, content) { S.messages.push({ role, content, ts: Date.now() }); renderMensagens(); }
+function addMensagem(role, content, extra) { S.messages.push({ role, content, ts: Date.now(), ...extra }); renderMensagens(); }
 function addStep(text) {
   const box = $("messages");
   const d = document.createElement("div");
@@ -136,12 +130,14 @@ async function abrirChat(chatId) {
     S.messages = d.messages || [];
     renderMensagens();
     carregarChats();
-  } catch (e) { alert("Erro ao abrir conversa: " + e.message); }
+  } catch (e) {
+    alert("Erro ao abrir conversa: " + e.message);
+    novoChat();
+  }
 }
 
 function novoChat() {
-  S.chatId = null; S.messages = []; S.pendingFile = null;
-  $("fileChip").classList.add("hidden");
+  S.chatId = null; S.messages = []; limparArquivo();
   setHash(null);
   fecharMenu();
   renderMensagens();
@@ -155,31 +151,63 @@ async function carregarUso() {
   } catch { $("usageTxt").textContent = ""; }
 }
 
+/* ---------- Arquivo anexado ---------- */
+function mostrarArquivo() {
+  if (!S.pendingFile) return;
+  $("fileChipName").textContent = "📎 " + S.pendingFile.name;
+  $("fileChip").classList.remove("hidden");
+}
+function limparArquivo() {
+  S.pendingFile = null;
+  $("fileChip").classList.add("hidden");
+  $("fileInput").value = "";
+}
+
+async function enviarArquivo(file) {
+  if (!file || S.uploading) return;
+  if (file.size > MAX_UPLOAD) { alert("Arquivo muito grande (máximo 20 MB)."); $("fileInput").value = ""; return; }
+  S.uploading = true; $("btnSend").disabled = true; $("stepsTxt").textContent = "Enviando arquivo para o Workspace...";
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("filename", file.name);
+    fd.append("filetype", file.type || "application/octet-stream");
+    const r = await fetch(`${API}/api/ia/upload?tokenid=${encodeURIComponent(await token())}`, { method: "POST", body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.erro || "Erro " + r.status);
+    S.pendingFile = { id: d.file.id, type: d.file.type, name: d.file.name };
+    mostrarArquivo();
+  } catch (e) {
+    alert("Erro ao enviar arquivo: " + e.message);
+    limparArquivo();
+  } finally {
+    S.uploading = false; $("btnSend").disabled = S.sending; $("stepsTxt").textContent = "";
+  }
+}
+
 /* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
-  if (S.sending) return;
+  if (S.sending || S.uploading) return;
   const msg = $("inputMsg").value.trim();
   if (!msg && !S.pendingFile) return;
   S.sending = true; $("btnSend").disabled = true; $("stepsTxt").textContent = "Pensando...";
 
   const file = S.pendingFile;
-  addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""));
+  addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
-  S.pendingFile = null; $("fileChip").classList.add("hidden");
+  limparArquivo();
 
   const body = {
     chatId: S.chatId || undefined,
     message: msg,
     fileId: file?.id || undefined,
-    fileType: file?.type || undefined,
-    fileName: file?.name || undefined,
-    mode: /crie|gerar|html|css|js|programa|código|site|app/i.test(msg) ? "code" : undefined
+    mode: /\b(crie|criar|gerar|gere|html|css|js|programa|código|site|app)\b/i.test(msg) ? "code" : undefined
   };
 
   try {
     const tokenid = await token();
     const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
-      method:"POST", headers:JSON_H, body:JSON.stringify(body)
+      method: "POST", headers: JSON_H, body: JSON.stringify(body)
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
@@ -208,10 +236,10 @@ async function enviarMensagem() {
       buf += dec.decode(value, { stream: true });
       const partes = buf.split("\n\n"); buf = partes.pop() || "";
       for (const p of partes) {
-        const linhas = p.split("\n"); let ev = "message", data = "";
-        for (const l of linhas) {
+        let ev = "message", data = "";
+        for (const l of p.split("\n")) {
           if (l.startsWith("event: ")) ev = l.slice(7).trim();
-          else if (l.startsWith("data: ")) data += l.slice(6).trim();
+          else if (l.startsWith("data: ")) data += (data ? "\n" : "") + l.slice(6);
         }
         if (!data) continue;
         try {
@@ -237,20 +265,11 @@ async function enviarMensagem() {
   }
 }
 
-/* ---------- Arquivo vindo da URL ---------- */
-function lerArquivoDaUrl() {
-  const p = new URLSearchParams(location.search);
-  const id = p.get("fileId"); if (!id) return;
-  S.pendingFile = { id, type: p.get("fileType") || "application/octet-stream", name: p.get("fileName") || "arquivo" };
-  $("fileChipName").textContent = "📎 " + S.pendingFile.name;
-  $("fileChip").classList.remove("hidden");
-}
-
 /* ---------- Inicialização ---------- */
 onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
-  await carregarChats(); await carregarUso(); lerArquivoDaUrl();
+  await carregarChats(); await carregarUso();
   const h = chatIdDaUrl();
   if (h) await abrirChat(h); else renderMensagens();
 });
@@ -271,6 +290,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharCone
 
 $("btnNewChat").onclick = novoChat;
 $("btnSend").onclick = enviarMensagem;
+$("btnAttach").onclick = () => $("fileInput").click();
+$("fileInput").addEventListener("change", e => enviarArquivo(e.target.files[0]));
 $("inputMsg").addEventListener("input", e => {
   const t = e.target;
   t.style.height = "auto";
@@ -279,4 +300,4 @@ $("inputMsg").addEventListener("input", e => {
 $("inputMsg").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
 });
-$("fileChipRemove").onclick = () => { S.pendingFile = null; $("fileChip").classList.add("hidden"); };
+$("fileChipRemove").onclick = limparArquivo;
