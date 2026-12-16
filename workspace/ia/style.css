@@ -59,15 +59,18 @@ button { font:inherit; color:inherit; }
 
 /* Campo de mensagem */
 .composer-wrap { padding:0 max(12px, calc((100% - var(--col)) / 2)) 12px; }
-.ia-compose { background:var(--surface); border:1px solid var(--border); border-radius:22px; padding:10px 10px 10px 16px; display:flex; flex-direction:column; gap:8px; box-shadow:0 8px 30px rgba(0,0,0,.35); transition:border-color .2s; }
+.ia-compose { background:var(--surface); border:1px solid var(--border); border-radius:22px; padding:10px 10px 10px 10px; display:flex; flex-direction:column; gap:8px; box-shadow:0 8px 30px rgba(0,0,0,.35); transition:border-color .2s; }
 .ia-compose:focus-within { border-color:var(--accent); }
 .ia-compose-row { display:flex; gap:8px; align-items:flex-end; }
 .ia-compose textarea { flex:1; resize:none; max-height:160px; padding:8px 0; background:transparent; border:none; color:var(--text); font:inherit; font-size:.95rem; line-height:1.5; outline:none; }
+.attach-btn { width:38px; height:38px; flex-shrink:0; border-radius:50%; border:none; background:transparent; color:var(--text-2); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:.2s; }
+.attach-btn:hover { background:var(--surface-2); color:var(--text); }
+.attach-btn svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .ia-send { width:38px; height:38px; flex-shrink:0; border-radius:50%; border:none; background:var(--accent); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:.2s; }
 .ia-send:hover { filter:brightness(1.15); }
 .ia-send:disabled { opacity:.4; cursor:not-allowed; }
 .ia-send svg { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
-.ia-file-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:10px; background:rgba(79,140,255,.15); color:var(--accent-2); font-size:.78rem; align-self:flex-start; }
+.ia-file-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; margin-left:6px; border-radius:10px; background:rgba(79,140,255,.15); color:var(--accent-2); font-size:.78rem; align-self:flex-start; }
 .ia-file-chip button { background:none; border:none; cursor:pointer; font-size:1rem; line-height:1; color:inherit; }
 .ia-compose-foot { min-height:18px; padding:4px 10px 0; color:var(--text-2); text-align:center; }
 
