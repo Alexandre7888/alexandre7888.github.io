@@ -19,7 +19,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 
-const S = { user:null, chatId:null, chats:[], messages:[], sending:false, uploading:false, pendingFile:null };
+const S = { user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false, pendingFile:null };
 
 const SUGESTOES = [
   "Listar as pastas do workspace",
@@ -41,7 +41,7 @@ function setHash(id) {
 }
 function atualizarTopo() {
   const c = S.chats.find(x => x.id === S.chatId);
-  $("chatTitle").textContent = S.chatId ? (c?.title || "Conversa") : "Nova conversa";
+  $("chatTitle").textContent = S.chatId ? (c?.title || S.localTitle || "Conversa") : "Nova conversa";
   const tag = $("chatIdTag");
   if (S.chatId) {
     tag.textContent = "#" + S.chatId.slice(0, 8);
@@ -101,28 +101,63 @@ function addStep(text) {
   box.appendChild(d);
   box.scrollTop = box.scrollHeight;
 }
+function addAviso(text) {
+  const box = $("messages");
+  const d = document.createElement("div");
+  d.className = "ia-msg aviso";
+  d.style.cssText = "align-self:flex-start;color:#f59e0b;font-size:.8rem;padding:6px 10px;border:1px dashed #f59e0b;border-radius:8px;";
+  d.textContent = "⚠️ " + text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
 function removerSteps() { document.querySelectorAll(".ia-msg.step").forEach(el => el.remove()); }
 
-/* ---------- Chats ---------- */
+/* ---------- Chats (menu hambúrguer) ---------- */
+function renderLista() {
+  const side = $("sideChats");
+  side.replaceChildren();
+  if (!S.chats.length) {
+    const v = document.createElement("div");
+    v.className = "drawer-label";
+    v.textContent = "Nenhuma conversa ainda";
+    side.appendChild(v);
+    return;
+  }
+  for (const c of S.chats) {
+    const b = document.createElement("button");
+    b.className = "chat-item" + (c.id === S.chatId ? " active" : "");
+    b.textContent = c.title || "Conversa";
+    b.onclick = () => abrirChat(c.id);
+    side.appendChild(b);
+  }
+}
+
+// Garante que a conversa atual aparece no menu na hora, mesmo antes do servidor listar
+function garantirChatNaLista() {
+  if (!S.chatId) return;
+  if (!S.chats.some(c => c.id === S.chatId)) {
+    S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
+  }
+  renderLista();
+  atualizarTopo();
+}
+
 async function carregarChats() {
   try {
     const d = await apiGet("/api/ia/chats");
     S.chats = d.chats || [];
-    const side = $("sideChats");
-    side.replaceChildren();
-    for (const c of S.chats) {
-      const b = document.createElement("button");
-      b.className = "chat-item" + (c.id === S.chatId ? " active" : "");
-      b.textContent = c.title || "Conversa";
-      b.onclick = () => abrirChat(c.id);
-      side.appendChild(b);
-    }
-    atualizarTopo();
   } catch {}
+  // se o servidor ainda não listou a conversa aberta, mantém ela no menu
+  if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
+    S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
+  }
+  renderLista();
+  atualizarTopo();
 }
 
 async function abrirChat(chatId) {
   S.chatId = chatId;
+  S.localTitle = "";
   setHash(chatId);
   fecharMenu();
   try {
@@ -137,7 +172,7 @@ async function abrirChat(chatId) {
 }
 
 function novoChat() {
-  S.chatId = null; S.messages = []; limparArquivo();
+  S.chatId = null; S.localTitle = ""; S.messages = []; limparArquivo();
   setHash(null);
   fecharMenu();
   renderMensagens();
@@ -163,10 +198,8 @@ function limparArquivo() {
   $("fileInput").value = "";
 }
 
-/* Escolher o arquivo só guarda ele localmente. Nada sobe para o
-   Workspace aqui: o upload só acontece quando apertar enviar, em
-   enviarMensagem(). Assim, remover o chip ou trocar de conversa
-   não deixa arquivo órfão no servidor. */
+/* Escolher o arquivo só guarda ele localmente. O upload só acontece
+   quando apertar enviar, em enviarMensagem(). */
 function selecionarArquivo(file) {
   if (!file) return;
   if (file.size > MAX_UPLOAD) { alert("Arquivo muito grande (máximo 20 MB)."); $("fileInput").value = ""; return; }
@@ -193,8 +226,6 @@ async function enviarMensagem() {
   if (!msg && !file) return;
   S.sending = true; $("btnSend").disabled = true; $("stepsTxt").textContent = "Pensando...";
 
-  // Upload só agora, no enviar: se falhar, mostra o erro e não envia
-  // a mensagem (nem deixa o arquivo órfão no Workspace).
   let fileId;
   if (file) {
     S.uploading = true; $("stepsTxt").textContent = "Enviando arquivo para o Workspace...";
@@ -211,6 +242,8 @@ async function enviarMensagem() {
     $("stepsTxt").textContent = "Pensando...";
   }
 
+  if (!S.chatId) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
+
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
   limparArquivo();
@@ -219,7 +252,7 @@ async function enviarMensagem() {
     chatId: S.chatId || undefined,
     message: msg,
     fileId: fileId || undefined,
-    mode: /\b(crie|criar|gerar|gere|html|css|js|programa|código|site|app)\b/i.test(msg) ? "code" : undefined
+    mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined
   };
 
   try {
@@ -262,9 +295,10 @@ async function enviarMensagem() {
         if (!data) continue;
         try {
           const obj = JSON.parse(data);
-          if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); }
+          if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
           else if (ev === "step") addStep(obj.text);
           else if (ev === "delta") appendDelta(obj.text);
+          else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
             if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
             msgDiv = null;
