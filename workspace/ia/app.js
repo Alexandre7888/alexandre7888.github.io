@@ -64,6 +64,216 @@ async function apiGet(path) {
   return d;
 }
 
+/* ---------- Markdown (seguro: monta o DOM, nunca usa innerHTML) ---------- */
+const EXT_RE = "txt|md|html?|css|js|mjs|json|csv|pdf|docx?|xlsx?|pptx?|png|jpe?g|gif|webp|svg|zip|py|xml|yaml|yml|sql|log";
+const INLINE_SRC =
+  "(`[^`\\n]+`)" +                                                              // 1 código
+  "|(\\*\\*[^*\\n]+?\\*\\*|__[^_\\n]+?__)" +                                    // 2 negrito
+  "|(\\*[^*\\s][^*\\n]*?\\*|(?<![\\p{L}\\p{N}_])_[^_\\s][^_\\n]*?_(?![\\p{L}\\p{N}_]))" + // 3 itálico
+  "|(~~[^~\\n]+?~~)" +                                                          // 4 riscado
+  "|(\\[[^\\]\\n]+\\]\\((https?:\\/\\/[^\\s)]+)\\))" +                          // 5 link, 6 url
+  "|(https?:\\/\\/[^\\s<]+[^\\s<.,;:!?)\\]])" +                                 // 7 url solta
+  "|((?<![\\p{L}\\p{N}_./-])[\\p{L}\\p{N}_-]+(?:[\\/.][\\p{L}\\p{N}_-]+)*\\.(?:" + EXT_RE + ")(?![\\p{L}\\p{N}_]))"; // 8 arquivo
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function linkEl(url, label) {
+  const a = el("a");
+  a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+  a.textContent = label;
+  return a;
+}
+
+function inline(text, parent) {
+  const re = new RegExp(INLINE_SRC, "giu");
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+    last = m.index + m[0].length;
+    let node;
+    if (m[1]) { node = el("code", "md-code", m[1].slice(1, -1)); }
+    else if (m[2]) { node = el("strong"); inline(m[2].slice(2, -2), node); }
+    else if (m[3]) { node = el("em"); inline(m[3].slice(1, -1), node); }
+    else if (m[4]) { node = el("del"); inline(m[4].slice(2, -2), node); }
+    else if (m[5]) { node = linkEl(m[6], m[5].slice(1, m[5].lastIndexOf("]("))); }
+    else if (m[7]) { node = linkEl(m[7], m[7]); }
+    else { node = el("span", "md-file", m[8]); }
+    parent.appendChild(node);
+    if (m[0].length === 0) re.lastIndex++;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+function inlineLines(text, parent) {
+  text.split("\n").forEach((p, idx) => { if (idx) parent.appendChild(el("br")); inline(p, parent); });
+}
+
+function codeBlock(lang, code) {
+  const wrap = el("div", "md-pre");
+  const head = el("div", "md-pre-head");
+  head.appendChild(el("span", null, lang || "código"));
+  const btn = el("button", "md-copy", "Copiar");
+  btn.type = "button";
+  btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(code); btn.textContent = "Copiado ✓"; }
+    catch { btn.textContent = "Não copiou"; }
+    setTimeout(() => { btn.textContent = "Copiar"; }, 1500);
+  };
+  head.appendChild(btn);
+  const pre = el("pre");
+  pre.appendChild(el("code", null, code));
+  wrap.appendChild(head);
+  wrap.appendChild(pre);
+  return wrap;
+}
+
+const RE_FENCE = /^\s*```\s*([\w+#.-]*)\s*$/;
+const RE_HEAD = /^(#{1,6})\s+(.*)$/;
+const RE_HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
+const RE_LI = /^(\s*)([-*+]|\d+[.)-])\s+(.*)$/;
+const RE_QUOTE = /^\s*>\s?(.*)$/;
+const RE_TSEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+function ehInicioBloco(line, next) {
+  return RE_FENCE.test(line) || RE_HEAD.test(line) || RE_HR.test(line) || RE_LI.test(line) ||
+    RE_QUOTE.test(line) || (line.includes("|") && next !== undefined && RE_TSEP.test(next));
+}
+function celulas(row) {
+  let r = row.trim();
+  if (r.startsWith("|")) r = r.slice(1);
+  if (r.endsWith("|")) r = r.slice(0, -1);
+  return r.split("|").map(c => c.trim());
+}
+function montarListas(items) {
+  const roots = [], stack = [];
+  for (const it of items) {
+    while (stack.length && it.indent < stack[stack.length - 1].indent) stack.pop();
+    let top = stack[stack.length - 1];
+    if (!top || it.indent > top.indent) {
+      const lista = el(it.ordered ? "ol" : "ul");
+      if (it.ordered && it.num > 1) lista.start = it.num;
+      if (top && top.lastLi) top.lastLi.appendChild(lista); else roots.push(lista);
+      top = { indent: it.indent, el: lista, lastLi: null };
+      stack.push(top);
+    }
+    const li = el("li");
+    inlineLines(it.text, li);
+    top.el.appendChild(li);
+    top.lastLi = li;
+  }
+  return roots;
+}
+
+function renderMarkdown(src) {
+  const frag = document.createDocumentFragment();
+  const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // bloco de código
+    let m = line.match(RE_FENCE);
+    if (m) {
+      const code = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i++; }
+      i++;
+      frag.appendChild(codeBlock(m[1], code.join("\n")));
+      continue;
+    }
+    if (!line.trim()) { i++; continue; }
+
+    // título
+    m = line.match(RE_HEAD);
+    if (m) {
+      const h = el("h" + Math.min(m[1].length, 4));
+      inline(m[2].replace(/\s+#+\s*$/, ""), h);
+      frag.appendChild(h);
+      i++;
+      continue;
+    }
+
+    // linha horizontal
+    if (RE_HR.test(line)) { frag.appendChild(el("hr")); i++; continue; }
+
+    // tabela
+    if (line.includes("|") && i + 1 < lines.length && RE_TSEP.test(lines[i + 1])) {
+      const wrap = el("div", "md-table-wrap");
+      const table = el("table");
+      const thead = el("thead"), trh = el("tr");
+      for (const c of celulas(line)) { const th = el("th"); inline(c, th); trh.appendChild(th); }
+      thead.appendChild(trh);
+      table.appendChild(thead);
+      const tbody = el("tbody");
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        const tr = el("tr");
+        for (const c of celulas(lines[i])) { const td = el("td"); inline(c, td); tr.appendChild(td); }
+        tbody.appendChild(tr);
+        i++;
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      frag.appendChild(wrap);
+      continue;
+    }
+
+    // citação
+    if (RE_QUOTE.test(line)) {
+      const inner = [];
+      while (i < lines.length && RE_QUOTE.test(lines[i])) { inner.push(lines[i].match(RE_QUOTE)[1]); i++; }
+      const bq = el("blockquote");
+      bq.appendChild(renderMarkdown(inner.join("\n")));
+      frag.appendChild(bq);
+      continue;
+    }
+
+    // lista
+    if (RE_LI.test(line)) {
+      const items = [];
+      while (i < lines.length) {
+        const lm = lines[i].match(RE_LI);
+        if (lm) {
+          items.push({ indent: lm[1].replace(/\t/g, "    ").length, ordered: /\d/.test(lm[2]), num: parseInt(lm[2], 10) || 1, text: lm[3] });
+          i++;
+          continue;
+        }
+        if (!lines[i].trim()) {
+          let j = i;
+          while (j < lines.length && !lines[j].trim()) j++;
+          if (items.length && j < lines.length && RE_LI.test(lines[j])) { i = j; continue; }
+          break;
+        }
+        if (items.length && /^\s{2,}\S/.test(lines[i]) && !RE_FENCE.test(lines[i])) {
+          items[items.length - 1].text += "\n" + lines[i].trim();
+          i++;
+          continue;
+        }
+        break;
+      }
+      for (const l of montarListas(items)) frag.appendChild(l);
+      continue;
+    }
+
+    // parágrafo
+    const buf = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() && !ehInicioBloco(lines[i], lines[i + 1])) { buf.push(lines[i]); i++; }
+    const p = el("p");
+    inlineLines(buf.join("\n"), p);
+    frag.appendChild(p);
+  }
+  return frag;
+}
+
+function pintarMd(div, texto) {
+  div.classList.add("md");
+  div.replaceChildren(renderMarkdown(texto));
+}
+
 /* ---------- Mensagens ---------- */
 function renderMensagens() {
   const box = $("messages");
@@ -86,7 +296,8 @@ function renderMensagens() {
   for (const m of S.messages) {
     const div = document.createElement("div");
     div.className = "ia-msg " + (m.role === "user" ? "user" : "assistant");
-    div.textContent = (m.anexo?.fileName ? "📎 " + m.anexo.fileName + "\n" : "") + (m.content || "");
+    if (m.role === "user") div.textContent = (m.anexo?.fileName ? "📎 " + m.anexo.fileName + "\n" : "") + (m.content || "");
+    else pintarMd(div, m.content || "");
     box.appendChild(div);
   }
   box.scrollTop = box.scrollHeight;
@@ -277,8 +488,16 @@ async function enviarMensagem() {
         $("messages").appendChild(msgDiv);
       }
       full += text;
-      msgDiv.textContent = full;
-      $("messages").scrollTop = $("messages").scrollHeight;
+      agendarPintura();
+    };
+    let pendente = false;
+    const agendarPintura = () => {
+      if (pendente) return;
+      pendente = true;
+      requestAnimationFrame(() => {
+        pendente = false;
+        if (msgDiv) { pintarMd(msgDiv, full); $("messages").scrollTop = $("messages").scrollHeight; }
+      });
     };
 
     while (true) {
@@ -307,6 +526,7 @@ async function enviarMensagem() {
         } catch {}
       }
     }
+    if (msgDiv) pintarMd(msgDiv, full);
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
   } catch (e) {
     addMensagem("assistant", "Erro: " + e.message);
