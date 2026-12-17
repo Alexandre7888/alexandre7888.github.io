@@ -163,36 +163,54 @@ function limparArquivo() {
   $("fileInput").value = "";
 }
 
-async function enviarArquivo(file) {
-  if (!file || S.uploading) return;
+/* Escolher o arquivo só guarda ele localmente. Nada sobe para o
+   Workspace aqui: o upload só acontece quando apertar enviar, em
+   enviarMensagem(). Assim, remover o chip ou trocar de conversa
+   não deixa arquivo órfão no servidor. */
+function selecionarArquivo(file) {
+  if (!file) return;
   if (file.size > MAX_UPLOAD) { alert("Arquivo muito grande (máximo 20 MB)."); $("fileInput").value = ""; return; }
-  S.uploading = true; $("btnSend").disabled = true; $("stepsTxt").textContent = "Enviando arquivo para o Workspace...";
-  try {
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("filename", file.name);
-    fd.append("filetype", file.type || "application/octet-stream");
-    const r = await fetch(`${API}/api/ia/upload?tokenid=${encodeURIComponent(await token())}`, { method: "POST", body: fd });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) throw new Error(d.erro || "Erro " + r.status);
-    S.pendingFile = { id: d.file.id, type: d.file.type, name: d.file.name };
-    mostrarArquivo();
-  } catch (e) {
-    alert("Erro ao enviar arquivo: " + e.message);
-    limparArquivo();
-  } finally {
-    S.uploading = false; $("btnSend").disabled = S.sending; $("stepsTxt").textContent = "";
-  }
+  S.pendingFile = file;
+  mostrarArquivo();
+}
+
+async function subirArquivo(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("filename", file.name);
+  fd.append("filetype", file.type || "application/octet-stream");
+  const r = await fetch(`${API}/api/ia/upload?tokenid=${encodeURIComponent(await token())}`, { method: "POST", body: fd });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false || !d.file?.id) throw new Error(d.erro || "Erro " + r.status);
+  return d.file;
 }
 
 /* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
   if (S.sending || S.uploading) return;
   const msg = $("inputMsg").value.trim();
-  if (!msg && !S.pendingFile) return;
+  const file = S.pendingFile;
+  if (!msg && !file) return;
   S.sending = true; $("btnSend").disabled = true; $("stepsTxt").textContent = "Pensando...";
 
-  const file = S.pendingFile;
+  // Upload só agora, no enviar: se falhar, mostra o erro e não envia
+  // a mensagem (nem deixa o arquivo órfão no Workspace).
+  let fileId;
+  if (file) {
+    S.uploading = true; $("stepsTxt").textContent = "Enviando arquivo para o Workspace...";
+    try {
+      const up = await subirArquivo(file);
+      fileId = up.id;
+    } catch (e) {
+      alert("Erro ao enviar arquivo: " + e.message);
+      S.uploading = false; S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+      return;
+    } finally {
+      S.uploading = false;
+    }
+    $("stepsTxt").textContent = "Pensando...";
+  }
+
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
   limparArquivo();
@@ -200,7 +218,7 @@ async function enviarMensagem() {
   const body = {
     chatId: S.chatId || undefined,
     message: msg,
-    fileId: file?.id || undefined,
+    fileId: fileId || undefined,
     mode: /\b(crie|criar|gerar|gere|html|css|js|programa|código|site|app)\b/i.test(msg) ? "code" : undefined
   };
 
@@ -291,7 +309,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharCone
 $("btnNewChat").onclick = novoChat;
 $("btnSend").onclick = enviarMensagem;
 $("btnAttach").onclick = () => $("fileInput").click();
-$("fileInput").addEventListener("change", e => enviarArquivo(e.target.files[0]));
+$("fileInput").addEventListener("change", e => selecionarArquivo(e.target.files[0]));
 $("inputMsg").addEventListener("input", e => {
   const t = e.target;
   t.style.height = "auto";
