@@ -19,7 +19,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 
-const S = { user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false, pendingFile:null };
+const S = { user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false, pendingFile:null, sugestoes:[], sugCarregadas:false };
 
 const SUGESTOES = [
   "Listar as pastas do workspace",
@@ -282,14 +282,7 @@ function renderMensagens() {
     const e = document.createElement("div");
     e.className = "ia-empty";
     e.innerHTML = `<div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p><div class="chips"></div>`;
-    const chips = e.querySelector(".chips");
-    for (const s of SUGESTOES) {
-      const b = document.createElement("button");
-      b.className = "chip";
-      b.textContent = s;
-      b.onclick = () => { $("inputMsg").value = s; $("inputMsg").focus(); };
-      chips.appendChild(b);
-    }
+    preencherChips(e.querySelector(".chips"));
     box.appendChild(e);
     return;
   }
@@ -301,6 +294,29 @@ function renderMensagens() {
     box.appendChild(div);
   }
   box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Sugestões (vêm do Worker, a partir das conversas do usuário) ---------- */
+function preencherChips(container) {
+  container.replaceChildren();
+  // personalizadas; as fixas só entram para quem ainda não tem histórico
+  const lista = S.sugestoes.length ? S.sugestoes : (S.sugCarregadas ? SUGESTOES : []);
+  for (const t of lista) {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = t;
+    b.onclick = () => { $("inputMsg").value = t; $("inputMsg").focus(); };
+    container.appendChild(b);
+  }
+}
+async function carregarSugestoes() {
+  try {
+    const d = await apiGet("/api/ia/suggestions");
+    S.sugestoes = Array.isArray(d.suggestions) ? d.suggestions.filter(x => typeof x === "string").slice(0, 4) : [];
+  } catch { S.sugestoes = []; }
+  S.sugCarregadas = true;
+  const c = document.querySelector("#messages .chips");
+  if (c && !S.messages.length) preencherChips(c);
 }
 
 function addMensagem(role, content, extra) { S.messages.push({ role, content, ts: Date.now(), ...extra }); renderMensagens(); }
@@ -388,6 +404,7 @@ function novoChat() {
   fecharMenu();
   renderMensagens();
   carregarChats();
+  carregarSugestoes();
 }
 
 async function carregarUso() {
@@ -542,6 +559,7 @@ onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
   await carregarChats(); await carregarUso();
+  carregarSugestoes();
   const h = chatIdDaUrl();
   if (h) await abrirChat(h); else renderMensagens();
 });
