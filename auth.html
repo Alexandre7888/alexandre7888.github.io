@@ -168,7 +168,6 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
-    // ⭐ ADICIONADO O signInWithCustomToken AQUI
     import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -182,6 +181,7 @@
     };
 
     const WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
+    const ACCOUNT_BASE_URL = "https://kloewa.ooguy.com/account/";
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const provider = new GoogleAuthProvider();
@@ -256,9 +256,13 @@
 
       eventSource.addEventListener("id_gerado", (e) => {
         const data = JSON.parse(e.data);
+        // ⭐ AQUI: em vez de gerar QR só com o ID, monta a URL completa
+        // Assim quem escanear com a câmera normal do celular abre direto
+        // https://kloewa.ooguy.com/account/?id=XXXX
+        const qrUrl = `${ACCOUNT_BASE_URL}?id=${encodeURIComponent(data.authId)}`;
         new QRious({
           element: qrCanvas,
-          value: data.authId,
+          value: qrUrl,
           size: 200,
           background: 'white',
           foreground: '#0b1120'
@@ -272,7 +276,6 @@
         qrStatus.innerHTML = `✅ Autenticado! Redirecionando...`;
         qrStatus.style.color = "#22c55e";
         try {
-          // ⭐ AQUI ESTÁ A CORREÇÃO: usar a função importada e passar o auth
           await signInWithCustomToken(auth, data.customToken);
           window.location.href = "index.html";
         } catch (error) { qrStatus.innerHTML = `❌ Erro: ${error.message}`; qrStatus.style.color = "#ef4444"; }
@@ -284,7 +287,7 @@
         qrCanvas.style.display = 'none';
         qrStatus.innerHTML = `⏰ Tempo esgotado`;
         qrStatus.style.color = "#ef4444";
-        btnRefreshQr.style.display = 'block'; // Mostra o botão
+        btnRefreshQr.style.display = 'block';
       });
     }
 
@@ -292,7 +295,6 @@
     if (qrCanvas) {
       iniciarSSE();
 
-      // ⭐ BOTÃO DE ATUALIZAR QR CODE
       btnRefreshQr.onclick = () => {
         iniciarSSE();
       };
