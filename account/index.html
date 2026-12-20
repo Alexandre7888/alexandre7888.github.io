@@ -93,9 +93,29 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
 .qr-container { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px 0; }
 .qr-reader-box { width: 100%; border-radius: 12px; overflow: hidden; margin-bottom: 16px; border: 2px solid var(--accent); display: none; }
 
-.wifi-alert { background: rgba(245, 158, 11, 0.1); border: 1px solid #f59e0b; border-radius: 12px; padding: 16px; margin-bottom: 16px; text-align: left; display: none; }
-.wifi-alert h3 { color: #f59e0b; font-size: 1rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
-.wifi-alert p { font-size: 0.85rem; color: #fff; line-height: 1.4; }
+/* Tela de autenticação (PC com ?id=) */
+.auth-screen { position: fixed; inset: 0; background: radial-gradient(circle at 30% 20%, var(--bg-1), var(--bg-2)); z-index: 9998; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.auth-screen.show { display: flex; }
+.auth-screen .auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 32px 28px; max-width: 420px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.auth-screen h1 { font-size: 1.4rem; margin-bottom: 8px; }
+.auth-screen p { color: var(--text-2); font-size: .9rem; margin-bottom: 24px; line-height: 1.5; }
+.auth-screen .auth-icon { width: 72px; height: 72px; border-radius: 50%; background: rgba(79,140,255,.12); display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; }
+.auth-screen .auth-icon svg { width: 36px; height: 36px; stroke: var(--accent); }
+.auth-screen .auth-icon.ok { background: rgba(34,197,94,.15); }
+.auth-screen .auth-icon.ok svg { stroke: var(--success); }
+.auth-screen .auth-icon.err { background: rgba(239,68,68,.15); }
+.auth-screen .auth-icon.err svg { stroke: var(--danger); }
+.auth-screen .auth-spinner { width: 36px; height: 36px; border: 3px solid rgba(79,140,255,.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+.auth-screen .auth-status { font-size: .95rem; margin-bottom: 20px; min-height: 24px; }
+.auth-screen .auth-status.ok { color: var(--success); }
+.auth-screen .auth-status.err { color: var(--danger); }
+
+/* Seção QR no menu (mobile) */
+.qr-menu-section { background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 20px; }
+.qr-menu-section h3 { font-size: .85rem; color: var(--text-2); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .5px; }
+.qr-menu-section .qr-reader-box { display: none; }
+.qr-menu-section .qr-reader-box.show { display: block; }
+.qr-menu-section p.hint { font-size: .8rem; color: var(--text-2); text-align: center; margin-bottom: 12px; }
 </style>
 </head>
 <body>
@@ -104,7 +124,20 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
   <h1>Acesso Negado</h1>
   <p>Este dispositivo foi bloqueado nesta conta.</p>
-  <button class="btn btn-outline" id="btnLogoutBlocked" style="margin-top:20px;">Sair da conta</button>
+  <button class="btn btn-outline" id="btnLogoutBlocked" style="margin-top:20px;">Sair</button>
+</div>
+
+<!-- Tela de autenticação via ?id= (PC e mobile) -->
+<div id="authScreen" class="auth-screen">
+  <div class="auth-card">
+    <div class="auth-icon" id="authIcon">
+      <div class="auth-spinner"></div>
+    </div>
+    <h1 id="authTitle">Autenticando...</h1>
+    <p id="authDesc">Aguarde enquanto validamos a autenticação.</p>
+    <div class="auth-status" id="authStatus"></div>
+    <button class="btn btn-outline" id="btnSairAuth" style="width: 100%; justify-content: center;">Sair</button>
+  </div>
 </div>
 
 <div class="overlay" id="overlay"></div>
@@ -118,6 +151,13 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
   <div class="sidebar-nav">
     <button class="nav-circle-btn active" id="navDispositivos" onclick="mudarAba('dispositivos')">Dispositivos</button>
     <button class="nav-circle-btn" id="navChaves" onclick="mudarAba('chaves')">Chaves de Acesso</button>
+  </div>
+  <!-- QR Code apenas em mobile -->
+  <div class="qr-menu-section hidden" id="qrMenuSection">
+    <h3>Ler QR Code</h3>
+    <p class="hint">Aponte para o QR Code de autenticação</p>
+    <div class="qr-reader-box" id="qrReaderBox"></div>
+    <button class="btn btn-primary" id="btnStartQr" style="width:100%; margin-top:0;">Abrir Câmera</button>
   </div>
 </div>
 
@@ -197,11 +237,27 @@ firebase.initializeApp(FIREBASE_CONFIG);
 const auth = firebase.auth();
 const $ = (id) => document.getElementById(id);
 let html5QrCodeAccount = null;
+let qrScannerRunning = false;
 
-// Detecta se é um dispositivo móvel (celular/tablet) para permitir QR Code
+// Detecta mobile
 function isMobileDevice() {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
     || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
+}
+
+// Extrai ID de qualquer URL que contenha ?id=XXXX (ou &id=XXXX)
+function extractIdFromText(text) {
+  if (!text) return null;
+  // Tenta parsear como URL completa
+  try {
+    const url = new URL(text);
+    const id = url.searchParams.get('id');
+    if (id) return id.trim();
+  } catch (e) {}
+  // Fallback: regex para ?id=... ou &id=...
+  const match = text.match(/[?&]id=([^&#\s]+)/);
+  if (match && match[1]) return decodeURIComponent(match[1]).trim();
+  return null;
 }
 
 function arrayBufferToBase64(buffer) {
@@ -211,11 +267,9 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
-// Extrai a chave pública usando API nativa do navegador
 async function exportPublicKeyJwk(credential) {
   const publicKeyBuffer = credential.response.getPublicKey();
   if (!publicKeyBuffer) throw new Error("Não foi possível extrair a chave pública.");
-
   try {
     const keyEC = await crypto.subtle.importKey(
       "spki", publicKeyBuffer, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]
@@ -259,7 +313,6 @@ function mudarAba(aba) {
   document.querySelectorAll('.nav-circle-btn').forEach(b => b.classList.remove('active'));
   $("aba-dispositivos").classList.add('hidden');
   $("aba-chaves").classList.add('hidden');
-
   if (aba === 'dispositivos') {
     $("navDispositivos").classList.add('active');
     $("aba-dispositivos").classList.remove('hidden');
@@ -271,25 +324,44 @@ function mudarAba(aba) {
   if (window.innerWidth < 800) $("overlay").click();
 }
 
-// Processa QR Code (apenas em mobile, via URL ?authid=)
-function processarQRCode(texto) {
-  if (html5QrCodeAccount) html5QrCodeAccount.stop().catch(() => {});
-  if (texto.includes('authid=')) {
-    const urlParams = new URLSearchParams(texto.split('?')[1]);
-    const authId = urlParams.get('authid');
-    if (authId) { confirmarAuthAccount(authId); return; }
-  }
-  if (texto.length === 90) { confirmarAuthAccount(texto); return; }
-  alert("Código não reconhecido: " + texto);
+// ===== TELA DE AUTENTICAÇÃO (?id=) =====
+function setAuthScreen(iconType, title, desc, statusText, statusType) {
+  const iconEl = $("authIcon");
+  if (iconType === 'spinner') iconEl.innerHTML = '<div class="auth-spinner"></div>';
+  else if (iconType === 'ok') iconEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>';
+  else if (iconType === 'err') iconEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+  iconEl.className = "auth-icon" + (iconType === 'ok' ? ' ok' : iconType === 'err' ? ' err' : '');
+  $("authTitle").textContent = title;
+  $("authDesc").textContent = desc;
+  const st = $("authStatus");
+  st.textContent = statusText || "";
+  st.className = "auth-status" + (statusType ? " " + statusType : "");
 }
 
+function showAuthScreen() {
+  $("authScreen").classList.add("show");
+  $("app").classList.add("hidden");
+  $("loading").classList.add("hidden");
+  $("blockedScreen").classList.add("hidden");
+}
+function hideAuthScreen() {
+  $("authScreen").classList.remove("show");
+}
+
+// ===== CONFIRMAR AUTENTICAÇÃO (biometria + envio do ID) =====
 async function confirmarAuthAccount(authId) {
-  showStatus("Solicitando biometria...", "info");
+  showAuthScreen();
+  setAuthScreen('spinner', 'Autenticando...', 'Solicitando verificação biométrica.', '', '');
   try {
+    // Biometria obrigatória
     const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
-    const credential = await navigator.credentials.get({ publicKey: { challenge, timeout: 120000, userVerification: "preferred" } });
+    const credential = await navigator.credentials.get({
+      publicKey: { challenge, timeout: 120000, userVerification: "required" }
+    });
     if (!credential) throw new Error("Autenticação cancelada.");
-    showStatus("Validando...", "info");
+
+    setAuthScreen('spinner', 'Autenticando...', 'Validando credenciais...', '', '');
+
     const tokenid = await auth.currentUser.getIdToken();
     const credentialResponse = buildCredentialResponse(credential);
     const res = await fetch(`${WORKER}/api/confirm-authentication`, {
@@ -297,11 +369,79 @@ async function confirmarAuthAccount(authId) {
       body: JSON.stringify({ authId, tokenid, webauthnId: credential.id, credentialResponse })
     });
     const data = await res.json();
-    if (data.ok) { showStatus("Transferência concluída!", "ok"); setTimeout(() => { window.location.href = '/account/'; }, 2000); }
-    else { throw new Error(data.erro || "Erro desconhecido"); }
-  } catch (error) { showStatus("Erro: " + error.message, "err"); }
+    if (data.ok) {
+      setAuthScreen('ok', 'Autenticado!', 'Redirecionando...', 'Autenticado com sucesso.', 'ok');
+      setTimeout(() => { window.location.href = '/account/'; }, 1500);
+    } else {
+      throw new Error(data.erro || "Erro desconhecido");
+    }
+  } catch (error) {
+    setAuthScreen('err', 'Falha na Autenticação', 'Não foi possível autenticar.', error.message, 'err');
+  }
 }
 
+// Botão Sair da tela de auth (apenas sai da guia/página)
+$("btnSairAuth").onclick = () => {
+  // Fecha a aba se possível; senão, redireciona para auth
+  window.location.href = '/auth.html';
+};
+
+// ===== QR CODE (apenas mobile, no menu) =====
+function setupQrMenu() {
+  const mobile = isMobileDevice();
+  if (!mobile) {
+    $("qrMenuSection").classList.add("hidden");
+    return;
+  }
+  $("qrMenuSection").classList.remove("hidden");
+}
+
+async function startQrScanner() {
+  const box = $("qrReaderBox");
+  const btn = $("btnStartQr");
+  if (qrScannerRunning) {
+    // Para o scanner
+    try { await html5QrCodeAccount.stop(); } catch(e){}
+    qrScannerRunning = false;
+    box.classList.remove("show");
+    btn.textContent = "Abrir Câmera";
+    return;
+  }
+  try {
+    box.classList.add("show");
+    btn.textContent = "Fechar Câmera";
+    html5QrCodeAccount = new Html5Qrcode("qrReaderBox");
+    await html5QrCodeAccount.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 240, height: 240 } },
+      (decodedText) => {
+        // Encontrou QR
+        try { html5QrCodeAccount.stop(); } catch(e){}
+        qrScannerRunning = false;
+        box.classList.remove("show");
+        btn.textContent = "Abrir Câmera";
+        const id = extractIdFromText(decodedText);
+        if (id) {
+          // Fecha sidebar e vai direto autenticar
+          $("sidebar").classList.remove("open");
+          $("overlay").classList.remove("show");
+          confirmarAuthAccount(id);
+        } else {
+          alert("QR Code inválido: nenhum ?id= encontrado.");
+        }
+      },
+      () => {} // erro de leitura (ignora)
+    );
+    qrScannerRunning = true;
+  } catch (e) {
+    box.classList.remove("show");
+    btn.textContent = "Abrir Câmera";
+    alert("Não foi possível abrir a câmera: " + e.message);
+  }
+}
+$("btnStartQr").onclick = startQrScanner;
+
+// ===== GERENCIAMENTO DE DISPOSITIVOS =====
 async function deviceManage(action, extra = {}) {
   const token = await auth.currentUser.getIdToken(true);
   const r = await fetch(WORKER + "/device/manage", {
@@ -310,28 +450,50 @@ async function deviceManage(action, extra = {}) {
   });
   if (r.status === 403) {
     const err = await r.json();
-    if (err.blocked) { $("loading").classList.add("hidden"); $("app").classList.add("hidden"); $("blockedScreen").classList.remove("hidden"); throw new Error("Dispositivo bloqueado"); }
+    if (err.blocked) {
+      $("loading").classList.add("hidden"); $("app").classList.add("hidden"); $("authScreen").classList.remove("show");
+      $("blockedScreen").classList.remove("hidden");
+      throw new Error("Dispositivo bloqueado");
+    }
   }
   return await r.json();
 }
 
+// ===== INICIALIZAÇÃO =====
 auth.onAuthStateChanged(async (user) => {
   if (!user) { window.location.href = "/auth.html"; return; }
+
+  // 1) Se houver ?id= na URL, vai direto para autenticação (PC e mobile)
+  const urlParams = new URLSearchParams(window.location.search);
+  const idFromUrl = urlParams.get('id');
+  if (idFromUrl) {
+    // No mobile com ?id=: ainda mostra o scanner? Não — vai direto autenticar com biometria
+    // (o usuário já tem o ID via URL)
+    confirmarAuthAccount(idFromUrl.trim());
+    return;
+  }
+
+  // 2) Setup QR menu (apenas mobile)
+  setupQrMenu();
+
+  // 3) Carrega dispositivos em background para dar "ajuda" ao bloqueio, mas não bloqueia UI
   try {
     await deviceManage("register");
     const listRes = await deviceManage("list");
     const meuDeviceKey = listRes.current_device_key;
     const esteDevice = listRes.devices?.find(d => d.device_key === meuDeviceKey);
-    if (esteDevice && esteDevice.blocked) { $("loading").classList.add("hidden"); $("app").classList.add("hidden"); $("blockedScreen").classList.remove("hidden"); return; }
+    if (esteDevice && esteDevice.blocked) {
+      $("loading").classList.add("hidden"); $("app").classList.add("hidden");
+      $("blockedScreen").classList.remove("hidden");
+      return;
+    }
     $("loading").classList.add("hidden"); $("app").classList.remove("hidden");
     renderDispositivos(listRes.devices || [], meuDeviceKey);
-
-    // Se houver authid na URL, processa o fluxo de autenticação por QR Code
-    // (a leitura do QR Code em si só é oferecida em dispositivos móveis)
-    const urlParams = new URLSearchParams(window.location.search);
-    const authIdFromUrl = urlParams.get('authid');
-    if (authIdFromUrl) { confirmarAuthAccount(authIdFromUrl); }
-  } catch (e) { showStatus(e.message, "err"); }
+  } catch (e) {
+    // Mesmo se falhar, mostra o app (não trava)
+    $("loading").classList.add("hidden"); $("app").classList.remove("hidden");
+    showStatus(e.message, "err");
+  }
 });
 
 function renderDispositivos(devices, meuDeviceKey) {
@@ -357,7 +519,7 @@ async function executarAcaoDispositivo(action, deviceKey) {
   try {
     showStatus("Solicitando biometria...", "info");
     const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
-    const credential = await navigator.credentials.get({ publicKey: { challenge, timeout: 120000, userVerification: "preferred" } });
+    const credential = await navigator.credentials.get({ publicKey: { challenge, timeout: 120000, userVerification: "required" } });
     if (!credential) throw new Error("Biometria não confirmada.");
     const credentialResponse = buildCredentialResponse(credential);
     showStatus(action === "block" ? "Bloqueando..." : "Desbloqueando...", "info");
@@ -412,24 +574,24 @@ $("btnConfirmDelete").onclick = async () => {
       const el = $("key-" + keyToDelete); if (el) el.remove();
       $("modalOverlay").classList.remove("show"); showStatus("Chave deletada com sucesso!", "ok");
       if (window.PublicKeyCredential && PublicKeyCredential.signalAllAcceptedCredentials) {
-          try {
-              const listRes = await fetch(WORKER + "/api/auth/list-bio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tokenid: token }) });
-              const listData = await listRes.json();
-              if (listData.ok) {
-                  const idsValidos = listData.keys.map(k => k.webauthnId);
-                  const userUid = auth.currentUser.uid;
-                  const encoder = new TextEncoder();
-                  const hashBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(userUid));
-                  const userIdBuffer = new Uint8Array(hashBuffer).slice(0, 16);
-                  const userIdB64 = btoa(String.fromCharCode(...userIdBuffer)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-                  await PublicKeyCredential.signalAllAcceptedCredentials({ rpId: window.location.hostname, userId: userIdB64, allAcceptedCredentialIds: idsValidos });
-              }
-          } catch (signalError) { console.warn("Falha ao sincronizar:", signalError); }
+        try {
+          const listRes = await fetch(WORKER + "/api/auth/list-bio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tokenid: token }) });
+          const listData = await listRes.json();
+          if (listData.ok) {
+            const idsValidos = listData.keys.map(k => k.webauthnId);
+            const userUid = auth.currentUser.uid;
+            const encoder = new TextEncoder();
+            const hashBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(userUid));
+            const userIdBuffer = new Uint8Array(hashBuffer).slice(0, 16);
+            const userIdB64 = btoa(String.fromCharCode(...userIdBuffer)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+            await PublicKeyCredential.signalAllAcceptedCredentials({ rpId: window.location.hostname, userId: userIdB64, allAcceptedCredentialIds: idsValidos });
+          }
+        } catch (signalError) { console.warn("Falha ao sincronizar:", signalError); }
       }
       if ($("keysList").children.length === 0) { $("keysList").innerHTML = '<div class="empty" style="text-align:center; color: var(--text-2); padding: 20px;">Nenhuma chave cadastrada.</div>'; }
       setTimeout(hideStatus, 3000);
     } else { throw new Error(data.erro); }
-  } catch (err) { showStatus("Erro: " + err.message, "err"); } 
+  } catch (err) { showStatus("Erro: " + err.message, "err"); }
   finally { $("btnConfirmDelete").disabled = false; $("btnConfirmDelete").textContent = "Deletar"; }
 };
 
@@ -454,8 +616,8 @@ $("btnGenerateKey").onclick = async () => {
         rp: { name: "Kloewa" },
         user: { id: userIdBuffer, name: deviceName, displayName: deviceName },
         pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-        authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "preferred" },
-        hints: ["client-device", "hybrid", "security-key"], 
+        authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+        hints: ["client-device", "hybrid", "security-key"],
         timeout: 120000, attestation: "none"
       }
     });
