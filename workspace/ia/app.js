@@ -274,16 +274,7 @@ function pintarMd(div, texto) {
   div.replaceChildren(renderMarkdown(texto));
 }
 
-/* ----------------------------------------------------------------
- * Incorporação dos marcadores [IMAGE]/[CODE]/[HTML]/[FILE]
- * O backend (ia.js) já insere, no texto da resposta, blocos assim:
- *   [IMAGE]
- *   {"fileId":"...","mimeType":"...","name":"...","url":"..."}
- *   [/IMAGE]
- * Aqui a gente detecta esses blocos, tira o JSON cru da tela e troca
- * por um card de verdade (imagem embutida, ou botão para abrir
- * código/HTML/arquivo), buscando o conteúdo autenticado via tokenid.
- * ---------------------------------------------------------------- */
+/* ---------- Marcadores [IMAGE]/[CODE]/[HTML]/[FILE] enviados pelo ia.js ---------- */
 const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE)\]\n([\s\S]*?)\n\[\/\1\]/g;
 
 function parseMarcadores(texto) {
@@ -295,83 +286,91 @@ function parseMarcadores(texto) {
     let payload = null;
     try { payload = JSON.parse(m[2]); } catch {}
     if (payload && typeof payload === "object") partes.push({ tipo: m[1], payload });
-    else partes.push({ tipo: "texto", conteudo: m[0] }); // JSON veio quebrado: mostra cru em vez de sumir com o conteúdo
+    else partes.push({ tipo: "texto", conteudo: m[0] });
     last = m.index + m[0].length;
   }
   if (last < texto.length) partes.push({ tipo: "texto", conteudo: texto.slice(last) });
   return partes;
 }
 
-function iconeTipo(tipo) {
-  return tipo === "IMAGE" ? "🖼️" : tipo === "HTML" ? "🌐" : tipo === "FILE" ? "📄" : "💻";
-}
-function rotuloTipo(tipo) {
-  return tipo === "IMAGE" ? "Imagem salva" : tipo === "HTML" ? "Página HTML" : tipo === "FILE" ? "Arquivo salvo" : "Código salvo";
-}
-
-// Busca o conteúdo pelo endpoint autenticado do Workspace (nunca expõe o arquivo sem token)
-async function blobAutenticado(url) {
-  const sep = url.includes("?") ? "&" : "?";
-  const r = await fetch(url + sep + "tokenid=" + encodeURIComponent(await token()));
-  if (!r.ok) throw new Error("Erro " + r.status);
-  return await r.blob();
+const cacheBlobs = new Map();
+function blobAutenticado(url) {
+  // o token só pode ir para a nossa própria API
+  let alvo;
+  try { alvo = new URL(url, API); } catch { return Promise.reject(new Error("Endereço inválido")); }
+  if (alvo.origin !== new URL(API).origin) return Promise.reject(new Error("Endereço não permitido"));
+  if (!cacheBlobs.has(alvo.href)) {
+    const p = (async () => {
+      const u = new URL(alvo.href);
+      u.searchParams.set("tokenid", await token());
+      const r = await fetch(u);
+      if (!r.ok) throw new Error("Erro " + r.status);
+      return await r.blob();
+    })();
+    p.catch(() => cacheBlobs.delete(alvo.href));
+    cacheBlobs.set(alvo.href, p);
+  }
+  return cacheBlobs.get(alvo.href);
 }
 
 function cardArquivo(tipo, payload) {
   const card = el("div", "ia-embed ia-embed-" + tipo.toLowerCase());
+  const erro = t => card.appendChild(el("div", "ia-embed-erro", t));
 
   if (tipo === "IMAGE") {
     const img = el("img", "ia-embed-img");
     img.alt = payload.name || "imagem";
     card.appendChild(img);
     card.appendChild(el("div", "ia-embed-cap", payload.name || ""));
-    if (payload.url) {
-      blobAutenticado(payload.url)
-        .then(b => { img.src = URL.createObjectURL(b); })
-        .catch(() => { card.appendChild(el("div", "ia-embed-erro", "Não consegui carregar a imagem.")); });
-    }
+    blobAutenticado(payload.url).then(b => { img.src = URL.createObjectURL(b); }).catch(() => erro("Não consegui carregar a imagem."));
     return card;
   }
 
   const head = el("div", "ia-embed-head");
-  head.appendChild(el("span", "ia-embed-icone", iconeTipo(tipo)));
+  head.appendChild(el("span", "ia-embed-icone", tipo === "HTML" ? "🌐" : tipo === "FILE" ? "📄" : "💻"));
   const info = el("div", "ia-embed-info");
-  info.appendChild(el("span", "ia-embed-nome", payload.name || rotuloTipo(tipo)));
-  info.appendChild(el("span", "ia-embed-tipo", rotuloTipo(tipo)));
+  info.appendChild(el("span", "ia-embed-nome", payload.name || "arquivo"));
+  info.appendChild(el("span", "ia-embed-tipo", tipo === "HTML" ? "Página HTML" : tipo === "FILE" ? "Arquivo salvo" : "Código salvo"));
   head.appendChild(info);
   card.appendChild(head);
 
-  if (payload.url) {
-    const btn = el("button", "ia-embed-abrir", tipo === "HTML" ? "Abrir página" : "Abrir arquivo");
-    btn.type = "button";
-    btn.onclick = async () => {
-      const original = btn.textContent;
-      btn.disabled = true; btn.textContent = "Abrindo...";
-      try {
-        const blob = await blobAutenticado(payload.url);
-        window.open(URL.createObjectURL(blob), "_blank");
-      } catch (e) {
-        alert("Erro ao abrir: " + e.message);
-      } finally {
-        btn.disabled = false; btn.textContent = original;
+  const btn = el("button", "ia-embed-abrir", tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : "Baixar arquivo");
+  btn.type = "button";
+  let aberto = null;
+  btn.onclick = async () => {
+    if (aberto) { aberto.remove(); aberto = null; btn.textContent = tipo === "HTML" ? "Ver página" : "Ver código"; return; }
+    btn.disabled = true;
+    try {
+      const blob = await blobAutenticado(payload.url);
+      if (tipo === "HTML") {
+        // isolada: o HTML não tem acesso à sua sessão
+        aberto = el("iframe");
+        aberto.setAttribute("sandbox", "allow-scripts");
+        aberto.style.cssText = "width:100%;height:420px;border:0;border-radius:10px;background:#fff;margin-top:8px;";
+        aberto.srcdoc = await blob.text();
+        card.appendChild(aberto); btn.textContent = "Fechar";
+      } else if (tipo === "CODE") {
+        aberto = codeBlock((payload.name || "").split(".").pop(), await blob.text());
+        card.appendChild(aberto); btn.textContent = "Fechar";
+      } else {
+        const a = el("a");
+        a.href = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
+        a.download = payload.name || "arquivo";
+        document.body.appendChild(a); a.click(); a.remove();
       }
-    };
-    card.appendChild(btn);
-  }
+    } catch (e) { erro("Erro ao abrir: " + e.message); }
+    finally { btn.disabled = false; }
+  };
+  card.appendChild(btn);
   return card;
 }
 
-// Igual pintarMd, mas troca os blocos de marcador por cards reais antes de renderizar o resto como markdown
 function renderConteudoIA(div, texto) {
   div.classList.add("md");
   div.replaceChildren();
   for (const parte of parseMarcadores(texto || "")) {
-    if (parte.tipo === "texto") {
-      if (!parte.conteudo.trim()) continue;
-      div.appendChild(renderMarkdown(parte.conteudo));
-    } else {
-      div.appendChild(cardArquivo(parte.tipo, parte.payload));
-    }
+    if (parte.tipo !== "texto") div.appendChild(cardArquivo(parte.tipo, parte.payload));
+    else if (parte.conteudo.trim()) div.appendChild(renderMarkdown(parte.conteudo));
   }
 }
 
@@ -421,28 +420,16 @@ async function carregarSugestoes() {
 }
 
 function addMensagem(role, content, extra) { S.messages.push({ role, content, ts: Date.now(), ...extra }); renderMensagens(); }
-
-/*
- * Indicador único de "digitando" (substitui os antigos balões de texto
- * "⏳ Pensando...", "⏳ Executando ferramenta: X..." que ficavam se acumulando
- * na tela). Mostra só 3 pontinhos animados enquanto o backend não manda
- * nenhum "delta" de texto ainda; some assim que a resposta real começa a
- * chegar (ou em caso de erro/fim). Não narra o que está acontecendo por
- * trás — só sinaliza "a IA está trabalhando nisso".
- */
 let digitandoEl = null;
 function mostrarDigitando() {
-  if (digitandoEl) return; // já está visível, não duplica
+  if (digitandoEl && digitandoEl.isConnected) return;
   const box = $("messages");
-  digitandoEl = document.createElement("div");
-  digitandoEl.className = "ia-msg assistant ia-digitando";
-  digitandoEl.innerHTML = `<span class="dot"></span><span class="dot"></span><span class="dot"></span>`;
+  digitandoEl = el("div", "ia-msg assistant ia-digitando");
+  for (let i = 0; i < 3; i++) digitandoEl.appendChild(el("span", "dot"));
   box.appendChild(digitandoEl);
   box.scrollTop = box.scrollHeight;
 }
-function removerDigitando() {
-  if (digitandoEl) { digitandoEl.remove(); digitandoEl = null; }
-}
+function removerDigitando() { if (digitandoEl) { digitandoEl.remove(); digitandoEl = null; } }
 
 function addAviso(text) {
   const box = $("messages");
@@ -498,22 +485,38 @@ async function carregarChats() {
 }
 
 async function abrirChat(chatId) {
-  S.chatId = chatId;
-  S.localTitle = "";
-  setHash(chatId);
   fecharMenu();
-  try {
-    const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
-    S.messages = d.messages || [];
-    renderMensagens();
-    carregarChats();
-  } catch (e) {
-    alert("Erro ao abrir conversa: " + e.message);
-    novoChat();
+  if (S.sending) {
+    if (chatId !== S.chatId) alert("Aguarde a resposta terminar para trocar de conversa.");
+    setHash(S.chatId);
+    return;
   }
+  if (chatId === S.chatId && S.messages.length) { setHash(chatId); return; }
+  S.chatId = chatId; S.localTitle = ""; S.messages = [];
+  setHash(chatId);
+  $("messages").replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    try {
+      const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
+      if (S.chatId !== chatId) return;
+      S.messages = d.messages || [];
+      renderMensagens();
+      carregarChats();
+      return;
+    } catch {
+      if (S.chatId !== chatId) return;
+      if (i < 3) await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+  addAviso("Não consegui abrir esta conversa agora. Recarregue a página para tentar de novo.");
 }
 
 function novoChat() {
+  if (S.sending) {
+    fecharMenu(); setHash(S.chatId);
+    alert("Aguarde a resposta terminar.");
+    return;
+  }
   S.chatId = null; S.localTitle = ""; S.messages = []; limparArquivo();
   setHash(null);
   fecharMenu();
@@ -567,23 +570,22 @@ async function enviarMensagem() {
   const msg = $("inputMsg").value.trim();
   const file = S.pendingFile;
   if (!msg && !file) return;
-  S.sending = true; $("btnSend").disabled = true;
-  mostrarDigitando();
+  S.sending = true; fecharMenu(); $("btnSend").disabled = true; $("stepsTxt").textContent = "";
 
   let fileId;
   if (file) {
-    S.uploading = true;
+    S.uploading = true; $("stepsTxt").textContent = "Enviando arquivo para o Workspace...";
     try {
       const up = await subirArquivo(file);
       fileId = up.id;
     } catch (e) {
       alert("Erro ao enviar arquivo: " + e.message);
-      S.uploading = false; S.sending = false; $("btnSend").disabled = false;
-      removerDigitando();
+      S.uploading = false; S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
       return;
     } finally {
       S.uploading = false;
     }
+    $("stepsTxt").textContent = "";
   }
 
   if (!S.chatId) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
@@ -591,7 +593,7 @@ async function enviarMensagem() {
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
   limparArquivo();
-  mostrarDigitando(); // addMensagem reconstrói #messages do zero; garante que o indicador volte a aparecer
+  mostrarDigitando();
 
   const body = {
     chatId: S.chatId || undefined,
@@ -649,13 +651,12 @@ async function enviarMensagem() {
         try {
           const obj = JSON.parse(data);
           if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
-          else if (ev === "step") mostrarDigitando(); // só garante o indicador; não narra o passo
+          else if (ev === "step") mostrarDigitando();
           else if (ev === "delta") appendDelta(obj.text);
           else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
             if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
             msgDiv = null;
-            removerDigitando();
             addMensagem("assistant", "Erro: " + obj.erro);
           }
         } catch {}
@@ -664,11 +665,10 @@ async function enviarMensagem() {
     if (msgDiv) renderConteudoIA(msgDiv, full);
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
   } catch (e) {
-    removerDigitando();
     addMensagem("assistant", "Erro: " + e.message);
   } finally {
     removerDigitando();
-    S.sending = false; $("btnSend").disabled = false;
+    S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
     carregarChats(); carregarUso();
   }
 }
