@@ -12,6 +12,13 @@
   .composer-wrap {
     margin-bottom: 72px;
   }
+  /* Faz o menu (drawer) ficar acima da barra do AppShell, e não atrás dela */
+  .backdrop {
+    z-index: 99998 !important;
+  }
+  .drawer {
+    z-index: 99999 !important;
+  }
 </style>
 
 <!-- React + ReactDOM + Babel (compilador JSX) via CDN -->
