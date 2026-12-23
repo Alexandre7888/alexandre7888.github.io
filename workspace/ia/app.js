@@ -508,7 +508,7 @@ function atualizarArte(obj) {
   if (obj.status === "erro") return esconderArte();
   if (!quadroArte?.isConnected) { esconderArte(); criarArte(); }
   quadroArte.querySelector("b").textContent = obj.porcentagem + "%";
-  quadroArte.querySelector("span").textContent = obj.imagemId ? "Arte pronta! ID: " + obj.imagemId : "Gerando sua arte...";
+  quadroArte.querySelector("span").textContent = obj.imagemId ? "Arte pronta!" : "Gerando sua arte...";
 }
 
 /* ---------- Mensagens ---------- */
@@ -833,25 +833,40 @@ async function subirArquivo(file) {
   return d.file;
 }
 
-/* ---------- Envio (streaming SSE) ---------- */
-const ICONES_FERRAMENTA = {
-  visualizar_arquivo: "👁️", editar_arquivo: "✏️", criar_arquivo: "📝", gerar_imagem: "🖼️",
-  ler_arquivo: "📖", listar_pastas: "📁", executar_codigo: "⚙️", buscar: "🔍",
-  pensar: "💭", pesquisar: "🔎", salvar: "💾", apagar: "🗑️"
-};
-function mostrarFerramenta(tool) {
-  if (!tool) { $("stepsTxt").textContent = ""; return; }
-  const nome = String(tool).trim();
-  const icone = ICONES_FERRAMENTA[nome] || "🔧";
-  $("stepsTxt").textContent = `${icone} ${nome.replace(/_/g, " ")}...`;
+/* ---------- Parar e continuar ---------- */
+const SVG_ENVIAR = `<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
+const SVG_PARAR = `<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>`;
+let controle = null;
+
+function modoParar(ativo) {
+  const b = $("btnSend");
+  b.innerHTML = ativo ? SVG_PARAR : SVG_ENVIAR;
+  b.title = ativo ? "Parar" : "Enviar";
+  b.disabled = false;
+}
+function mostrarContinuar() {
+  const b = el("button", "btn", "▶ Continuar");
+  b.type = "button";
+  b.style.cssText = "align-self:flex-start;flex-shrink:0";
+  b.onclick = () => {
+    if (S.sending) return;
+    b.remove();
+    $("inputMsg").value = "Continue de onde parou.";
+    enviarMensagem();
+  };
+  $("messages").appendChild(b);
+  $("messages").scrollTop = $("messages").scrollHeight;
 }
 
+/* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
   if (S.sending || S.uploading) return;
   const msg = $("inputMsg").value.trim();
   const file = S.pendingFile;
   if (!msg && !file) return;
-  S.sending = true; fecharMenu(); $("btnSend").disabled = true; $("stepsTxt").textContent = "";
+  S.sending = true; fecharMenu(); $("btnSend").disabled = true;
+  controle = new AbortController();
+  let msgDiv = null, full = "", concluiu = false, falhou = false; $("stepsTxt").textContent = "";
 
   let fileId;
   if (file) {
@@ -882,10 +897,11 @@ async function enviarMensagem() {
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined
   };
 
+  modoParar(true);
   try {
     const tokenid = await token();
     const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
-      method: "POST", headers: JSON_H, body: JSON.stringify(body)
+      method: "POST", headers: JSON_H, body: JSON.stringify(body), signal: controle.signal
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
@@ -894,7 +910,7 @@ async function enviarMensagem() {
 
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
-    let buf = "", msgDiv = null, full = "";
+    let buf = "";
 
     let pendente = false;
     const agendarPintura = () => {
@@ -934,8 +950,7 @@ async function enviarMensagem() {
           const obj = JSON.parse(data);
           if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
           else if (ev === "step") {
-            const tool = obj.tool || obj.name || obj.message || obj.step;
-            mostrarFerramenta(tool);
+            $("stepsTxt").textContent = obj.text || "";
             mostrarDigitando();
           }
           else if (ev === "arte") { removerDigitando(); atualizarArte(obj); }
@@ -945,6 +960,7 @@ async function enviarMensagem() {
           }
           else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
+            falhou = true;
             esconderArte();
             if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
             msgDiv = null;
@@ -952,7 +968,8 @@ async function enviarMensagem() {
           }
           else if (ev === "done") {
             esconderArte();
-            if (obj.tool) mostrarFerramenta(null);
+            $("stepsTxt").textContent = "";
+            concluiu = true;
           }
         } catch {}
       }
@@ -960,11 +977,13 @@ async function enviarMensagem() {
     if (msgDiv) renderConteudoIA(msgDiv, full);
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
   } catch (e) {
-    addMensagem("assistant", "Erro: " + e.message);
+    if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
+    if (!controle.signal.aborted) addMensagem("assistant", "A resposta foi interrompida.");
   } finally {
     removerDigitando();
     esconderArte();
-    S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+    S.sending = false; modoParar(false); $("stepsTxt").textContent = "";
+    if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();
   }
 }
@@ -1002,7 +1021,7 @@ document.addEventListener("keydown", e => {
 });
 
 $("btnNewChat").onclick = novoChat;
-$("btnSend").onclick = enviarMensagem;
+$("btnSend").onclick = () => S.sending ? controle?.abort() : enviarMensagem();
 $("btnAttach").onclick = () => $("fileInput").click();
 $("fileInput").addEventListener("change", e => selecionarArquivo(e.target.files[0]));
 $("inputMsg").addEventListener("input", e => {
