@@ -22,10 +22,20 @@
   <header>
     <button class="ibtn" id="menuBtn" aria-label="Menu">☰</button>
     <h2 id="title"></h2>
+
+    <!-- ⭐ Botão personalizado da IA (o clique é tratado no script.js) -->
+    <button class="btn" id="bIA" title="IA Kloewa">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      IA
+    </button>
+
     <button class="btn" id="bNewFolder"></button>
     <button class="btn pri" id="bUpload"></button>
     <button class="ibtn" id="bNotif" aria-label="Notificações"><span class="badge hidden" id="badge">0</span></button>
   </header>
+
   <div class="bar"><div class="search" id="searchWrap"><input id="q" class="input" placeholder="Pesquisar no Drive"></div></div>
   <div class="tools">
     <button class="btn" id="bOrdem">Nome ↑</button>
@@ -64,6 +74,8 @@
     montarAppShell();
   }
 </script>
+
+<!-- ⭐ Widget da IA (botão flutuante + painel) -->
 <script src="https://api.kloewa.ooguy.com/workspace/ia/widget.js"></script>
 </body>
 </html>
