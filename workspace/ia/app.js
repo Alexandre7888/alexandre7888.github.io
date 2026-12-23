@@ -19,6 +19,17 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 
+// Ícones SVG (mesmo estilo "line icon" já usado no resto do app: stroke, sem preenchimento)
+const ICONS = {
+  pin:      `<svg class="ico" viewBox="0 0 24 24"><path d="M12 17v5M8 7l-3 3h14l-3-3M8 7V3h8v4"/></svg>`,
+  edit:     `<svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+  trash:    `<svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>`,
+  close:    `<svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+  search:   `<svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+  checkOn:  `<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg>`,
+  checkOff: `<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/></svg>`
+};
+
 const S = {
   user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
   pendingFile:null, sugestoes:[], sugCarregadas:false,
@@ -319,7 +330,7 @@ function abrirViewerReact(url, nome, tipo) {
 
   const btnFechar = document.createElement("button");
   btnFechar.className = "viewer-fechar";
-  btnFechar.textContent = "✕";
+  btnFechar.innerHTML = ICONS.close;
   btnFechar.title = "Fechar";
   btnFechar.onclick = fecharViewerReact;
   container.appendChild(btnFechar);
@@ -330,7 +341,6 @@ function abrirViewerReact(url, nome, tipo) {
 
   document.body.appendChild(container);
 
-  // Tenta usar o Viewer React se existir
   if (window.__KloewaViewer && window.ReactDOM && window.React) {
     try {
       const root = ReactDOM.createRoot(reactContainer);
@@ -406,7 +416,7 @@ function cardArquivo(tipo, payload) {
 
     const overlay = el("div", "ia-embed-img-overlay");
     const lupa = el("span");
-    lupa.textContent = "🔍";
+    lupa.innerHTML = ICONS.search;
     overlay.appendChild(lupa);
     wrap.appendChild(overlay);
 
@@ -567,8 +577,16 @@ function renderLista() {
       + (S.selectMode && S.selected.has(c.id) ? " selected" : "");
     b.type = "button";
 
-    if (S.selectMode) b.appendChild(el("span", "chat-check", S.selected.has(c.id) ? "☑" : "☐"));
-    if (c.pinned) b.appendChild(el("span", "chat-pin-icon", "📌"));
+    if (S.selectMode) {
+      const chk = el("span", "chat-check");
+      chk.innerHTML = S.selected.has(c.id) ? ICONS.checkOn : ICONS.checkOff;
+      b.appendChild(chk);
+    }
+    if (c.pinned) {
+      const pin = el("span", "chat-pin-icon");
+      pin.innerHTML = ICONS.pin;
+      b.appendChild(pin);
+    }
     b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
 
     // Long-press (mouse ou toque) entra no modo de seleção
@@ -596,7 +614,6 @@ function renderLista() {
     b.addEventListener("touchcancel", cancelarPress);
     b.addEventListener("touchmove", cancelarPress);
 
-    // Previne menu de contexto no mobile durante o long-press
     b.addEventListener("contextmenu", (e) => { if (pressTimer) e.preventDefault(); });
 
     b.onclick = (e) => {
@@ -641,10 +658,18 @@ function montarBarraSelecao() {
   barraSelecaoEl = el("div", "selecao-bar");
 
   const txt = el("span", "selecao-txt", "");
-  const btnFixar = el("button", "selecao-btn", "📌 Fixar");
-  const btnRenomear = el("button", "selecao-btn", "✏️ Renomear");
-  const btnApagar = el("button", "selecao-btn selecao-btn-perigo", "🗑️ Apagar");
-  const btnCancelar = el("button", "selecao-btn", "✕ Cancelar");
+
+  const btnFixar = el("button", "selecao-btn");
+  btnFixar.innerHTML = ICONS.pin + "<span>Fixar</span>";
+
+  const btnRenomear = el("button", "selecao-btn");
+  btnRenomear.innerHTML = ICONS.edit + "<span>Renomear</span>";
+
+  const btnApagar = el("button", "selecao-btn selecao-btn-perigo");
+  btnApagar.innerHTML = ICONS.trash + "<span>Apagar</span>";
+
+  const btnCancelar = el("button", "selecao-btn");
+  btnCancelar.innerHTML = ICONS.close + "<span>Cancelar</span>";
 
   for (const btn of [btnFixar, btnRenomear, btnApagar, btnCancelar]) btn.type = "button";
 
