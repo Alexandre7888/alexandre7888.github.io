@@ -67,7 +67,6 @@ async function apiGet(path) {
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
 }
-
 async function apiPatch(path, body) {
   const q = new URLSearchParams({ tokenid: await token() });
   const r = await fetch(API + path + "?" + q, { method: "PATCH", headers: JSON_H, body: JSON.stringify(body) });
@@ -75,7 +74,6 @@ async function apiPatch(path, body) {
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
 }
-
 async function apiDelete(path) {
   const q = new URLSearchParams({ tokenid: await token() });
   const r = await fetch(API + path + "?" + q, { method: "DELETE" });
@@ -84,16 +82,16 @@ async function apiDelete(path) {
   return d;
 }
 
-/* ---------- Markdown (seguro: monta o DOM, nunca usa innerHTML) ---------- */
+/* ---------- Markdown seguro ---------- */
 const EXT_RE = "txt|md|html?|css|js|mjs|json|csv|pdf|docx?|xlsx?|pptx?|png|jpe?g|gif|webp|svg|zip|py|xml|yaml|yml|sql|log";
 const INLINE_SRC =
-  "(`[^`\\n]+`)" +                                                              // 1 código
-  "|(\\*\\*[^*\\n]+?\\*\\*|__[^_\\n]+?__)" +                                    // 2 negrito
-  "|(\\*[^*\\s][^*\\n]*?\\*|(?<![\\p{L}\\p{N}_])_[^_\\s][^_\\n]*?_(?![\\p{L}\\p{N}_]))" + // 3 itálico
-  "|(~~[^~\\n]+?~~)" +                                                          // 4 riscado
-  "|(\\[[^\\]\\n]+\\]\\((https?:\\/\\/[^\\s)]+)\\))" +                          // 5 link, 6 url
-  "|(https?:\\/\\/[^\\s<]+[^\\s<.,;:!?)\\]])" +                                 // 7 url solta
-  "|((?<![\\p{L}\\p{N}_./-])[\\p{L}\\p{N}_-]+(?:[\\/.][\\p{L}\\p{N}_-]+)*\\.(?:" + EXT_RE + ")(?![\\p{L}\\p{N}_]))"; // 8 arquivo
+  "(`[^`\\n]+`)" +
+  "|(\\*\\*[^*\\n]+?\\*\\*|__[^_\\n]+?__)" +
+  "|(\\*[^*\\s][^*\\n]*?\\*|(?<![\\p{L}\\p{N}_])_[^_\\s][^_\\n]*?_(?![\\p{L}\\p{N}_]))" +
+  "|(~~[^~\\n]+?~~)" +
+  "|(\\[[^\\]\\n]+\\]\\((https?:\\/\\/[^\\s)]+)\\))" +
+  "|(https?:\\/\\/[^\\s<]+[^\\s<.,;:!?)\\]])" +
+  "|((?<![\\p{L}\\p{N}_./-])[\\p{L}\\p{N}_-]+(?:[\\/.][\\p{L}\\p{N}_-]+)*\\.(?:" + EXT_RE + ")(?![\\p{L}\\p{N}_]))";
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -107,7 +105,6 @@ function linkEl(url, label) {
   a.textContent = label;
   return a;
 }
-
 function inline(text, parent) {
   const re = new RegExp(INLINE_SRC, "giu");
   let last = 0, m;
@@ -130,7 +127,6 @@ function inline(text, parent) {
 function inlineLines(text, parent) {
   text.split("\n").forEach((p, idx) => { if (idx) parent.appendChild(el("br")); inline(p, parent); });
 }
-
 function codeBlock(lang, code) {
   const wrap = el("div", "md-pre");
   const head = el("div", "md-pre-head");
@@ -186,15 +182,12 @@ function montarListas(items) {
   }
   return roots;
 }
-
 function renderMarkdown(src) {
   const frag = document.createDocumentFragment();
   const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-
-    // bloco de código
     let m = line.match(RE_FENCE);
     if (m) {
       const code = [];
@@ -205,8 +198,6 @@ function renderMarkdown(src) {
       continue;
     }
     if (!line.trim()) { i++; continue; }
-
-    // título
     m = line.match(RE_HEAD);
     if (m) {
       const h = el("h" + Math.min(m[1].length, 4));
@@ -215,11 +206,7 @@ function renderMarkdown(src) {
       i++;
       continue;
     }
-
-    // linha horizontal
     if (RE_HR.test(line)) { frag.appendChild(el("hr")); i++; continue; }
-
-    // tabela
     if (line.includes("|") && i + 1 < lines.length && RE_TSEP.test(lines[i + 1])) {
       const wrap = el("div", "md-table-wrap");
       const table = el("table");
@@ -240,8 +227,6 @@ function renderMarkdown(src) {
       frag.appendChild(wrap);
       continue;
     }
-
-    // citação
     if (RE_QUOTE.test(line)) {
       const inner = [];
       while (i < lines.length && RE_QUOTE.test(lines[i])) { inner.push(lines[i].match(RE_QUOTE)[1]); i++; }
@@ -250,8 +235,6 @@ function renderMarkdown(src) {
       frag.appendChild(bq);
       continue;
     }
-
-    // lista
     if (RE_LI.test(line)) {
       const items = [];
       while (i < lines.length) {
@@ -277,8 +260,6 @@ function renderMarkdown(src) {
       for (const l of montarListas(items)) frag.appendChild(l);
       continue;
     }
-
-    // parágrafo
     const buf = [line];
     i++;
     while (i < lines.length && lines[i].trim() && !ehInicioBloco(lines[i], lines[i + 1])) { buf.push(lines[i]); i++; }
@@ -289,12 +270,7 @@ function renderMarkdown(src) {
   return frag;
 }
 
-function pintarMd(div, texto) {
-  div.classList.add("md");
-  div.replaceChildren(renderMarkdown(texto));
-}
-
-/* ---------- Marcadores [IMAGE]/[CODE]/[HTML]/[FILE] enviados pelo ia.js ---------- */
+/* ---------- Marcadores [IMAGE]/[CODE]/[HTML]/[FILE] ---------- */
 const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE)\]\n([\s\S]*?)\n\[\/\1\]/g;
 
 function parseMarcadores(texto) {
@@ -315,7 +291,6 @@ function parseMarcadores(texto) {
 
 const cacheBlobs = new Map();
 function blobAutenticado(url) {
-  // o token só pode ir para a nossa própria API
   let alvo;
   try { alvo = new URL(url, API); } catch { return Promise.reject(new Error("Endereço inválido")); }
   if (alvo.origin !== new URL(API).origin) return Promise.reject(new Error("Endereço não permitido"));
@@ -333,16 +308,124 @@ function blobAutenticado(url) {
   return cacheBlobs.get(alvo.href);
 }
 
+/* ---------- Viewer React (integração) ---------- */
+let viewerRoot = null;
+
+function abrirViewerReact(url, nome, tipo) {
+  fecharViewerReact();
+
+  const container = document.createElement("div");
+  container.id = "viewer-react-container";
+
+  const btnFechar = document.createElement("button");
+  btnFechar.className = "viewer-fechar";
+  btnFechar.textContent = "✕";
+  btnFechar.title = "Fechar";
+  btnFechar.onclick = fecharViewerReact;
+  container.appendChild(btnFechar);
+
+  const reactContainer = document.createElement("div");
+  reactContainer.id = "viewer-react-root";
+  container.appendChild(reactContainer);
+
+  document.body.appendChild(container);
+
+  // Tenta usar o Viewer React se existir
+  if (window.__KloewaViewer && window.ReactDOM && window.React) {
+    try {
+      const root = ReactDOM.createRoot(reactContainer);
+      root.render(
+        React.createElement(window.__KloewaViewer, {
+          url: url,
+          name: nome,
+          type: tipo,
+          onClose: fecharViewerReact
+        })
+      );
+      viewerRoot = root;
+      return;
+    } catch (e) {
+      console.warn("[Kloewa] Erro ao usar Viewer React:", e);
+    }
+  }
+
+  renderViewerFallback(reactContainer, url, nome, tipo);
+}
+
+function renderViewerFallback(container, url, nome, tipo) {
+  container.innerHTML = "";
+  if (tipo === "image" || /\.(png|jpe?g|gif|webp|svg)$/i.test(nome)) {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = nome;
+    img.style.cssText = "width:100%;height:100%;object-fit:contain;border-radius:12px;background:#0a0e1a;";
+    container.appendChild(img);
+  } else if (tipo === "html") {
+    const iframe = document.createElement("iframe");
+    iframe.src = url;
+    iframe.style.cssText = "width:100%;height:100%;border:none;border-radius:12px;background:#fff;";
+    iframe.setAttribute("sandbox", "allow-scripts");
+    container.appendChild(iframe);
+  } else if (tipo === "code") {
+    const pre = document.createElement("pre");
+    pre.style.cssText = "width:100%;height:100%;margin:0;padding:20px;overflow:auto;background:#0b1020;color:#d6e2ff;font-family:ui-monospace,Consolas,monospace;font-size:.85rem;line-height:1.6;border-radius:12px;white-space:pre-wrap;word-break:break-word;";
+    fetch(url).then(r => r.text()).then(t => { pre.textContent = t; }).catch(() => { pre.textContent = "Erro ao carregar arquivo."; });
+    container.appendChild(pre);
+  } else {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.textContent = "⬇️ Baixar " + nome;
+    a.style.cssText = "color:#7aa8ff;font-size:1.1rem;padding:20px;display:block;text-align:center;";
+    container.appendChild(a);
+  }
+}
+
+function fecharViewerReact() {
+  const container = document.getElementById("viewer-react-container");
+  if (container) {
+    if (viewerRoot) {
+      try { viewerRoot.unmount(); } catch {}
+      viewerRoot = null;
+    }
+    container.remove();
+  }
+}
+
+/* ---------- Cards de arquivo ---------- */
 function cardArquivo(tipo, payload) {
   const card = el("div", "ia-embed ia-embed-" + tipo.toLowerCase());
   const erro = t => card.appendChild(el("div", "ia-embed-erro", t));
 
   if (tipo === "IMAGE") {
+    const wrap = el("div", "ia-embed-img-wrap");
+
     const img = el("img", "ia-embed-img");
     img.alt = payload.name || "imagem";
-    card.appendChild(img);
+    wrap.appendChild(img);
+
+    const overlay = el("div", "ia-embed-img-overlay");
+    const lupa = el("span");
+    lupa.textContent = "🔍";
+    overlay.appendChild(lupa);
+    wrap.appendChild(overlay);
+
+    wrap.onclick = async () => {
+      try {
+        const blob = await blobAutenticado(payload.url);
+        const url = URL.createObjectURL(blob);
+        abrirViewerReact(url, payload.name || "imagem", "image");
+      } catch (e) {
+        erro("Não consegui abrir a imagem: " + e.message);
+      }
+    };
+
+    card.appendChild(wrap);
     card.appendChild(el("div", "ia-embed-cap", payload.name || ""));
-    blobAutenticado(payload.url).then(b => { img.src = URL.createObjectURL(b); }).catch(() => erro("Não consegui carregar a imagem."));
+
+    blobAutenticado(payload.url)
+      .then(b => { img.src = URL.createObjectURL(b); })
+      .catch(() => erro("Não consegui carregar a imagem."));
     return card;
   }
 
@@ -354,32 +437,32 @@ function cardArquivo(tipo, payload) {
   head.appendChild(info);
   card.appendChild(head);
 
-  const btn = el("button", "ia-embed-abrir", tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : "Baixar arquivo");
+  const btn = el("button", "ia-embed-abrir", tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : "Baixar");
   btn.type = "button";
-  let aberto = null;
   btn.onclick = async () => {
-    if (aberto) { aberto.remove(); aberto = null; btn.textContent = tipo === "HTML" ? "Ver página" : "Ver código"; return; }
     btn.disabled = true;
+    btn.textContent = "Abrindo...";
     try {
       const blob = await blobAutenticado(payload.url);
+      const url = URL.createObjectURL(blob);
       if (tipo === "HTML") {
-        // isolada: o HTML não tem acesso à sua sessão
-        aberto = el("iframe");
-        aberto.setAttribute("sandbox", "allow-scripts");
-        aberto.style.cssText = "width:100%;height:420px;border:0;border-radius:10px;background:#fff;margin-top:8px;";
-        aberto.srcdoc = await blob.text();
-        card.appendChild(aberto); btn.textContent = "Fechar";
+        abrirViewerReact(url, payload.name || "página.html", "html");
       } else if (tipo === "CODE") {
-        aberto = codeBlock((payload.name || "").split(".").pop(), await blob.text());
-        card.appendChild(aberto); btn.textContent = "Fechar";
+        abrirViewerReact(url, payload.name || "código.txt", "code");
       } else {
         const a = el("a");
-        a.href = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
+        a.href = url;
         a.download = payload.name || "arquivo";
-        document.body.appendChild(a); a.click(); a.remove();
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
       }
-    } catch (e) { erro("Erro ao abrir: " + e.message); }
-    finally { btn.disabled = false; }
+    } catch (e) {
+      erro("Erro ao abrir: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : "Baixar";
+    }
   };
   card.appendChild(btn);
   return card;
@@ -416,10 +499,9 @@ function renderMensagens() {
   box.scrollTop = box.scrollHeight;
 }
 
-/* ---------- Sugestões (vêm do Worker, a partir das conversas do usuário) ---------- */
+/* ---------- Sugestões ---------- */
 function preencherChips(container) {
   container.replaceChildren();
-  // personalizadas; as fixas só entram para quem ainda não tem histórico
   const lista = S.sugestoes.length ? S.sugestoes : (S.sugCarregadas ? SUGESTOES : []);
   for (const t of lista) {
     const b = document.createElement("button");
@@ -440,6 +522,7 @@ async function carregarSugestoes() {
 }
 
 function addMensagem(role, content, extra) { S.messages.push({ role, content, ts: Date.now(), ...extra }); renderMensagens(); }
+
 let digitandoEl = null;
 function mostrarDigitando() {
   if (digitandoEl && digitandoEl.isConnected) return;
@@ -455,13 +538,12 @@ function addAviso(text) {
   const box = $("messages");
   const d = document.createElement("div");
   d.className = "ia-msg aviso";
-  d.style.cssText = "align-self:flex-start;color:#f59e0b;font-size:.8rem;padding:6px 10px;border:1px dashed #f59e0b;border-radius:8px;";
   d.textContent = "⚠️ " + text;
   box.appendChild(d);
   box.scrollTop = box.scrollHeight;
 }
 
-/* ---------- Chats (menu hambúrguer) ---------- */
+/* ---------- Chats (menu) ---------- */
 function renderLista() {
   const side = $("sideChats");
   side.replaceChildren();
@@ -473,7 +555,6 @@ function renderLista() {
     return;
   }
 
-  // fixadas primeiro, depois por data de atualização
   const ordenados = [...S.chats].sort((a, b) => {
     if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
     return (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -484,32 +565,56 @@ function renderLista() {
     b.className = "chat-item"
       + (c.id === S.chatId ? " active" : "")
       + (S.selectMode && S.selected.has(c.id) ? " selected" : "");
-    if (S.selectMode) b.style.background = S.selected.has(c.id) ? "rgba(255,255,255,.12)" : "";
+    b.type = "button";
 
-    if (S.selectMode) b.appendChild(el("span", "chat-check", S.selected.has(c.id) ? "☑ " : "☐ "));
-    if (c.pinned) b.appendChild(el("span", "chat-pin-icon", "📌 "));
+    if (S.selectMode) b.appendChild(el("span", "chat-check", S.selected.has(c.id) ? "☑" : "☐"));
+    if (c.pinned) b.appendChild(el("span", "chat-pin-icon", "📌"));
     b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
 
-    // toque e segure (ou clique e segure) entra no modo de seleção
+    // Long-press (mouse ou toque) entra no modo de seleção
     let pressTimer = null;
-    const iniciarPress = () => { pressTimer = setTimeout(() => entrarSelecao(c.id), 450); };
-    const cancelarPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+    let longPressAtivado = false;
+    const DURACAO_PRESS = 450;
+
+    const iniciarPress = () => {
+      longPressAtivado = false;
+      pressTimer = setTimeout(() => {
+        longPressAtivado = true;
+        entrarSelecao(c.id);
+        if (navigator.vibrate) navigator.vibrate(30);
+      }, DURACAO_PRESS);
+    };
+    const cancelarPress = () => {
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    };
+
     b.addEventListener("mousedown", iniciarPress);
     b.addEventListener("mouseup", cancelarPress);
     b.addEventListener("mouseleave", cancelarPress);
     b.addEventListener("touchstart", iniciarPress, { passive: true });
     b.addEventListener("touchend", cancelarPress);
+    b.addEventListener("touchcancel", cancelarPress);
     b.addEventListener("touchmove", cancelarPress);
 
-    b.onclick = () => {
+    // Previne menu de contexto no mobile durante o long-press
+    b.addEventListener("contextmenu", (e) => { if (pressTimer) e.preventDefault(); });
+
+    b.onclick = (e) => {
+      if (longPressAtivado) {
+        longPressAtivado = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (S.selectMode) toggleSelecionado(c.id);
       else abrirChat(c.id);
     };
+
     side.appendChild(b);
   }
 }
 
-/* ---------- Seleção múltipla: fixar / renomear / apagar ---------- */
+/* ---------- Seleção múltipla ---------- */
 function entrarSelecao(id) {
   S.selectMode = true;
   S.selected.add(id);
@@ -533,33 +638,39 @@ function toggleSelecionado(id) {
 let barraSelecaoEl = null;
 function montarBarraSelecao() {
   if (barraSelecaoEl) return;
-  barraSelecaoEl = el("div", "selecao-bar hidden");
-  barraSelecaoEl.style.cssText = "display:none;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border-bottom:1px solid rgba(255,255,255,.12);";
+  barraSelecaoEl = el("div", "selecao-bar");
+
   const txt = el("span", "selecao-txt", "");
-  txt.style.cssText = "margin-right:auto;font-size:.8rem;opacity:.8;";
-  const btnFixar = el("button", "selecao-btn", "📌 Fixar/Desafixar");
+  const btnFixar = el("button", "selecao-btn", "📌 Fixar");
   const btnRenomear = el("button", "selecao-btn", "✏️ Renomear");
   const btnApagar = el("button", "selecao-btn selecao-btn-perigo", "🗑️ Apagar");
-  const btnCancelar = el("button", "selecao-btn", "Cancelar");
-  for (const btn of [btnFixar, btnRenomear, btnApagar, btnCancelar]) {
-    btn.type = "button";
-    btn.style.cssText = "border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;border-radius:8px;padding:6px 10px;font-size:.8rem;";
-  }
-  btnApagar.style.borderColor = "#ef4444"; btnApagar.style.color = "#ef4444";
+  const btnCancelar = el("button", "selecao-btn", "✕ Cancelar");
+
+  for (const btn of [btnFixar, btnRenomear, btnApagar, btnCancelar]) btn.type = "button";
+
   btnFixar.onclick = alternarFixarSelecionados;
   btnRenomear.onclick = renomearSelecionado;
   btnApagar.onclick = apagarSelecionados;
   btnCancelar.onclick = sairSelecao;
+
   barraSelecaoEl.append(txt, btnFixar, btnRenomear, btnApagar, btnCancelar);
+
   const side = $("sideChats");
   side.parentElement.insertBefore(barraSelecaoEl, side);
 }
 function renderBarraSelecao() {
   montarBarraSelecao();
-  barraSelecaoEl.querySelector(".selecao-txt").textContent = S.selected.size + " selecionada(s)";
-  const btnRenomear = barraSelecaoEl.children[1];
-  btnRenomear.disabled = S.selected.size !== 1;
-  btnRenomear.style.opacity = btnRenomear.disabled ? ".4" : "1";
+  if (!barraSelecaoEl) return;
+
+  const txt = barraSelecaoEl.querySelector(".selecao-txt");
+  if (txt) txt.textContent = S.selected.size + " selecionada(s)";
+
+  // Índices: 0=txt, 1=Fixar, 2=Renomear, 3=Apagar, 4=Cancelar
+  const btnRenomear = barraSelecaoEl.children[2];
+  if (btnRenomear) {
+    btnRenomear.disabled = S.selected.size !== 1;
+  }
+
   barraSelecaoEl.style.display = S.selectMode ? "flex" : "none";
 }
 
@@ -617,7 +728,6 @@ async function renomearSelecionado() {
   }
 }
 
-// Garante que a conversa atual aparece no menu na hora, mesmo antes do servidor listar
 function garantirChatNaLista() {
   if (!S.chatId) return;
   if (!S.chats.some(c => c.id === S.chatId)) {
@@ -632,7 +742,6 @@ async function carregarChats() {
     const d = await apiGet("/api/ia/chats");
     S.chats = d.chats || [];
   } catch {}
-  // se o servidor ainda não listou a conversa aberta, mantém ela no menu
   if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
     S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
   }
@@ -699,16 +808,12 @@ function limparArquivo() {
   $("fileChip").classList.add("hidden");
   $("fileInput").value = "";
 }
-
-/* Escolher o arquivo só guarda ele localmente. O upload só acontece
-   quando apertar enviar, em enviarMensagem(). */
 function selecionarArquivo(file) {
   if (!file) return;
   if (file.size > MAX_UPLOAD) { alert("Arquivo muito grande (máximo 20 MB)."); $("fileInput").value = ""; return; }
   S.pendingFile = file;
   mostrarArquivo();
 }
-
 async function subirArquivo(file) {
   const fd = new FormData();
   fd.append("file", file);
@@ -721,6 +826,27 @@ async function subirArquivo(file) {
 }
 
 /* ---------- Envio (streaming SSE) ---------- */
+const ICONES_FERRAMENTA = {
+  visualizar_arquivo: "👁️",
+  editar_arquivo: "✏️",
+  criar_arquivo: "📝",
+  gerar_imagem: "🖼️",
+  ler_arquivo: "📖",
+  listar_pastas: "📁",
+  executar_codigo: "⚙️",
+  buscar: "🔍",
+  pensar: "💭",
+  pesquisar: "🔎",
+  salvar: "💾",
+  apagar: "🗑️"
+};
+function mostrarFerramenta(tool) {
+  if (!tool) { $("stepsTxt").textContent = ""; return; }
+  const nome = String(tool).trim();
+  const icone = ICONES_FERRAMENTA[nome] || "🔧";
+  $("stepsTxt").textContent = `${icone} ${nome.replace(/_/g, " ")}...`;
+}
+
 async function enviarMensagem() {
   if (S.sending || S.uploading) return;
   const msg = $("inputMsg").value.trim();
@@ -730,7 +856,7 @@ async function enviarMensagem() {
 
   let fileId;
   if (file) {
-    S.uploading = true; $("stepsTxt").textContent = "Enviando arquivo para o Workspace...";
+    S.uploading = true; $("stepsTxt").textContent = "📤 Enviando arquivo para o Workspace...";
     try {
       const up = await subirArquivo(file);
       fileId = up.id;
@@ -772,6 +898,18 @@ async function enviarMensagem() {
     const dec = new TextDecoder();
     let buf = "", msgDiv = null, full = "";
 
+    let pendente = false;
+    const agendarPintura = () => {
+      if (pendente) return;
+      pendente = true;
+      requestAnimationFrame(() => {
+        pendente = false;
+        if (msgDiv) {
+          renderConteudoIA(msgDiv, full);
+          $("messages").scrollTop = $("messages").scrollHeight;
+        }
+      });
+    };
     const appendDelta = (text) => {
       if (!msgDiv) {
         removerDigitando();
@@ -781,15 +919,6 @@ async function enviarMensagem() {
       }
       full += text;
       agendarPintura();
-    };
-    let pendente = false;
-    const agendarPintura = () => {
-      if (pendente) return;
-      pendente = true;
-      requestAnimationFrame(() => {
-        pendente = false;
-        if (msgDiv) { renderConteudoIA(msgDiv, full); $("messages").scrollTop = $("messages").scrollHeight; }
-      });
     };
 
     while (true) {
@@ -807,13 +936,20 @@ async function enviarMensagem() {
         try {
           const obj = JSON.parse(data);
           if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
-          else if (ev === "step") mostrarDigitando();
+          else if (ev === "step") {
+            const tool = obj.tool || obj.name || obj.message || obj.step;
+            mostrarFerramenta(tool);
+            mostrarDigitando();
+          }
           else if (ev === "delta") appendDelta(obj.text);
           else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
             if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
             msgDiv = null;
             addMensagem("assistant", "Erro: " + obj.erro);
+          }
+          else if (ev === "done") {
+            if (obj.tool) mostrarFerramenta(null);
           }
         } catch {}
       }
@@ -853,7 +989,12 @@ $("backdrop").onclick = fecharMenu;
 $("btnConnectors").onclick = abrirConectores;
 $("btnCloseConn").onclick = fecharConectores;
 $("connModal").addEventListener("click", e => { if (e.target.id === "connModal") fecharConectores(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharConectores(); fecharMenu(); } });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (document.getElementById("viewer-react-container")) fecharViewerReact();
+    else { fecharConectores(); fecharMenu(); }
+  }
+});
 
 $("btnNewChat").onclick = novoChat;
 $("btnSend").onclick = enviarMensagem;
