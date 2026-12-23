@@ -34,12 +34,9 @@ const mediaKey = id => `${MEDIA_PREFIX}${id}`;
 function salvarProgressoMedia(id, tipo, currentTime, duration) {
   try {
     if (!id || !isFinite(currentTime)) return;
-    // não salva se acabou de começar ou já está no fim
     if (currentTime < 1) { localStorage.removeItem(mediaKey(id)); return; }
     if (duration && currentTime >= duration - 3) { localStorage.removeItem(mediaKey(id)); return; }
-    localStorage.setItem(mediaKey(id), JSON.stringify({
-      tipo, currentTime, duration, ts: Date.now()
-    }));
+    localStorage.setItem(mediaKey(id), JSON.stringify({ tipo, currentTime, duration, ts: Date.now() }));
   } catch {}
 }
 
@@ -49,7 +46,6 @@ function lerProgressoMedia(id) {
     if (!raw) return null;
     const d = JSON.parse(raw);
     if (!d || !isFinite(d.currentTime)) return null;
-    // descarta se for muito antigo (7 dias) ou se estiver no início/fim
     if (Date.now() - (d.ts || 0) > 7 * 24 * 60 * 60 * 1000) { localStorage.removeItem(mediaKey(id)); return null; }
     if (d.currentTime < 1) return null;
     if (d.duration && d.currentTime >= d.duration - 3) return null;
@@ -57,9 +53,7 @@ function lerProgressoMedia(id) {
   } catch { return null; }
 }
 
-function limparProgressoMedia(id) {
-  try { localStorage.removeItem(mediaKey(id)); } catch {}
-}
+function limparProgressoMedia(id) { try { localStorage.removeItem(mediaKey(id)); } catch {} }
 
 // ---------- Ícones ----------
 const P = {
@@ -637,8 +631,7 @@ async function acceptFile(i) {
 }
 
 // ============================================================
-// VISUALIZADOR COM PROGRESSO (áudio/vídeo pausam ao fechar e
-// perguntam se quer continuar ou começar do início)
+// VISUALIZADOR COM PROGRESSO
 // ============================================================
 const fmtTime = s => {
   if (!isFinite(s) || s < 0) s = 0;
@@ -646,7 +639,6 @@ const fmtTime = s => {
   return m + ":" + String(sec).padStart(2, "0");
 };
 
-// Modal "Continuar de onde parou?" → resolve com true (continuar) ou false (início)
 function perguntarContinuar(nome, progresso) {
   return new Promise(resolve => {
     const body = el("div", { style: "display:flex;flex-direction:column;gap:10px" },
@@ -662,7 +654,6 @@ function perguntarContinuar(nome, progresso) {
 
     const ov = modal("Continuar de onde parou?", body, [btnInicio, btnContinuar]);
     ov.addEventListener("mousedown", e => { if (e.target === ov) decidir(false); });
-    // se fechar por Esc/fora sem clicar, começa do início
   });
 }
 
@@ -682,16 +673,14 @@ async function viewFile(i) {
   document.body.style.overflow = "hidden";
 
   let currentBlobUrl = null;
-  let midiaAtual = null; // { el, tipo, id, onTimeUpdate }
+  let midiaAtual = null;
 
-  // ⭐ Ao fechar: pausa mídia, salva progresso no localStorage e para o som
   function closeViewer(restaurarHash = true) {
     if (midiaAtual) {
       const { el: mediaEl, tipo, id } = midiaAtual;
       try {
         if (!mediaEl.paused) mediaEl.pause();
         salvarProgressoMedia(id, tipo, mediaEl.currentTime, mediaEl.duration);
-        // garante que para de tocar e libera o áudio
         mediaEl.removeAttribute("src");
         mediaEl.load();
       } catch {}
@@ -743,43 +732,29 @@ async function viewFile(i) {
   }
 }
 
-// ---------- Player de VÍDEO com retomada ----------
 function buildVideoPlayer(url, item, registrar) {
   const video = el("video", { src: url, controls: "controls", autoplay: "", playsinline: "" });
   const wrap = el("div", { class: "viewer-video" }, video);
 
-  // ⭐ Retomada de progresso
   (async () => {
     const prog = lerProgressoMedia(item.id);
     if (!prog || prog.tipo !== "video") return;
     const continuar = await perguntarContinuar(item.name || "Vídeo", prog);
-    if (continuar) {
-      video.currentTime = prog.currentTime;
-    } else {
-      limparProgressoMedia(item.id);
-    }
+    if (continuar) { video.currentTime = prog.currentTime; }
+    else { limparProgressoMedia(item.id); }
   })();
-
-  video.addEventListener("loadedmetadata", () => {
-    // se houver progresso e a pergunta já respondeu, garante a posição
-  });
 
   video.addEventListener("timeupdate", () => {
     if (!video.duration) return;
-    // salva a cada ~5s para não gravar demais
     const t = video.currentTime;
     if (Math.floor(t) % 5 === 0) salvarProgressoMedia(item.id, "video", t, video.duration);
   });
-
-  video.addEventListener("ended", () => {
-    limparProgressoMedia(item.id);
-  });
+  video.addEventListener("ended", () => { limparProgressoMedia(item.id); });
 
   if (registrar) registrar(video);
   return wrap;
 }
 
-// ---------- Player de ÁUDIO com retomada ----------
 function buildAudioPlayer(url, nome, item, registrar) {
   const audio = el("audio", { src: url, preload: "metadata" });
   const playBtn = el("button", { class: "ap-btn", type: "button", title: "Play/Pause" }, icon("play"));
@@ -798,10 +773,7 @@ function buildAudioPlayer(url, nome, item, registrar) {
   playBtn.onclick = () => { if (audio.paused) { audio.play(); playing = true; } else { audio.pause(); playing = false; } setPlay(); };
   audio.onplay = () => { playing = true; setPlay(); };
   audio.onpause = () => { playing = false; setPlay(); };
-  audio.onended = () => {
-    playing = false; setPlay();
-    limparProgressoMedia(item.id);
-  };
+  audio.onended = () => { playing = false; setPlay(); limparProgressoMedia(item.id); };
   audio.onloadedmetadata = () => { tot.textContent = fmtTime(audio.duration); };
   audio.ontimeupdate = () => {
     cur.textContent = fmtTime(audio.currentTime);
@@ -814,17 +786,12 @@ function buildAudioPlayer(url, nome, item, registrar) {
   vol.oninput = () => { audio.volume = Number(vol.value); };
   volBtn.onclick = () => { audio.muted = !audio.muted; volBtn.replaceChildren(icon(audio.muted ? "mute" : "vol")); };
 
-  // ⭐ Retomada de progresso
   (async () => {
     const prog = lerProgressoMedia(item.id);
     if (!prog || prog.tipo !== "audio") return;
     const continuar = await perguntarContinuar(item.name || nome, prog);
-    if (continuar) {
-      audio.currentTime = prog.currentTime;
-      playBtn.onclick();
-    } else {
-      limparProgressoMedia(item.id);
-    }
+    if (continuar) { audio.currentTime = prog.currentTime; playBtn.onclick(); }
+    else { limparProgressoMedia(item.id); }
   })();
 
   if (registrar) registrar(audio);
@@ -988,6 +955,16 @@ onAuthStateChanged(auth, async u => {
   await receberArquivoPublico();
   load(); loadNotifs();
   iniciarSSE();
+
+  // ⭐ Habilita o botão da IA quando o widget carregar
+  const tentar = setInterval(() => {
+    if (window.KloewaIAWidget) {
+      clearInterval(tentar);
+      const b = $("bIA");
+      if (b) b.title = "Abrir IA Kloewa";
+    }
+  }, 300);
+  setTimeout(() => clearInterval(tentar), 5000);
 });
 
 // ---------- WIRE UP ----------
@@ -1001,6 +978,29 @@ $("bNotif").onclick = notifModal;
 $("fileIn").onchange = e => { uploadFiles(e.target.files); e.target.value = ""; };
 $("q").oninput = e => { S.q = e.target.value; render(); };
 addEventListener("hashchange", () => { if (S.user) load(); });
+
+// ============================================================
+// ⭐ BOTÃO DA IA — dispara a ação do widget (abrir/fechar)
+// ============================================================
+(function wireBotaoIA() {
+  const btn = $("bIA");
+  if (!btn) return;
+
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const w = window.KloewaIAWidget;
+    if (!w) {
+      showToast("IA ainda carregando...", "info");
+      return;
+    }
+
+    if (typeof w.toggle === "function") w.toggle();
+    else if (typeof w.abrir === "function") w.abrir();
+    else showToast("IA indisponível no momento.", "error");
+  });
+})();
 
 // ---------- APP SHELL ----------
 function montarAppShell() {
