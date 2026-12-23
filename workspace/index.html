@@ -56,9 +56,7 @@
     try {
       const shell = new AppShell();
       if (!shell.mounted) shell.mount();
-    } catch (e) {
-      console.error("Erro no AppShell:", e);
-    }
+    } catch (e) { console.error("Erro no AppShell:", e); }
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", montarAppShell, { once: true });
@@ -66,5 +64,6 @@
     montarAppShell();
   }
 </script>
+<script src="https://api.kloewa.ooguy.com/workspace/ia/widget.js"></script>
 </body>
 </html>
