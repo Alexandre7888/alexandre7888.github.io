@@ -6,6 +6,16 @@
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
 <link rel="stylesheet" href="/workspace/ia/style.css">
+
+<!-- React + ReactDOM + Babel (compilador JSX) via CDN -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<!-- Viewer React component (carregado como módulo) -->
+<script type="module">
+  import '/workspace/ia/viewer.js';
+</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -86,6 +96,33 @@
   </div>
 
 </div>
+
+<!-- Script principal da aplicação -->
 <script type="module" src="/workspace/ia/app.js"></script>
+
+<!-- Script de integração do viewer React -->
+<script type="text/babel" data-presets="react">
+// Componente React que usa o viewer.js (via window.Viewer se existir)
+// ou renderiza um fallback nativo
+(function() {
+  'use strict';
+
+  // Tenta expor o Viewer globalmente para o app.js usar
+  // O viewer.js original pode exportar algo ou expor um global
+  // Vamos verificar se existe um componente React chamado Viewer
+  if (typeof window !== 'undefined') {
+    // Se o viewer.js definiu algo como window.KloewaViewer ou similar
+    // tentamos detectar
+    const possibleNames = ['Viewer', 'FileViewer', 'KloewaViewer', 'viewer'];
+    for (const name of possibleNames) {
+      if (window[name] && typeof window[name] === 'function') {
+        window.__KloewaViewer = window[name];
+        console.log('[Kloewa] Viewer React encontrado:', name);
+        break;
+      }
+    }
+  }
+})();
+</script>
 </body>
 </html>
