@@ -956,16 +956,6 @@ onAuthStateChanged(auth, async u => {
   await receberArquivoPublico();
   load(); loadNotifs();
   iniciarSSE();
-
-  // ⭐ Ajusta título do botão da IA quando o widget carregar
-  const tentar = setInterval(() => {
-    if (window.KloewaIAWidget) {
-      clearInterval(tentar);
-      const b = $("bIA");
-      if (b) b.title = "Abrir IA Kloewa";
-    }
-  }, 300);
-  setTimeout(() => clearInterval(tentar), 5000);
 });
 
 // ---------- WIRE UP ----------
@@ -981,28 +971,72 @@ $("q").oninput = e => { S.q = e.target.value; render(); };
 addEventListener("hashchange", () => { if (S.user) load(); });
 
 // ============================================================
-// ⭐ BOTÃO DA IA — abre o widget (se disponível) ou a página da IA
+// ⭐ BOTÃO DA IA — abre o chat incorporado (iframe) num modal
+// Não redireciona e não usa widget flutuante.
 // ============================================================
 (function wireBotaoIA() {
   const btn = $("bIA");
   if (!btn) return;
 
+  let iaOverlay = null;
+
+  function fecharIa() {
+    if (!iaOverlay) return;
+    iaOverlay.remove();
+    iaOverlay = null;
+    document.body.style.overflow = "";
+    document.removeEventListener("keydown", onKeyIa);
+  }
+
+  function onKeyIa(e) {
+    if (e.key === "Escape") fecharIa();
+  }
+
+  function abrirIa() {
+    if (iaOverlay) return;
+    document.body.style.overflow = "hidden";
+
+    iaOverlay = el("div", {
+      class: "ov",
+      style: "z-index:10001;padding:16px;",
+      onmousedown: (e) => { if (e.target === iaOverlay) fecharIa(); }
+    });
+
+    const box = el("div", {
+      style: "width:min(100%, 920px);height:min(86vh, 760px);background:var(--surface,#101626);border:1px solid var(--border,#1f2a44);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.7);"
+    });
+
+    const head = el("div", {
+      style: "display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border,#1f2a44);background:var(--surface-2,#151c30);"
+    });
+    head.append(
+      el("div", { style: "display:flex;align-items:center;gap:8px;font-weight:600;font-size:.95rem;" },
+        el("span", { style: "width:8px;height:8px;border-radius:50%;background:var(--ok,#22c55e);display:inline-block;" }),
+        "Kloewa IA"
+      )
+    );
+    const fecharBtn = el("button", { type: "button", title: "Fechar", style: "background:transparent;border:none;color:var(--text-2,#8fa0bd);cursor:pointer;padding:4px 8px;border-radius:8px;font-size:1.1rem;" }, "✕");
+    fecharBtn.onclick = fecharIa;
+    head.append(fecharBtn);
+
+    const iframe = el("iframe", {
+      src: IA_PAGE_URL,
+      title: "Kloewa IA",
+      allow: "clipboard-write",
+      style: "flex:1;width:100%;border:none;background:var(--bg-1,#0a0e1a);"
+    });
+
+    box.append(head, iframe);
+    iaOverlay.append(box);
+    document.body.append(iaOverlay);
+
+    document.addEventListener("keydown", onKeyIa);
+  }
+
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-
-    const w = window.KloewaIAWidget;
-
-    // 1) Widget carregado? tenta abrir/fechar pelo método dele
-    if (w) {
-      try {
-        if (typeof w.toggle === "function") { w.toggle(); return; }
-        if (typeof w.abrir === "function") { w.abrir(); return; }
-      } catch {}
-    }
-
-    // 2) Fallback: abre a página completa da IA
-    window.location.href = IA_PAGE_URL;
+    abrirIa();
   });
 })();
 
