@@ -19,7 +19,11 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 
-const S = { user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false, pendingFile:null, sugestoes:[], sugCarregadas:false };
+const S = {
+  user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
+  pendingFile:null, sugestoes:[], sugCarregadas:false,
+  selectMode:false, selected:new Set()
+};
 
 const SUGESTOES = [
   "Listar as pastas do workspace",
@@ -60,6 +64,22 @@ async function apiGet(path) {
   const q = new URLSearchParams({ tokenid: await token() });
   const r = await fetch(API + path + "?" + q);
   const d = await r.json();
+  if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
+  return d;
+}
+
+async function apiPatch(path, body) {
+  const q = new URLSearchParams({ tokenid: await token() });
+  const r = await fetch(API + path + "?" + q, { method: "PATCH", headers: JSON_H, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
+  return d;
+}
+
+async function apiDelete(path) {
+  const q = new URLSearchParams({ tokenid: await token() });
+  const r = await fetch(API + path + "?" + q, { method: "DELETE" });
+  const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
 }
@@ -452,12 +472,148 @@ function renderLista() {
     side.appendChild(v);
     return;
   }
-  for (const c of S.chats) {
+
+  // fixadas primeiro, depois por data de atualização
+  const ordenados = [...S.chats].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+
+  for (const c of ordenados) {
     const b = document.createElement("button");
-    b.className = "chat-item" + (c.id === S.chatId ? " active" : "");
-    b.textContent = c.title || "Conversa";
-    b.onclick = () => abrirChat(c.id);
+    b.className = "chat-item"
+      + (c.id === S.chatId ? " active" : "")
+      + (S.selectMode && S.selected.has(c.id) ? " selected" : "");
+    if (S.selectMode) b.style.background = S.selected.has(c.id) ? "rgba(255,255,255,.12)" : "";
+
+    if (S.selectMode) b.appendChild(el("span", "chat-check", S.selected.has(c.id) ? "☑ " : "☐ "));
+    if (c.pinned) b.appendChild(el("span", "chat-pin-icon", "📌 "));
+    b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
+
+    // toque e segure (ou clique e segure) entra no modo de seleção
+    let pressTimer = null;
+    const iniciarPress = () => { pressTimer = setTimeout(() => entrarSelecao(c.id), 450); };
+    const cancelarPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+    b.addEventListener("mousedown", iniciarPress);
+    b.addEventListener("mouseup", cancelarPress);
+    b.addEventListener("mouseleave", cancelarPress);
+    b.addEventListener("touchstart", iniciarPress, { passive: true });
+    b.addEventListener("touchend", cancelarPress);
+    b.addEventListener("touchmove", cancelarPress);
+
+    b.onclick = () => {
+      if (S.selectMode) toggleSelecionado(c.id);
+      else abrirChat(c.id);
+    };
     side.appendChild(b);
+  }
+}
+
+/* ---------- Seleção múltipla: fixar / renomear / apagar ---------- */
+function entrarSelecao(id) {
+  S.selectMode = true;
+  S.selected.add(id);
+  renderLista();
+  renderBarraSelecao();
+}
+function sairSelecao() {
+  S.selectMode = false;
+  S.selected.clear();
+  renderLista();
+  renderBarraSelecao();
+}
+function toggleSelecionado(id) {
+  if (S.selected.has(id)) S.selected.delete(id);
+  else S.selected.add(id);
+  if (S.selected.size === 0) S.selectMode = false;
+  renderLista();
+  renderBarraSelecao();
+}
+
+let barraSelecaoEl = null;
+function montarBarraSelecao() {
+  if (barraSelecaoEl) return;
+  barraSelecaoEl = el("div", "selecao-bar hidden");
+  barraSelecaoEl.style.cssText = "display:none;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border-bottom:1px solid rgba(255,255,255,.12);";
+  const txt = el("span", "selecao-txt", "");
+  txt.style.cssText = "margin-right:auto;font-size:.8rem;opacity:.8;";
+  const btnFixar = el("button", "selecao-btn", "📌 Fixar/Desafixar");
+  const btnRenomear = el("button", "selecao-btn", "✏️ Renomear");
+  const btnApagar = el("button", "selecao-btn selecao-btn-perigo", "🗑️ Apagar");
+  const btnCancelar = el("button", "selecao-btn", "Cancelar");
+  for (const btn of [btnFixar, btnRenomear, btnApagar, btnCancelar]) {
+    btn.type = "button";
+    btn.style.cssText = "border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;border-radius:8px;padding:6px 10px;font-size:.8rem;";
+  }
+  btnApagar.style.borderColor = "#ef4444"; btnApagar.style.color = "#ef4444";
+  btnFixar.onclick = alternarFixarSelecionados;
+  btnRenomear.onclick = renomearSelecionado;
+  btnApagar.onclick = apagarSelecionados;
+  btnCancelar.onclick = sairSelecao;
+  barraSelecaoEl.append(txt, btnFixar, btnRenomear, btnApagar, btnCancelar);
+  const side = $("sideChats");
+  side.parentElement.insertBefore(barraSelecaoEl, side);
+}
+function renderBarraSelecao() {
+  montarBarraSelecao();
+  barraSelecaoEl.querySelector(".selecao-txt").textContent = S.selected.size + " selecionada(s)";
+  const btnRenomear = barraSelecaoEl.children[1];
+  btnRenomear.disabled = S.selected.size !== 1;
+  btnRenomear.style.opacity = btnRenomear.disabled ? ".4" : "1";
+  barraSelecaoEl.style.display = S.selectMode ? "flex" : "none";
+}
+
+async function apagarSelecionados() {
+  if (!S.selected.size) return;
+  if (!confirm("Apagar " + S.selected.size + " conversa(s)? Essa ação não pode ser desfeita.")) return;
+  const ids = [...S.selected];
+  for (const id of ids) {
+    try {
+      await apiDelete("/api/ia/chats/" + encodeURIComponent(id));
+      S.chats = S.chats.filter(c => c.id !== id);
+      if (S.chatId === id) {
+        S.chatId = null; S.localTitle = ""; S.messages = [];
+        setHash(null); renderMensagens();
+      }
+    } catch (e) {
+      addAviso("Não consegui apagar uma conversa: " + e.message);
+    }
+  }
+  sairSelecao();
+  carregarChats();
+}
+
+async function alternarFixarSelecionados() {
+  const ids = [...S.selected];
+  const todasFixadas = ids.every(id => S.chats.find(c => c.id === id)?.pinned);
+  const novoValor = !todasFixadas;
+  for (const id of ids) {
+    try {
+      await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { pinned: novoValor });
+      const c = S.chats.find(c => c.id === id);
+      if (c) c.pinned = novoValor;
+    } catch (e) {
+      addAviso("Não consegui fixar uma conversa: " + e.message);
+    }
+  }
+  renderLista();
+}
+
+async function renomearSelecionado() {
+  if (S.selected.size !== 1) return;
+  const id = [...S.selected][0];
+  const atual = S.chats.find(c => c.id === id);
+  const novoTitulo = prompt("Novo nome da conversa:", atual?.title || "");
+  if (novoTitulo == null) return;
+  const titulo = novoTitulo.trim().slice(0, 60);
+  if (!titulo) return;
+  try {
+    await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { title: titulo });
+    if (atual) atual.title = titulo;
+    if (S.chatId === id) { S.localTitle = titulo; atualizarTopo(); }
+    sairSelecao();
+  } catch (e) {
+    addAviso("Não consegui renomear: " + e.message);
   }
 }
 
@@ -674,6 +830,8 @@ async function enviarMensagem() {
 }
 
 /* ---------- Inicialização ---------- */
+montarBarraSelecao();
+
 onAuthStateChanged(auth, async u => {
   S.user = u;
   if (!u) { location.replace(LOGIN_URL); return; }
