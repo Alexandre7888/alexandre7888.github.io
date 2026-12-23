@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,8 +51,19 @@
 
 <script type="module" src="script.js"></script>
 <script>
-  if (typeof AppShell !== "undefined") {
-    try { new AppShell().mount(); } catch (e) { console.error("Erro no AppShell:", e); }
+  function montarAppShell() {
+    if (typeof AppShell === "undefined") return;
+    try {
+      const shell = new AppShell();
+      if (!shell.mounted) shell.mount();
+    } catch (e) {
+      console.error("Erro no AppShell:", e);
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", montarAppShell, { once: true });
+  } else {
+    montarAppShell();
   }
 </script>
 </body>
