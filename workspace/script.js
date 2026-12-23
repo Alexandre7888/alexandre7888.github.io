@@ -13,6 +13,7 @@ const firebaseConfig = {
 };
 const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
+const IA_PAGE_URL = "https://kloewa.ooguy.com/workspace/ia/";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
@@ -956,7 +957,7 @@ onAuthStateChanged(auth, async u => {
   load(); loadNotifs();
   iniciarSSE();
 
-  // ⭐ Habilita o botão da IA quando o widget carregar
+  // ⭐ Ajusta título do botão da IA quando o widget carregar
   const tentar = setInterval(() => {
     if (window.KloewaIAWidget) {
       clearInterval(tentar);
@@ -980,7 +981,7 @@ $("q").oninput = e => { S.q = e.target.value; render(); };
 addEventListener("hashchange", () => { if (S.user) load(); });
 
 // ============================================================
-// ⭐ BOTÃO DA IA — dispara a ação do widget (abrir/fechar)
+// ⭐ BOTÃO DA IA — abre o widget (se disponível) ou a página da IA
 // ============================================================
 (function wireBotaoIA() {
   const btn = $("bIA");
@@ -991,14 +992,17 @@ addEventListener("hashchange", () => { if (S.user) load(); });
     e.stopPropagation();
 
     const w = window.KloewaIAWidget;
-    if (!w) {
-      showToast("IA ainda carregando...", "info");
-      return;
+
+    // 1) Widget carregado? tenta abrir/fechar pelo método dele
+    if (w) {
+      try {
+        if (typeof w.toggle === "function") { w.toggle(); return; }
+        if (typeof w.abrir === "function") { w.abrir(); return; }
+      } catch {}
     }
 
-    if (typeof w.toggle === "function") w.toggle();
-    else if (typeof w.abrir === "function") w.abrir();
-    else showToast("IA indisponível no momento.", "error");
+    // 2) Fallback: abre a página completa da IA
+    window.location.href = IA_PAGE_URL;
   });
 })();
 
