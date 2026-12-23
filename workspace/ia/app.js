@@ -193,3 +193,824 @@ function montarListas(items) {
   }
   return roots;
 }
+function renderMarkdown(src) {
+  const frag = document.createDocumentFragment();
+  const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m = line.match(RE_FENCE);
+    if (m) {
+      const code = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i++; }
+      i++;
+      frag.appendChild(codeBlock(m[1], code.join("\n")));
+      continue;
+    }
+    if (!line.trim()) { i++; continue; }
+    m = line.match(RE_HEAD);
+    if (m) {
+      const h = el("h" + Math.min(m[1].length, 4));
+      inline(m[2].replace(/\s+#+\s*$/, ""), h);
+      frag.appendChild(h);
+      i++;
+      continue;
+    }
+    if (RE_HR.test(line)) { frag.appendChild(el("hr")); i++; continue; }
+    if (line.includes("|") && i + 1 < lines.length && RE_TSEP.test(lines[i + 1])) {
+      const wrap = el("div", "md-table-wrap");
+      const table = el("table");
+      const thead = el("thead"), trh = el("tr");
+      for (const c of celulas(line)) { const th = el("th"); inline(c, th); trh.appendChild(th); }
+      thead.appendChild(trh);
+      table.appendChild(thead);
+      const tbody = el("tbody");
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        const tr = el("tr");
+        for (const c of celulas(lines[i])) { const td = el("td"); inline(c, td); tr.appendChild(td); }
+        tbody.appendChild(tr);
+        i++;
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      frag.appendChild(wrap);
+      continue;
+    }
+    if (RE_QUOTE.test(line)) {
+      const inner = [];
+      while (i < lines.length && RE_QUOTE.test(lines[i])) { inner.push(lines[i].match(RE_QUOTE)[1]); i++; }
+      const bq = el("blockquote");
+      bq.appendChild(renderMarkdown(inner.join("\n")));
+      frag.appendChild(bq);
+      continue;
+    }
+    if (RE_LI.test(line)) {
+      const items = [];
+      while (i < lines.length) {
+        const lm = lines[i].match(RE_LI);
+        if (lm) {
+          items.push({ indent: lm[1].replace(/\t/g, "    ").length, ordered: /\d/.test(lm[2]), num: parseInt(lm[2], 10) || 1, text: lm[3] });
+          i++;
+          continue;
+        }
+        if (!lines[i].trim()) {
+          let j = i;
+          while (j < lines.length && !lines[j].trim()) j++;
+          if (items.length && j < lines.length && RE_LI.test(lines[j])) { i = j; continue; }
+          break;
+        }
+        if (items.length && /^\s{2,}\S/.test(lines[i]) && !RE_FENCE.test(lines[i])) {
+          items[items.length - 1].text += "\n" + lines[i].trim();
+          i++;
+          continue;
+        }
+        break;
+      }
+      for (const l of montarListas(items)) frag.appendChild(l);
+      continue;
+    }
+    const buf = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() && !ehInicioBloco(lines[i], lines[i + 1])) { buf.push(lines[i]); i++; }
+    const p = el("p");
+    inlineLines(buf.join("\n"), p);
+    frag.appendChild(p);
+  }
+  return frag;
+}
+
+/* ---------- Marcadores [IMAGE]/[CODE]/[HTML]/[FILE] ---------- */
+const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE)\]\n([\s\S]*?)\n\[\/\1\]/g;
+
+function parseMarcadores(texto) {
+  const partes = [];
+  let last = 0, m;
+  MARCADOR_RE.lastIndex = 0;
+  while ((m = MARCADOR_RE.exec(texto))) {
+    if (m.index > last) partes.push({ tipo: "texto", conteudo: texto.slice(last, m.index) });
+    let payload = null;
+    try { payload = JSON.parse(m[2]); } catch {}
+    if (payload && typeof payload === "object") partes.push({ tipo: m[1], payload });
+    else partes.push({ tipo: "texto", conteudo: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < texto.length) partes.push({ tipo: "texto", conteudo: texto.slice(last) });
+  return partes;
+}
+
+const cacheBlobs = new Map();
+function blobAutenticado(url) {
+  let alvo;
+  try { alvo = new URL(url, API); } catch { return Promise.reject(new Error("Endereço inválido")); }
+  if (alvo.origin !== new URL(API).origin) return Promise.reject(new Error("Endereço não permitido"));
+  if (!cacheBlobs.has(alvo.href)) {
+    const p = (async () => {
+      const u = new URL(alvo.href);
+      u.searchParams.set("tokenid", await token());
+      const r = await fetch(u);
+      if (!r.ok) throw new Error("Erro " + r.status);
+      return await r.blob();
+    })();
+    p.catch(() => cacheBlobs.delete(alvo.href));
+    cacheBlobs.set(alvo.href, p);
+  }
+  return cacheBlobs.get(alvo.href);
+}
+
+/* ---------- Viewer React (integração) ---------- */
+let viewerRoot = null;
+
+function abrirViewerReact(url, nome, tipo) {
+  fecharViewerReact();
+  const container = document.createElement("div");
+  container.id = "viewer-react-container";
+  const btnFechar = document.createElement("button");
+  btnFechar.className = "viewer-fechar";
+  btnFechar.innerHTML = ICONS.close;
+  btnFechar.title = "Fechar";
+  btnFechar.onclick = fecharViewerReact;
+  container.appendChild(btnFechar);
+  const reactContainer = document.createElement("div");
+  reactContainer.id = "viewer-react-root";
+  container.appendChild(reactContainer);
+  document.body.appendChild(container);
+
+  if (window.__KloewaViewer && window.ReactDOM && window.React) {
+    try {
+      const root = ReactDOM.createRoot(reactContainer);
+      root.render(React.createElement(window.__KloewaViewer, { url, name: nome, type: tipo, onClose: fecharViewerReact }));
+      viewerRoot = root;
+      return;
+    } catch (e) {
+      console.warn("[Kloewa] Erro ao usar Viewer React:", e);
+    }
+  }
+  renderViewerFallback(reactContainer, url, nome, tipo);
+}
+
+function renderViewerFallback(container, url, nome, tipo) {
+  container.innerHTML = "";
+  if (tipo === "image" || /\.(png|jpe?g|gif|webp|svg)$/i.test(nome)) {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = nome;
+    img.style.cssText = "width:100%;height:100%;object-fit:contain;border-radius:12px;background:#0a0e1a;";
+    container.appendChild(img);
+  } else if (tipo === "html") {
+    const iframe = document.createElement("iframe");
+    iframe.src = url;
+    iframe.style.cssText = "width:100%;height:100%;border:none;border-radius:12px;background:#fff;";
+    iframe.setAttribute("sandbox", "allow-scripts");
+    container.appendChild(iframe);
+  } else if (tipo === "code") {
+    const pre = document.createElement("pre");
+    pre.style.cssText = "width:100%;height:100%;margin:0;padding:20px;overflow:auto;background:#0b1020;color:#d6e2ff;font-family:ui-monospace,Consolas,monospace;font-size:.85rem;line-height:1.6;border-radius:12px;white-space:pre-wrap;word-break:break-word;";
+    fetch(url).then(r => r.text()).then(t => { pre.textContent = t; }).catch(() => { pre.textContent = "Erro ao carregar arquivo."; });
+    container.appendChild(pre);
+  } else {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.textContent = "⬇️ Baixar " + nome;
+    a.style.cssText = "color:#7aa8ff;font-size:1.1rem;padding:20px;display:block;text-align:center;";
+    container.appendChild(a);
+  }
+}
+
+function fecharViewerReact() {
+  const container = document.getElementById("viewer-react-container");
+  if (!container) return;
+  if (viewerRoot) {
+    try { viewerRoot.unmount(); } catch {}
+    viewerRoot = null;
+  }
+  container.remove();
+}
+
+/* ---------- Cards de arquivo ---------- */
+function cardArquivo(tipo, payload) {
+  const card = el("div", "ia-embed ia-embed-" + tipo.toLowerCase());
+  const erro = t => card.appendChild(el("div", "ia-embed-erro", t));
+
+  if (tipo === "IMAGE") {
+    const wrap = el("div", "ia-embed-img-wrap");
+    const img = el("img", "ia-embed-img");
+    img.alt = payload.name || "imagem";
+    wrap.appendChild(img);
+    const overlay = el("div", "ia-embed-img-overlay");
+    const lupa = el("span");
+    lupa.innerHTML = ICONS.search;
+    overlay.appendChild(lupa);
+    wrap.appendChild(overlay);
+    wrap.onclick = async () => {
+      try {
+        const blob = await blobAutenticado(payload.url);
+        abrirViewerReact(URL.createObjectURL(blob), payload.name || "imagem", "image");
+      } catch (e) {
+        erro("Não consegui abrir a imagem: " + e.message);
+      }
+    };
+    card.appendChild(wrap);
+    card.appendChild(el("div", "ia-embed-cap", payload.name || ""));
+    blobAutenticado(payload.url)
+      .then(b => { img.src = URL.createObjectURL(b); })
+      .catch(() => erro("Não consegui carregar a imagem."));
+    return card;
+  }
+
+  const head = el("div", "ia-embed-head");
+  head.appendChild(el("span", "ia-embed-icone", tipo === "HTML" ? "🌐" : tipo === "FILE" ? "📄" : "💻"));
+  const info = el("div", "ia-embed-info");
+  info.appendChild(el("span", "ia-embed-nome", payload.name || "arquivo"));
+  info.appendChild(el("span", "ia-embed-tipo", tipo === "HTML" ? "Página HTML" : tipo === "FILE" ? "Arquivo salvo" : "Código salvo"));
+  head.appendChild(info);
+  card.appendChild(head);
+
+  const rotulo = tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : "Baixar";
+  const btn = el("button", "ia-embed-abrir", rotulo);
+  btn.type = "button";
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = "Abrindo...";
+    try {
+      const blob = await blobAutenticado(payload.url);
+      const url = URL.createObjectURL(blob);
+      if (tipo === "HTML") abrirViewerReact(url, payload.name || "página.html", "html");
+      else if (tipo === "CODE") abrirViewerReact(url, payload.name || "código.txt", "code");
+      else {
+        const a = el("a");
+        a.href = url;
+        a.download = payload.name || "arquivo";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    } catch (e) {
+      erro("Erro ao abrir: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = rotulo;
+    }
+  };
+  card.appendChild(btn);
+  return card;
+}
+
+function renderConteudoIA(div, texto) {
+  div.classList.add("md");
+  div.replaceChildren();
+  for (const parte of parseMarcadores(texto || "")) {
+    if (parte.tipo !== "texto") div.appendChild(cardArquivo(parte.tipo, parte.payload));
+    else if (parte.conteudo.trim()) div.appendChild(renderMarkdown(parte.conteudo));
+  }
+}
+
+/* ---------- Quadro "Gerando sua arte" ---------- */
+let quadroArte = null, animArte = 0;
+
+function esconderArte() {
+  cancelAnimationFrame(animArte);
+  quadroArte?.remove();
+  quadroArte = null;
+  $("messages").classList.remove("gerando");
+}
+
+function criarArte() {
+  quadroArte = el("div", "arte-box");
+  quadroArte.innerHTML = '<canvas width="640" height="640"></canvas><div class="arte-info"><b></b><span></span></div>';
+  $("messages").classList.add("gerando");
+  $("messages").appendChild(quadroArte);
+  $("messages").scrollTop = $("messages").scrollHeight;
+  const ctx = quadroArte.querySelector("canvas").getContext("2d");
+  const pontos = Array.from({ length: 110 }, () => ({
+    x: Math.random() * 640, y: Math.random() * 640,
+    vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5,
+    r: 2 + Math.random() * 4
+  }));
+  (function desenhar() {
+    ctx.clearRect(0, 0, 640, 640);
+    ctx.fillStyle = "#6c9dff";
+    for (const p of pontos) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > 640) p.vx *= -1;
+      if (p.y < 0 || p.y > 640) p.vy *= -1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    animArte = requestAnimationFrame(desenhar);
+  })();
+}
+
+function atualizarArte(obj) {
+  if (obj.status === "erro") return esconderArte();
+  if (!quadroArte?.isConnected) { esconderArte(); criarArte(); }
+  quadroArte.querySelector("b").textContent = obj.porcentagem + "%";
+  quadroArte.querySelector("span").textContent = obj.imagemId ? "Arte pronta! ID: " + obj.imagemId : "Gerando sua arte...";
+}
+
+/* ---------- Mensagens ---------- */
+function renderMensagens() {
+  const box = $("messages");
+  box.replaceChildren();
+  if (!S.messages.length) {
+    const e = el("div", "ia-empty");
+    e.innerHTML = `<div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p><div class="chips"></div>`;
+    preencherChips(e.querySelector(".chips"));
+    box.appendChild(e);
+    return;
+  }
+  for (const m of S.messages) {
+    const div = el("div", "ia-msg " + (m.role === "user" ? "user" : "assistant"));
+    if (m.role === "user") div.textContent = (m.anexo?.fileName ? "📎 " + m.anexo.fileName + "\n" : "") + (m.content || "");
+    else renderConteudoIA(div, m.content || "");
+    box.appendChild(div);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Sugestões ---------- */
+function preencherChips(container) {
+  container.replaceChildren();
+  const lista = S.sugestoes.length ? S.sugestoes : (S.sugCarregadas ? SUGESTOES : []);
+  for (const t of lista) {
+    const b = el("button", "chip", t);
+    b.onclick = () => { $("inputMsg").value = t; $("inputMsg").focus(); };
+    container.appendChild(b);
+  }
+}
+async function carregarSugestoes() {
+  try {
+    const d = await apiGet("/api/ia/suggestions");
+    S.sugestoes = Array.isArray(d.suggestions) ? d.suggestions.filter(x => typeof x === "string").slice(0, 4) : [];
+  } catch { S.sugestoes = []; }
+  S.sugCarregadas = true;
+  const c = document.querySelector("#messages .chips");
+  if (c && !S.messages.length) preencherChips(c);
+}
+
+function addMensagem(role, content, extra) { S.messages.push({ role, content, ts: Date.now(), ...extra }); renderMensagens(); }
+
+let digitandoEl = null;
+function mostrarDigitando() {
+  if (digitandoEl && digitandoEl.isConnected) return;
+  const box = $("messages");
+  digitandoEl = el("div", "ia-msg assistant ia-digitando");
+  for (let i = 0; i < 3; i++) digitandoEl.appendChild(el("span", "dot"));
+  box.appendChild(digitandoEl);
+  box.scrollTop = box.scrollHeight;
+}
+function removerDigitando() { if (digitandoEl) { digitandoEl.remove(); digitandoEl = null; } }
+
+function addAviso(text) {
+  const box = $("messages");
+  box.appendChild(el("div", "ia-msg aviso", "⚠️ " + text));
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Chats (menu) ---------- */
+function renderLista() {
+  const side = $("sideChats");
+  side.replaceChildren();
+  if (!S.chats.length) {
+    side.appendChild(el("div", "drawer-label", "Nenhuma conversa ainda"));
+    return;
+  }
+  const ordenados = [...S.chats].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+  for (const c of ordenados) {
+    const b = el("button", "chat-item"
+      + (c.id === S.chatId ? " active" : "")
+      + (S.selectMode && S.selected.has(c.id) ? " selected" : ""));
+    b.type = "button";
+    if (S.selectMode) {
+      const chk = el("span", "chat-check");
+      chk.innerHTML = S.selected.has(c.id) ? ICONS.checkOn : ICONS.checkOff;
+      b.appendChild(chk);
+    }
+    if (c.pinned) {
+      const pin = el("span", "chat-pin-icon");
+      pin.innerHTML = ICONS.pin;
+      b.appendChild(pin);
+    }
+    b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
+
+    // Long-press (mouse ou toque) entra no modo de seleção
+    let pressTimer = null;
+    let longPressAtivado = false;
+    const iniciarPress = () => {
+      longPressAtivado = false;
+      pressTimer = setTimeout(() => {
+        longPressAtivado = true;
+        entrarSelecao(c.id);
+        if (navigator.vibrate) navigator.vibrate(30);
+      }, 450);
+    };
+    const cancelarPress = () => {
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    };
+    b.addEventListener("mousedown", iniciarPress);
+    b.addEventListener("mouseup", cancelarPress);
+    b.addEventListener("mouseleave", cancelarPress);
+    b.addEventListener("touchstart", iniciarPress, { passive: true });
+    b.addEventListener("touchend", cancelarPress);
+    b.addEventListener("touchcancel", cancelarPress);
+    b.addEventListener("touchmove", cancelarPress);
+    b.addEventListener("contextmenu", e => { if (pressTimer) e.preventDefault(); });
+    b.onclick = e => {
+      if (longPressAtivado) {
+        longPressAtivado = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (S.selectMode) toggleSelecionado(c.id);
+      else abrirChat(c.id);
+    };
+    side.appendChild(b);
+  }
+}
+
+/* ---------- Seleção múltipla ---------- */
+function entrarSelecao(id) {
+  S.selectMode = true;
+  S.selected.add(id);
+  renderLista();
+  renderBarraSelecao();
+}
+function sairSelecao() {
+  S.selectMode = false;
+  S.selected.clear();
+  renderLista();
+  renderBarraSelecao();
+}
+function toggleSelecionado(id) {
+  if (S.selected.has(id)) S.selected.delete(id);
+  else S.selected.add(id);
+  if (S.selected.size === 0) S.selectMode = false;
+  renderLista();
+  renderBarraSelecao();
+}
+
+let barraSelecaoEl = null;
+function montarBarraSelecao() {
+  if (barraSelecaoEl) return;
+  barraSelecaoEl = el("div", "selecao-bar");
+  barraSelecaoEl.appendChild(el("span", "selecao-txt", ""));
+  const botoes = [
+    ["selecao-btn", ICONS.pin, "Fixar", alternarFixarSelecionados],
+    ["selecao-btn", ICONS.edit, "Renomear", renomearSelecionado],
+    ["selecao-btn selecao-btn-perigo", ICONS.trash, "Apagar", apagarSelecionados],
+    ["selecao-btn", ICONS.close, "Cancelar", sairSelecao]
+  ];
+  for (const [cls, icone, nome, acao] of botoes) {
+    const btn = el("button", cls);
+    btn.type = "button";
+    btn.innerHTML = icone + "<span>" + nome + "</span>";
+    btn.onclick = acao;
+    barraSelecaoEl.appendChild(btn);
+  }
+  const side = $("sideChats");
+  side.parentElement.insertBefore(barraSelecaoEl, side);
+}
+function renderBarraSelecao() {
+  montarBarraSelecao();
+  barraSelecaoEl.querySelector(".selecao-txt").textContent = S.selected.size + " selecionada(s)";
+  barraSelecaoEl.children[2].disabled = S.selected.size !== 1;
+  barraSelecaoEl.style.display = S.selectMode ? "flex" : "none";
+}
+
+async function apagarSelecionados() {
+  if (!S.selected.size) return;
+  if (!confirm("Apagar " + S.selected.size + " conversa(s)? Essa ação não pode ser desfeita.")) return;
+  for (const id of [...S.selected]) {
+    try {
+      await apiDelete("/api/ia/chats/" + encodeURIComponent(id));
+      S.chats = S.chats.filter(c => c.id !== id);
+      if (S.chatId === id) {
+        S.chatId = null; S.localTitle = ""; S.messages = [];
+        setHash(null); renderMensagens();
+      }
+    } catch (e) {
+      addAviso("Não consegui apagar uma conversa: " + e.message);
+    }
+  }
+  sairSelecao();
+  carregarChats();
+}
+
+async function alternarFixarSelecionados() {
+  const ids = [...S.selected];
+  const novoValor = !ids.every(id => S.chats.find(c => c.id === id)?.pinned);
+  for (const id of ids) {
+    try {
+      await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { pinned: novoValor });
+      const c = S.chats.find(c => c.id === id);
+      if (c) c.pinned = novoValor;
+    } catch (e) {
+      addAviso("Não consegui fixar uma conversa: " + e.message);
+    }
+  }
+  renderLista();
+}
+
+async function renomearSelecionado() {
+  if (S.selected.size !== 1) return;
+  const id = [...S.selected][0];
+  const atual = S.chats.find(c => c.id === id);
+  const novoTitulo = prompt("Novo nome da conversa:", atual?.title || "");
+  if (novoTitulo == null) return;
+  const titulo = novoTitulo.trim().slice(0, 60);
+  if (!titulo) return;
+  try {
+    await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { title: titulo });
+    if (atual) atual.title = titulo;
+    if (S.chatId === id) { S.localTitle = titulo; atualizarTopo(); }
+    sairSelecao();
+  } catch (e) {
+    addAviso("Não consegui renomear: " + e.message);
+  }
+}
+
+function garantirChatNaLista() {
+  if (!S.chatId) return;
+  if (!S.chats.some(c => c.id === S.chatId)) {
+    S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
+  }
+  renderLista();
+  atualizarTopo();
+}
+
+async function carregarChats() {
+  try {
+    const d = await apiGet("/api/ia/chats");
+    S.chats = d.chats || [];
+  } catch {}
+  if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
+    S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
+  }
+  renderLista();
+  atualizarTopo();
+}
+
+async function abrirChat(chatId) {
+  fecharMenu();
+  if (S.sending) {
+    if (chatId !== S.chatId) alert("Aguarde a resposta terminar para trocar de conversa.");
+    setHash(S.chatId);
+    return;
+  }
+  if (chatId === S.chatId && S.messages.length) { setHash(chatId); return; }
+  S.chatId = chatId; S.localTitle = ""; S.messages = [];
+  setHash(chatId);
+  $("messages").replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    try {
+      const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
+      if (S.chatId !== chatId) return;
+      S.messages = d.messages || [];
+      renderMensagens();
+      carregarChats();
+      return;
+    } catch {
+      if (S.chatId !== chatId) return;
+      if (i < 3) await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+  addAviso("Não consegui abrir esta conversa agora. Recarregue a página para tentar de novo.");
+}
+
+function novoChat() {
+  if (S.sending) {
+    fecharMenu(); setHash(S.chatId);
+    alert("Aguarde a resposta terminar.");
+    return;
+  }
+  S.chatId = null; S.localTitle = ""; S.messages = []; limparArquivo();
+  setHash(null);
+  fecharMenu();
+  renderMensagens();
+  carregarChats();
+  carregarSugestoes();
+}
+
+async function carregarUso() {
+  try {
+    const d = await apiGet("/api/ia/usage");
+    $("usageTxt").textContent = `Uso hoje: ${d.usado}/${d.limite} (${d.restante} restantes)`;
+  } catch { $("usageTxt").textContent = ""; }
+}
+
+/* ---------- Arquivo anexado ---------- */
+function mostrarArquivo() {
+  if (!S.pendingFile) return;
+  $("fileChipName").textContent = "📎 " + S.pendingFile.name;
+  $("fileChip").classList.remove("hidden");
+}
+function limparArquivo() {
+  S.pendingFile = null;
+  $("fileChip").classList.add("hidden");
+  $("fileInput").value = "";
+}
+function selecionarArquivo(file) {
+  if (!file) return;
+  if (file.size > MAX_UPLOAD) { alert("Arquivo muito grande (máximo 20 MB)."); $("fileInput").value = ""; return; }
+  S.pendingFile = file;
+  mostrarArquivo();
+}
+async function subirArquivo(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("filename", file.name);
+  fd.append("filetype", file.type || "application/octet-stream");
+  const r = await fetch(`${API}/api/ia/upload?tokenid=${encodeURIComponent(await token())}`, { method: "POST", body: fd });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false || !d.file?.id) throw new Error(d.erro || "Erro " + r.status);
+  return d.file;
+}
+
+/* ---------- Envio (streaming SSE) ---------- */
+const ICONES_FERRAMENTA = {
+  visualizar_arquivo: "👁️", editar_arquivo: "✏️", criar_arquivo: "📝", gerar_imagem: "🖼️",
+  ler_arquivo: "📖", listar_pastas: "📁", executar_codigo: "⚙️", buscar: "🔍",
+  pensar: "💭", pesquisar: "🔎", salvar: "💾", apagar: "🗑️"
+};
+function mostrarFerramenta(tool) {
+  if (!tool) { $("stepsTxt").textContent = ""; return; }
+  const nome = String(tool).trim();
+  const icone = ICONES_FERRAMENTA[nome] || "🔧";
+  $("stepsTxt").textContent = `${icone} ${nome.replace(/_/g, " ")}...`;
+}
+
+async function enviarMensagem() {
+  if (S.sending || S.uploading) return;
+  const msg = $("inputMsg").value.trim();
+  const file = S.pendingFile;
+  if (!msg && !file) return;
+  S.sending = true; fecharMenu(); $("btnSend").disabled = true; $("stepsTxt").textContent = "";
+
+  let fileId;
+  if (file) {
+    S.uploading = true; $("stepsTxt").textContent = "📤 Enviando arquivo para o Workspace...";
+    try {
+      fileId = (await subirArquivo(file)).id;
+    } catch (e) {
+      alert("Erro ao enviar arquivo: " + e.message);
+      S.uploading = false; S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+      return;
+    } finally {
+      S.uploading = false;
+    }
+    $("stepsTxt").textContent = "";
+  }
+
+  if (!S.chatId) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
+
+  addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
+  $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
+  limparArquivo();
+  mostrarDigitando();
+
+  const body = {
+    chatId: S.chatId || undefined,
+    message: msg,
+    fileId: fileId || undefined,
+    mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined
+  };
+
+  try {
+    const tokenid = await token();
+    const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
+      method: "POST", headers: JSON_H, body: JSON.stringify(body)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.erro || "Erro " + resp.status);
+    }
+
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", msgDiv = null, full = "";
+
+    let pendente = false;
+    const agendarPintura = () => {
+      if (pendente) return;
+      pendente = true;
+      requestAnimationFrame(() => {
+        pendente = false;
+        if (msgDiv) {
+          renderConteudoIA(msgDiv, full);
+          $("messages").scrollTop = $("messages").scrollHeight;
+        }
+      });
+    };
+    const appendDelta = (text) => {
+      if (!msgDiv) {
+        removerDigitando();
+        msgDiv = el("div", "ia-msg assistant");
+        $("messages").appendChild(msgDiv);
+      }
+      full += text;
+      agendarPintura();
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const partes = buf.split("\n\n"); buf = partes.pop() || "";
+      for (const p of partes) {
+        let ev = "message", data = "";
+        for (const l of p.split("\n")) {
+          if (l.startsWith("event: ")) ev = l.slice(7).trim();
+          else if (l.startsWith("data: ")) data += (data ? "\n" : "") + l.slice(6);
+        }
+        if (!data) continue;
+        try {
+          const obj = JSON.parse(data);
+          if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
+          else if (ev === "step") {
+            const tool = obj.tool || obj.name || obj.message || obj.step;
+            mostrarFerramenta(tool);
+            mostrarDigitando();
+          }
+          else if (ev === "arte") { removerDigitando(); atualizarArte(obj); }
+          else if (ev === "delta") {
+            if (obj.text.includes("[IMAGE]")) esconderArte();
+            appendDelta(obj.text);
+          }
+          else if (ev === "warn") addAviso(obj.erro);
+          else if (ev === "error") {
+            esconderArte();
+            if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
+            msgDiv = null;
+            addMensagem("assistant", "Erro: " + obj.erro);
+          }
+          else if (ev === "done") {
+            esconderArte();
+            if (obj.tool) mostrarFerramenta(null);
+          }
+        } catch {}
+      }
+    }
+    if (msgDiv) renderConteudoIA(msgDiv, full);
+    if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
+  } catch (e) {
+    addMensagem("assistant", "Erro: " + e.message);
+  } finally {
+    removerDigitando();
+    esconderArte();
+    S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+    carregarChats(); carregarUso();
+  }
+}
+
+/* ---------- Inicialização ---------- */
+montarBarraSelecao();
+barraSelecaoEl.style.display = "none";
+
+onAuthStateChanged(auth, async u => {
+  S.user = u;
+  if (!u) { location.replace(LOGIN_URL); return; }
+  await carregarChats(); await carregarUso();
+  carregarSugestoes();
+  const h = chatIdDaUrl();
+  if (h) await abrirChat(h); else renderMensagens();
+});
+
+window.addEventListener("hashchange", () => {
+  const h = chatIdDaUrl();
+  if (h && h !== S.chatId) abrirChat(h);
+  else if (!h && S.chatId) novoChat();
+});
+
+$("btnMenu").onclick = abrirMenu;
+$("btnCloseMenu").onclick = fecharMenu;
+$("backdrop").onclick = fecharMenu;
+$("btnConnectors").onclick = abrirConectores;
+$("btnCloseConn").onclick = fecharConectores;
+$("connModal").addEventListener("click", e => { if (e.target.id === "connModal") fecharConectores(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (document.getElementById("viewer-react-container")) fecharViewerReact();
+    else { fecharConectores(); fecharMenu(); }
+  }
+});
+
+$("btnNewChat").onclick = novoChat;
+$("btnSend").onclick = enviarMensagem;
+$("btnAttach").onclick = () => $("fileInput").click();
+$("fileInput").addEventListener("change", e => selecionarArquivo(e.target.files[0]));
+$("inputMsg").addEventListener("input", e => {
+  const t = e.target;
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 160) + "px";
+});
+$("inputMsg").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
+});
+$("fileChipRemove").onclick = limparArquivo;
