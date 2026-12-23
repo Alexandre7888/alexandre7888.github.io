@@ -1,4 +1,4 @@
-// app-shell.js v4.11.0 - Kloewa Pay + Configurações da conta + Pop-up de confirmação próprio + Redirecionamento p/ login na Home (desktop e mobile)
+// app-shell.js v4.12.0
 (function () {
   "use strict";
 
@@ -127,6 +127,7 @@
       border: 1px solid #1f2a44; border-radius: 24px; padding: 24px 20px; 
       z-index: 2001; flex-direction: column; align-items: center; 
       box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8); animation: slideUp 0.3s ease; 
+      max-height: 70vh; overflow-y: auto;
     }
     @keyframes slideUp { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
     .app-shell-mobile-modal.open { display: flex; }
@@ -211,23 +212,30 @@
     sys:  '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
     card: '<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
     question: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>'
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>',
+    folder: '<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>',
+    ia: '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>'
   };
 
-  // ⭐ Rotas: pay (Kloewa Pay = página de assinaturas) + account
+  // ⭐ Rotas: pay (Kloewa Pay = página de assinaturas) + account + ia (chat de IA) + workspace
   const ROUTES = {
     home: "/",
     developer: "/developer/",
     notifications: "/notificacoes",
     pay: "/pay",
-    account: "/account"
+    account: "/account",
+    ia: "/workspace/ia/",
+    workspace: "/workspace/"
   };
   const DETECT = {
     home: ["/", "/index.html", "/home"],
     developer: ["/developer", "/developer/", "/developer/index.html", "/dev"],
     notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"],
     pay: ["/pay", "/pay.html"],
-    account: ["/account", "/account/", "/account.html", "/conta", "/configuracoes"]
+    account: ["/account", "/account/", "/account.html", "/conta", "/configuracoes"],
+    // Precisa vir ANTES de "workspace" na checagem de rota, pois /workspace/ia/ também começa com /workspace
+    ia: ["/workspace/ia", "/workspace/ia/", "/workspace/ia/index", "/workspace/ia/index.html"],
+    workspace: ["/workspace", "/workspace/", "/workspace/index", "/workspace/index.html"]
   };
 
   const FIREBASE_CONFIG = {
@@ -356,7 +364,10 @@
 
     _detectView() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
-      for (const [view, paths] of Object.entries(DETECT)) {
+      // "ia" precisa ser checado antes de "workspace", pois /workspace/ia/ também bate com os caminhos de workspace
+      const ordem = ["home", "developer", "notifications", "pay", "account", "ia", "workspace"];
+      for (const view of ordem) {
+        const paths = DETECT[view] || [];
         for (const p of paths) { if (path === (p.replace(/\/+$/, "") || "/")) return view; }
       }
       return "home";
@@ -536,6 +547,8 @@
         </div>
         <nav style="display:flex; flex-direction:column; gap:4px;">
           <button class="app-shell-item" data-view="home"><span class="icon">${ICONS.home}</span><span class="label">Home</span></button>
+          <button class="app-shell-item" data-view="ia"><span class="icon">${ICONS.ia}</span><span class="label">IA Kloewa</span></button>
+          <button class="app-shell-item" data-view="workspace"><span class="icon">${ICONS.folder}</span><span class="label">Workspace</span></button>
           <button class="app-shell-item" data-view="developer"><span class="icon">${ICONS.dev}</span><span class="label">Desenvolvedor</span></button>
           <button class="app-shell-item" data-view="notifications"><span class="icon">${ICONS.bell}</span><span class="label">Notificações</span></button>
           <button class="app-shell-item" data-view="pay"><span class="icon">${ICONS.card}</span><span class="label">Kloewa Pay</span></button>
@@ -605,6 +618,8 @@
         <div class="app-shell-profile-name" id="appShellNameMobile">Carregando...</div>
         <div class="app-shell-profile-email" id="appShellEmailMobile"></div>
 
+        <button class="app-shell-modal-link" id="appShellIaMobile" data-view="ia">${ICONS.ia} IA Kloewa</button>
+        <button class="app-shell-modal-link" id="appShellWorkspaceMobile" data-view="workspace">${ICONS.folder} Workspace</button>
         <button class="app-shell-modal-link" id="appShellPayMobile" data-view="pay">${ICONS.card} Kloewa Pay</button>
         <button class="app-shell-modal-link" id="appShellAccountMobile" data-view="account">${ICONS.settings} Configurações da conta</button>
         
@@ -622,6 +637,8 @@
 
       document.getElementById('appShellBtnLogoutMobile').addEventListener('click', () => this._handleAuthButton());
 
+      document.getElementById('appShellIaMobile').addEventListener('click', () => this._navigateToView('ia'));
+      document.getElementById('appShellWorkspaceMobile').addEventListener('click', () => this._navigateToView('workspace'));
       document.getElementById('appShellPayMobile').addEventListener('click', () => this._navigateToView('pay'));
       document.getElementById('appShellAccountMobile').addEventListener('click', () => this._navigateToView('account'));
 
@@ -681,6 +698,12 @@
           btn.classList.toggle("active", btn.dataset.view === view);
         });
       }
+
+      const iaMobile = document.getElementById('appShellIaMobile');
+      if (iaMobile) iaMobile.classList.toggle("active", view === "ia");
+
+      const workspaceMobile = document.getElementById('appShellWorkspaceMobile');
+      if (workspaceMobile) workspaceMobile.classList.toggle("active", view === "workspace");
 
       const payMobile = document.getElementById('appShellPayMobile');
       if (payMobile) payMobile.classList.toggle("active", view === "pay");
