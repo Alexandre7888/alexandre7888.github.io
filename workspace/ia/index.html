@@ -2,154 +2,79 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kloewa IA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kloewa Workspace</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css">
-
-<!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
-<style>
-  .composer-wrap {
-    margin-bottom: 72px;
-  }
-  /* Faz o menu (drawer) ficar acima da barra do AppShell, e não atrás dela */
-  .backdrop {
-    z-index: 99998 !important;
-  }
-  .drawer {
-    z-index: 99999 !important;
-  }
-</style>
-
-<!-- React + ReactDOM + Babel (compilador JSX) via CDN -->
-<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
-<!-- Viewer React component (carregado como módulo) -->
-<script type="module">
-  import '/workspace/ia/viewer.js';
-</script>
+<script src="https://api.kloewa.ooguy.com/app-shell.js" defer></script>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<script>
-  window.WORKER_URL = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
-</script>
+<aside id="side">
+  <h1>kloewa Drive</h1>
+  <button type="button" id="inicio">Meu Workspace</button>
+  <p>Armazenamento</p>
+  <div class="pbar"><i id="usoBarra"></i></div>
+  <small id="usoTexto">Carregando...</small>
+</aside>
 
-<script src="/app-shell.js"></script>
+<section id="app" class="hidden">
+  <header>
+    <!-- Botão personalizado: ação "home" no AppShell (ou pode ser qualquer ação) -->
+    <button class="ibtn" id="menuBtn" aria-label="Menu" data-app-shell="home">☰</button>
 
-<script>
-  if (typeof AppShell !== "undefined") {
-    try { new AppShell().mount(); } catch (e) { console.error("[kloewa] AppShell.mount():", e.message); }
-  }
-</script>
+    <h2 id="title"></h2>
 
-<div class="app" id="app">
+    <!-- Botão personalizado: abre a IA -->
+    <button class="btn" data-app-shell="ia" title="IA Kloewa">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      IA
+    </button>
 
-  <div class="backdrop" id="backdrop"></div>
+    <button class="btn" id="bNewFolder"></button>
+    <button class="btn pri" id="bUpload"></button>
+    <button class="ibtn" id="bNotif" aria-label="Notificações"><span class="badge hidden" id="badge">0</span></button>
+  </header>
 
-  <!-- Menu hambúrguer: conversas -->
-  <aside class="drawer" id="drawer">
-    <div class="drawer-head">
-      <span class="brand"><span class="ia-dot"></span>Kloewa IA</span>
-      <button class="icon-btn" id="btnCloseMenu" title="Fechar">✕</button>
-    </div>
-    <button class="btn pri new-chat" id="btnNewChat">＋ Nova conversa</button>
-    <div class="drawer-label">Conversas</div>
-    <nav class="chat-list" id="sideChats"></nav>
-    <div class="drawer-foot"><small id="usageTxt">Carregando uso...</small></div>
-  </aside>
-
-  <div class="main">
-    <header class="topbar">
-      <button class="icon-btn" id="btnMenu" title="Menu">
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-      </button>
-      <div class="topbar-title">
-        <span id="chatTitle">Nova conversa</span>
-        <span class="chat-id hidden" id="chatIdTag"></span>
-      </div>
-      <button class="btn" id="btnConnectors">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
-        Conectores
-      </button>
-    </header>
-
-    <div class="ia-messages" id="messages"></div>
-
-    <div class="composer-wrap">
-      <div class="ia-compose">
-        <div class="ia-file-chip hidden" id="fileChip">
-          <span id="fileChipName"></span>
-          <button id="fileChipRemove" title="Remover">×</button>
-        </div>
-        <div class="ia-compose-row">
-          <input type="file" id="fileInput" class="hidden">
-          <button class="attach-btn" id="btnAttach" title="Anexar arquivo">
-            <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          </button>
-          <textarea id="inputMsg" rows="1" placeholder="Pergunte algo à Kloewa IA..."></textarea>
-          <button class="ia-send" id="btnSend" title="Enviar">
-            <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="ia-compose-foot"><small id="stepsTxt"></small></div>
-    </div>
+  <div class="bar"><div class="search" id="searchWrap"><input id="q" class="input" placeholder="Pesquisar no Drive"></div></div>
+  <div class="tools">
+    <button class="btn" id="bOrdem">Nome ↑</button>
+    <button class="btn" id="bVista">Lista</button>
   </div>
+  <main id="grid"></main>
+  <input type="file" id="fileIn" multiple class="hidden">
+</section>
 
-  <!-- Painel de conectores -->
-  <div class="modal" id="connModal">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2>Conectores</h2>
-        <button class="icon-btn" id="btnCloseConn">✕</button>
-      </div>
-      <p class="modal-sub">Conecte a IA aos seus serviços.</p>
-      <div class="conn-list">
-        <div class="conn-card">
-          <div class="conn-ico">📁</div>
-          <div class="conn-info"><strong>Workspace</strong><small>Conectado automaticamente</small></div>
-          <button class="btn pri" disabled>Conectado ✓</button>
-        </div>
-        <div class="conn-card disabled">
-          <div class="conn-ico">▶️</div>
-          <div class="conn-info"><strong>YouTube</strong><small>Em breve</small></div>
-          <button class="btn" disabled>Em breve</button>
-        </div>
-      </div>
-    </div>
+<div id="ctx" class="hidden"></div>
+<div id="toasts"></div>
+<div id="dropOv" class="ov drop hidden">Solte os arquivos para enviar</div>
+
+<div id="remoteUpload" class="remote-upload hidden">
+  <div class="ru-icon"><span class="spin"></span></div>
+  <div class="ru-info">
+    <div class="ru-title">Outro dispositivo está enviando…</div>
+    <div class="ru-file" id="ruFile">—</div>
+    <div class="pbar"><i id="ruBar"></i></div>
+    <div class="ru-pct" id="ruPct">0%</div>
   </div>
-
 </div>
 
-<!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js"></script>
-
-<!-- Script de integração do viewer React -->
-<script type="text/babel" data-presets="react">
-// Componente React que usa o viewer.js (via window.Viewer se existir)
-// ou renderiza um fallback nativo
-(function() {
-  'use strict';
-
-  // Tenta expor o Viewer globalmente para o app.js usar
-  // O viewer.js original pode exportar algo ou expor um global
-  // Vamos verificar se existe um componente React chamado Viewer
-  if (typeof window !== 'undefined') {
-    // Se o viewer.js definiu algo como window.KloewaViewer ou similar
-    // tentamos detectar
-    const possibleNames = ['Viewer', 'FileViewer', 'KloewaViewer', 'viewer'];
-    for (const name of possibleNames) {
-      if (window[name] && typeof window[name] === 'function') {
-        window.__KloewaViewer = window[name];
-        console.log('[Kloewa] Viewer React encontrado:', name);
-        break;
-      }
-    }
+<script type="module" src="script.js"></script>
+<script>
+  function montarAppShell() {
+    if (typeof AppShell === "undefined") return;
+    try {
+      const shell = new AppShell();
+      if (!shell.mounted) shell.mount();
+    } catch (e) { console.error("Erro no AppShell:", e); }
   }
-})();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", montarAppShell, { once: true });
+  } else {
+    montarAppShell();
+  }
 </script>
 </body>
 </html>
