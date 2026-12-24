@@ -434,4 +434,12 @@
   } else {
     init();
   }
+
+  // ---------- API pública (usada pelo botão "IA" do Workspace) ----------
+  window.KloewaIAWidget = {
+    abrir,
+    fechar,
+    toggle: () => (S.aberto ? fechar() : abrir()),
+    getChatId: () => S.chatId
+  };
 })();
