@@ -894,7 +894,11 @@ async function enviarMensagem() {
     chatId: S.chatId || undefined,
     message: msg,
     fileId: fileId || undefined,
-    mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined
+    mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
+    ...(window.__workspaceContext ? {
+      context: window.__workspaceContext.context,
+      metadata: window.__workspaceContext.metadata
+    } : {})
   };
 
   modoParar(true);
@@ -1033,3 +1037,54 @@ $("inputMsg").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
 });
 $("fileChipRemove").onclick = limparArquivo;
+
+/* ============================================================
+   🔧 MODO INCORPORADO (iframe)
+   - Recebe metadados do Workspace via postMessage
+   - Avisa o pai quando estiver pronto / quando o chatId mudar
+   - Ajusta layout quando estiver dentro de iframe
+   ============================================================ */
+(function modoIncorporado() {
+  const emIframe = window.self !== window.top;
+
+  window.__workspaceContext = null;
+
+  function avisarPai(tipo, extra) {
+    if (!emIframe) return;
+    try { window.parent.postMessage({ type: tipo, ...(extra || {}) }, "*"); } catch {}
+  }
+
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (!d || typeof d !== "object") return;
+    if (d.type === "kloewa-ia-context") {
+      window.__workspaceContext = {
+        context: d.context || "workspace",
+        metadata: d.metadata || null
+      };
+    }
+  });
+
+  // avisa o pai quando o chatId mudar
+  const _setHash = setHash;
+  window.setHash = function (id) {
+    _setHash(id);
+    if (id) avisarPai("kloewa-ia-chatId", { chatId: id });
+  };
+
+  if (emIframe) {
+    document.documentElement.classList.add("embedded");
+    const st = document.createElement("style");
+    st.textContent = `
+      html.embedded body { background:#101626; }
+      html.embedded .topbar { display:none; }
+      html.embedded .side { display:none; }
+      html.embedded .ia-wrap { height:100vh; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  onAuthStateChanged(auth, (u) => {
+    if (u) setTimeout(() => avisarPai("kloewa-ia-ready"), 100);
+  });
+})();
