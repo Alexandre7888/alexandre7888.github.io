@@ -18,8 +18,8 @@ const MAX_UPLOAD = 20 * 1024 * 1024;
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
+const EM_IFRAME = window.self !== window.top;
 
-// Ícones SVG (mesmo estilo "line icon" já usado no resto do app: stroke, sem preenchimento)
 const ICONS = {
   pin:      `<svg class="ico" viewBox="0 0 24 24"><path d="M12 17v5M8 7l-3 3h14l-3-3M8 7V3h8v4"/></svg>`,
   edit:     `<svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
@@ -53,6 +53,9 @@ function chatIdDaUrl() { return decodeURIComponent(location.hash.slice(1)) || nu
 function setHash(id) {
   history.replaceState(null, "", location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""));
   atualizarTopo();
+  if (EM_IFRAME && id) {
+    try { window.parent.postMessage({ type: "kloewa-ia-chatId", chatId: id }, "*"); } catch {}
+  }
 }
 function atualizarTopo() {
   const c = S.chats.find(x => x.id === S.chatId);
@@ -67,14 +70,23 @@ function atualizarTopo() {
   }
 }
 
-/* ---------- API (token na query string) ---------- */
-async function token() { return await auth.currentUser.getIdToken(); }
+/* ---------- Aviso ao pai (widget) ---------- */
+function avisarPai(tipo, extra) {
+  if (!EM_IFRAME) return;
+  try { window.parent.postMessage({ type: tipo, ...(extra || {}) }, "*"); } catch {}
+}
+
+/* ---------- API ---------- */
+async function token() {
+  if (!auth.currentUser) throw new Error("Sessão expirada");
+  return await auth.currentUser.getIdToken();
+}
 const JSON_H = { "Content-Type": "application/json" };
 
 async function apiGet(path) {
   const q = new URLSearchParams({ tokenid: await token() });
   const r = await fetch(API + path + "?" + q);
-  const d = await r.json();
+  const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
 }
@@ -319,7 +331,7 @@ function blobAutenticado(url) {
   return cacheBlobs.get(alvo.href);
 }
 
-/* ---------- Viewer React (integração) ---------- */
+/* ---------- Viewer React ---------- */
 let viewerRoot = null;
 
 function abrirViewerReact(url, nome, tipo) {
@@ -570,7 +582,7 @@ function addAviso(text) {
   box.scrollTop = box.scrollHeight;
 }
 
-/* ---------- Chats (menu) ---------- */
+/* ---------- Chats ---------- */
 function renderLista() {
   const side = $("sideChats");
   side.replaceChildren();
@@ -599,7 +611,6 @@ function renderLista() {
     }
     b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
 
-    // Long-press (mouse ou toque) entra no modo de seleção
     let pressTimer = null;
     let longPressAtivado = false;
     const iniciarPress = () => {
@@ -861,6 +872,18 @@ function mostrarContinuar() {
 /* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
   if (S.sending || S.uploading) return;
+
+  // ⭐ Garante sessão ativa antes de qualquer coisa
+  if (!auth.currentUser) {
+    addAviso("Sessão expirada. Faça login novamente.");
+    if (EM_IFRAME) {
+      avisarPai("kloewa-ia-need-login");
+    } else {
+      setTimeout(() => location.replace(LOGIN_URL), 1200);
+    }
+    return;
+  }
+
   const msg = $("inputMsg").value.trim();
   const file = S.pendingFile;
   if (!msg && !file) return;
@@ -998,7 +1021,14 @@ barraSelecaoEl.style.display = "none";
 
 onAuthStateChanged(auth, async u => {
   S.user = u;
-  if (!u) { location.replace(LOGIN_URL); return; }
+  if (!u) {
+    if (EM_IFRAME) {
+      avisarPai("kloewa-ia-need-login");
+    } else {
+      location.replace(LOGIN_URL);
+    }
+    return;
+  }
   await carregarChats(); await carregarUso();
   carregarSugestoes();
   const h = chatIdDaUrl();
@@ -1039,20 +1069,10 @@ $("inputMsg").addEventListener("keydown", e => {
 $("fileChipRemove").onclick = limparArquivo;
 
 /* ============================================================
-   🔧 MODO INCORPORADO (iframe)
-   - Recebe metadados do Workspace via postMessage
-   - Avisa o pai quando estiver pronto / quando o chatId mudar
-   - Ajusta layout quando estiver dentro de iframe
+   🔧 MODO INCORPORADO (iframe) — v2
    ============================================================ */
 (function modoIncorporado() {
-  const emIframe = window.self !== window.top;
-
   window.__workspaceContext = null;
-
-  function avisarPai(tipo, extra) {
-    if (!emIframe) return;
-    try { window.parent.postMessage({ type: tipo, ...(extra || {}) }, "*"); } catch {}
-  }
 
   window.addEventListener("message", (ev) => {
     const d = ev.data;
@@ -1065,14 +1085,7 @@ $("fileChipRemove").onclick = limparArquivo;
     }
   });
 
-  // avisa o pai quando o chatId mudar
-  const _setHash = setHash;
-  window.setHash = function (id) {
-    _setHash(id);
-    if (id) avisarPai("kloewa-ia-chatId", { chatId: id });
-  };
-
-  if (emIframe) {
+  if (EM_IFRAME) {
     document.documentElement.classList.add("embedded");
     const st = document.createElement("style");
     st.textContent = `
@@ -1084,7 +1097,24 @@ $("fileChipRemove").onclick = limparArquivo;
     document.head.appendChild(st);
   }
 
+  let prontoEnviado = false;
+  function marcarPronto() {
+    if (prontoEnviado) return;
+    prontoEnviado = true;
+    avisarPai("kloewa-ia-ready");
+  }
+
   onAuthStateChanged(auth, (u) => {
-    if (u) setTimeout(() => avisarPai("kloewa-ia-ready"), 100);
+    if (u) {
+      marcarPronto();
+      let tentativas = 0;
+      const iv = setInterval(() => {
+        tentativas++;
+        if (tentativas > 10) { clearInterval(iv); return; }
+        avisarPai("kloewa-ia-ready");
+      }, 500);
+    } else if (EM_IFRAME) {
+      avisarPai("kloewa-ia-need-login");
+    }
   });
 })();
