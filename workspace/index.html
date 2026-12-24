@@ -6,14 +6,14 @@
 <title>kloewa Workspace</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
 
-<!-- 🔧 React + ReactDOM Client (UMD) — precisam vir ANTES do widget.js -->
-<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.0/umd/react.production.min.js"></script>
-<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.0/umd/react-dom-client.production.min.js"></script>
+<!-- React + ReactDOM (UMD oficial) — precisam vir ANTES do widget.js -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 
-<!-- AppShell (defer: roda depois do HTML parseado) -->
+<!-- AppShell -->
 <script src="https://api.kloewa.ooguy.com/app-shell.js" defer></script>
 
-<!-- 🔧 Widget de IA — precisa vir DEPOIS do React/ReactDOMClient -->
+<!-- Widget de IA — depois do React -->
 <script src="https://api.kloewa.ooguy.com/workspace/ia/widget.js" defer></script>
 
 <link rel="stylesheet" href="style.css">
@@ -33,7 +33,6 @@
     <button class="ibtn" id="menuBtn" aria-label="Menu">☰</button>
     <h2 id="title"></h2>
 
-    <!-- ⭐ Botão da IA — o clique é tratado por delegação no script.js -->
     <button class="btn" id="bIA" title="IA Kloewa">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
