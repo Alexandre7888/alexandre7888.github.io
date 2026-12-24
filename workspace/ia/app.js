@@ -85,7 +85,14 @@ const JSON_H = { "Content-Type": "application/json" };
 
 async function apiGet(path) {
   const q = new URLSearchParams({ tokenid: await token() });
-  const r = await fetch(API + path + "?" + q);
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
+  let r;
+  try {
+    r = await fetch(API + path + "?" + q, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
@@ -1029,10 +1036,13 @@ onAuthStateChanged(auth, async u => {
     }
     return;
   }
-  await carregarChats(); await carregarUso();
+  // Mostra a tela na hora — não espera o servidor. Se a busca de
+  // conversas/uso travar, a página continua usável e os botões vivos.
+  renderMensagens();
   carregarSugestoes();
   const h = chatIdDaUrl();
-  if (h) await abrirChat(h); else renderMensagens();
+  await Promise.allSettled([carregarChats(), carregarUso()]);
+  if (h) await abrirChat(h);
 });
 
 window.addEventListener("hashchange", () => {
@@ -1281,3 +1291,6 @@ function ndcParar() {
 
 // Atalho para testes e para o futuro botão "Participar do NDC":
 window.__ndc = { iniciar: ndcIniciar, parar: ndcParar, estado: ndcEstado };
+
+// Sinaliza que o módulo carregou e os botões foram ligados.
+window.__kloewaIAReady = true;
