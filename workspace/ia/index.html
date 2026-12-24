@@ -76,7 +76,7 @@
       </button>
     </header>
 
-    <div class="ia-messages" id="messages"></div>
+    <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
 
     <div class="composer-wrap">
       <div class="ia-compose">
@@ -150,21 +150,6 @@
     }
   }
 })();
-</script>
-<script>
-  // Se o app.js não começar (import do Firebase travado, rede lenta),
-  // mostra um botão de recarregar em vez de deixar a tela escura e morta.
-  // Só aparece se a tela estiver MESMO vazia: se o app já renderizou
-  // (mensagens na tela), não apaga nada — o vigia só vale para a tela morta.
-  setTimeout(function () {
-    if (window.__kloewaIAReady) return;
-    var box = document.getElementById("messages");
-    if (!box || box.children.length > 0) return;
-    box.innerHTML = '<div style="padding:40px 20px;text-align:center;color:#d6e2ff">'
-      + '<h2 style="margin-bottom:8px">A IA está demorando para abrir…</h2>'
-      + '<p style="opacity:.8;margin-bottom:16px">Pode ser a conexão. Toque para tentar de novo.</p>'
-      + '<button onclick="location.reload()" style="padding:12px 24px;border-radius:12px;border:0;background:#6c9dff;color:#fff;font-size:1rem">Recarregar</button></div>';
-  }, 20000);
 </script>
 </body>
 </html>
