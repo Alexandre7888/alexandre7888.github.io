@@ -3,6 +3,7 @@
 
   const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
   const LOGIN_URL = "https://kloewa.ooguy.com/";
+  const MAX_PAGE_TEXT = 8000; // mesmo limite aceito pelo worker (MAX_PAGE_CONTEXT)
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
     authDomain: "html-15e80.firebaseapp.com",
@@ -18,7 +19,8 @@
     auth: null,
     user: null,
     aberto: false,
-    chatId: null,
+    chatId: null,          // sempre o chat fixo "Gerenciamento do Workspace" deste usuário
+    sincronizado: false,   // já criou/obteve o chatId nesta sessão?
     chats: [],
     messages: [],
     sending: false,
@@ -30,8 +32,7 @@
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
   };
 
   function el(tag, attrs, kids) {
@@ -164,14 +165,12 @@
     const panel = el("div", { id: "kiaPanel" });
 
     const head = el("div", { class: "kia-head" }, [
-      el("h3", {}, [el("span", { class: "kia-dot" }), "Kloewa IA"]),
+      el("h3", {}, [el("span", { class: "kia-dot" }), "Gerenciamento do Workspace"]),
       el("div", {}, [
-        el("button", { title: "Nova conversa", onclick: () => novoChat() }, []),
         el("button", { title: "Fechar", onclick: () => fechar() }, [])
       ])
     ]);
-    head.querySelectorAll("button")[0].innerHTML = IC.plus;
-    head.querySelectorAll("button")[1].innerHTML = IC.close;
+    head.querySelectorAll("button")[0].innerHTML = IC.close;
 
     const body = el("div", { class: "kia-body", id: "kiaBody" });
     const compose = el("div", { class: "kia-compose" }, [
@@ -180,7 +179,7 @@
         el("button", { onclick: () => { S.pendingFile = null; document.getElementById("kiaFileChip").style.display = "none"; } }, "×")
       ]),
       el("div", { class: "kia-compose-row" }, [
-        el("textarea", { id: "kiaInput", rows: "1", placeholder: "Pergunte algo à Kloewa IA..." }),
+        el("textarea", { id: "kiaInput", rows: "1", placeholder: "Pergunte algo sobre o seu workspace..." }),
         el("button", { class: "kia-send", id: "kiaSend", title: "Enviar" }, [])
       ])
     ]);
@@ -213,7 +212,7 @@
       S.auth = getAuth(app);
       onAuthStateChanged(S.auth, (u) => {
         S.user = u;
-        if (u && S.aberto) carregarChats();
+        if (u && S.aberto) abrirFluxoCompleto();
       });
     } catch (e) { console.warn("[widget-ia] firebase:", e && e.message); }
   }
@@ -231,11 +230,36 @@
     if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
     return d;
   }
-  async function apiPost(path, body) {
-    const r = await fetch(API + path, { method: "POST", headers: JSON_H, body: JSON.stringify({ tokenid: await token(), ...body }) });
-    const d = await r.json();
-    if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
-    return d;
+
+  // ---------- Texto da página (contexto enviado para a IA) ----------
+  function textoDaPagina() {
+    try {
+      const clone = document.body.cloneNode(true);
+      clone.querySelectorAll("#kiaFab, #kiaPanel").forEach(e => e.remove());
+      const txt = (clone.innerText || clone.textContent || "").replace(/\s+/g, " ").trim();
+      return txt.slice(0, MAX_PAGE_TEXT);
+    } catch (e) {
+      return "";
+    }
+  }
+
+  // ---------- Cria/obtém o chat fixo "Gerenciamento do Workspace" + manda o texto da página ----------
+  async function sincronizarChat() {
+    try {
+      const tokenid = await token();
+      const r = await fetch(`${API}/api/ia/workspace-chat?tokenid=${encodeURIComponent(tokenid)}`, {
+        method: "POST",
+        headers: JSON_H,
+        body: JSON.stringify({ pageUrl: location.href, pageText: textoDaPagina() })
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || !d.ok) return null;
+      S.chatId = d.chatId;
+      S.sincronizado = true;
+      return d.chatId;
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---------- Renderização ----------
@@ -246,7 +270,7 @@
       box.appendChild(el("div", { class: "kia-empty" }, [
         el("strong", {}, "Kloewa IA"),
         el("br"),
-        "Pergunte algo ou envie uma imagem/PDF."
+        "Já sei do que trata esta página. Pergunte algo sobre o seu workspace."
       ]));
       return;
     }
@@ -272,31 +296,33 @@
   }
 
   // ---------- Ações ----------
+  async function abrirFluxoCompleto() {
+    await sincronizarChat();
+    await carregarHistorico();
+    carregarUso();
+    renderMensagens();
+  }
+
   function abrir() {
     S.aberto = true;
     document.getElementById("kiaPanel").classList.add("open");
     if (S.auth && S.auth.currentUser) {
-      carregarChats();
-      carregarUso();
-      renderMensagens();
+      abrirFluxoCompleto();
+    } else {
+      window.open(LOGIN_URL, "_blank", "noopener,noreferrer");
     }
   }
   function fechar() {
     S.aberto = false;
     document.getElementById("kiaPanel").classList.remove("open");
   }
-  function novoChat() {
-    S.chatId = null;
-    S.messages = [];
-    S.pendingFile = null;
-    document.getElementById("kiaFileChip").style.display = "none";
-    renderMensagens();
-  }
 
-  async function carregarChats() {
+  async function carregarHistorico() {
+    if (!S.chatId) return;
     try {
-      const d = await apiGet("/api/ia/chats");
-      S.chats = d.chats || [];
+      const d = await apiGet(`/api/ia/chats/${encodeURIComponent(S.chatId)}`);
+      const msgs = (d && d.chat && d.chat.messages) || d.messages || [];
+      S.messages = msgs.map(m => ({ role: m.role, content: m.content, ts: m.ts }));
     } catch {}
   }
 
@@ -307,11 +333,19 @@
     } catch {}
   }
 
+  // Reenvia o texto da página (mantém a IA sincronizada) quando a aba volta a ficar visível
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && S.auth && S.auth.currentUser) sincronizarChat();
+  });
+
   // ---------- Envio ----------
   async function enviar() {
     if (S.sending) return;
     const msg = document.getElementById("kiaInput").value.trim();
     if (!msg && !S.pendingFile) return;
+
+    // Garante que já existe o chat fixo (ex.: usuário digitou antes de abrir o painel)
+    if (!S.sincronizado) await sincronizarChat();
 
     S.sending = true;
     document.getElementById("kiaSend").disabled = true;
@@ -326,9 +360,9 @@
     const body = {
       chatId: S.chatId || undefined,
       message: msg,
-      fileId: file?.id || undefined,
-      fileType: file?.type || undefined,
-      fileName: file?.name || undefined
+      fileId: file && file.id || undefined,
+      fileType: file && file.type || undefined,
+      fileName: file && file.name || undefined
     };
 
     try {
