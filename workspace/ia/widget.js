@@ -1,9 +1,14 @@
+// widget.js — Kloewa IA Widget (React 18, UMD, sem build)
+// Expõe window.KloewaIAWidget.{abrir, fechar, toggle, getChatId}
+// Requer: react, react-dom/client (via CDN ou já carregados na página)
 (function () {
   "use strict";
 
   const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
   const LOGIN_URL = "https://kloewa.ooguy.com/";
   const MAX_PAGE_TEXT = 8000;
+
+  // ---------- Firebase (mesma config do Workspace) ----------
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
     authDomain: "html-15e80.firebaseapp.com",
@@ -14,245 +19,41 @@
     appId: "1:1068148640439:web:1ac651348e624f6be41b32"
   };
 
-  // ---------- Estado ----------
+  // ---------- Estado global (fora do React, pra sobreviver a re-renders) ----------
   const S = {
     auth: null,
     user: null,
     aberto: false,
     chatId: null,
     sincronizado: false,
-    chats: [],
     messages: [],
     sending: false,
     pendingFile: null,
-    fbReady: false        // 🔧 novo: indica se o Firebase já inicializou
+    usage: null,
+    root: null,
+    container: null,
+    listeners: new Set()
   };
 
-  // ---------- Ícones ----------
-  const IC = {
-    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
-    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
-    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
-  };
+  function notificar() { S.listeners.forEach(fn => { try { fn(); } catch {} }); }
+  function subscribe(fn) { S.listeners.add(fn); return () => S.listeners.delete(fn); }
 
-  function el(tag, attrs, kids) {
-    const e = document.createElement(tag);
-    if (attrs) {
-      Object.keys(attrs).forEach(k => {
-        if (k === "class") e.className = attrs[k];
-        else if (k === "style") e.setAttribute("style", attrs[k]);
-        else if (k.startsWith("on") && typeof attrs[k] === "function") {
-          e.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
-        } else e.setAttribute(k, attrs[k]);
-      });
-    }
-    (kids || []).forEach(k => {
-      if (k == null) return;
-      e.appendChild(typeof k === "string" ? document.createTextNode(k) : k);
-    });
-    return e;
-  }
-
-  // ---------- CSS ----------
-  function injetarCss() {
-    if (document.getElementById("kloewa-widget-ia-css")) return;
-    const css = `
-      #kiaFab {
-        position: fixed; bottom: 24px; right: 24px; width: 56px; height: 56px;
-        border-radius: 50%; border: none; cursor: pointer; z-index: 10002;
-        background: linear-gradient(135deg, var(--accent, #4f8cff), var(--accent-2, #7aa8ff));
-        color: #fff; display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 8px 24px rgba(79,140,255,.45);
-        transition: transform .2s;
-      }
-      #kiaFab:hover { transform: scale(1.06); }
-      #kiaFab svg { width: 26px; height: 26px; }
-      #kiaPanel {
-        position: fixed; bottom: 92px; right: 24px;
-        width: 380px; max-width: calc(100vw - 24px);
-        height: 560px; max-height: calc(100vh - 120px);
-        background: var(--surface, #101626); color: var(--text, #e8eef8);
-        border: 1px solid var(--border, #1f2a44); border-radius: 16px;
-        z-index: 10002; display: none; flex-direction: column;
-        box-shadow: 0 16px 48px rgba(0,0,0,.6); overflow: hidden;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-      }
-      #kiaPanel.open { display: flex; }
-      .kia-head {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 12px 14px; background: var(--surface-2, #151c30);
-        border-bottom: 1px solid var(--border, #1f2a44);
-      }
-      .kia-head h3 { font-size: .95rem; display: flex; align-items: center; gap: 8px; margin: 0; }
-      .kia-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }
-      .kia-dot.off { background: #ef4444; }
-      .kia-head button {
-        background: transparent; border: none; color: var(--text-2, #8fa0bd);
-        cursor: pointer; padding: 4px; border-radius: 6px; display: flex;
-      }
-      .kia-head button:hover { background: var(--surface, #101626); color: var(--text, #e8eef8); }
-      .kia-head svg { width: 18px; height: 18px; }
-      .kia-body {
-        flex: 1; overflow-y: auto; padding: 14px; display: flex;
-        flex-direction: column; gap: 10px;
-      }
-      .kia-msg {
-        max-width: 85%; padding: 10px 12px; border-radius: 12px;
-        font-size: .88rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
-      }
-      .kia-msg.user {
-        align-self: flex-end; background: var(--accent, #4f8cff); color: #fff;
-        border-bottom-right-radius: 4px;
-      }
-      .kia-msg.assistant {
-        align-self: flex-start; background: var(--surface-2, #151c30);
-        border: 1px solid var(--border, #1f2a44); border-bottom-left-radius: 4px;
-      }
-      .kia-msg.step {
-        align-self: flex-start; background: transparent;
-        border: 1px dashed var(--border, #1f2a44); color: var(--text-2, #8fa0bd);
-        font-size: .78rem; padding: 4px 10px;
-      }
-      .kia-empty {
-        text-align: center; color: var(--text-2, #8fa0bd); font-size: .85rem;
-        padding: 30px 10px; line-height: 1.6;
-      }
-      .kia-empty button {
-        margin-top: 12px; padding: 8px 16px; border-radius: 8px; border: none;
-        background: var(--accent, #4f8cff); color: #fff; cursor: pointer;
-        font: inherit; font-size: .85rem;
-      }
-      .kia-compose {
-        border-top: 1px solid var(--border, #1f2a44);
-        background: var(--surface-2, #151c30);
-        padding: 10px; display: flex; flex-direction: column; gap: 6px;
-      }
-      .kia-compose textarea {
-        flex: 1; resize: none; min-height: 38px; max-height: 120px;
-        padding: 9px 12px; border-radius: 10px;
-        background: var(--bg-1, #0a0e1a); border: 1px solid var(--border, #1f2a44);
-        color: var(--text, #e8eef8); font: inherit; font-size: .88rem; outline: none;
-      }
-      .kia-compose textarea:focus { border-color: var(--accent, #4f8cff); }
-      .kia-compose-row { display: flex; gap: 8px; align-items: flex-end; }
-      .kia-send {
-        width: 40px; height: 40px; border-radius: 10px; border: none;
-        background: var(--accent, #4f8cff); color: #fff; cursor: pointer;
-        display: flex; align-items: center; justify-content: center;
-      }
-      .kia-send:disabled { opacity: .5; cursor: not-allowed; }
-      .kia-send svg { width: 18px; height: 18px; }
-      .kia-file-chip {
-        display: inline-flex; align-items: center; gap: 6px;
-        padding: 4px 8px; border-radius: 8px;
-        background: rgba(79,140,255,.15); color: var(--accent-2, #7aa8ff);
-        font-size: .75rem; align-self: flex-start;
-      }
-      .kia-file-chip button {
-        background: none; border: none; color: inherit; cursor: pointer; padding: 0;
-      }
-      .kia-foot {
-        padding: 6px 12px; border-top: 1px solid var(--border, #1f2a44);
-        font-size: .7rem; color: var(--text-2, #8fa0bd);
-        display: flex; justify-content: space-between;
-      }
-    `;
-    const style = document.createElement("style");
-    style.id = "kloewa-widget-ia-css";
-    style.textContent = css;
-    document.head.appendChild(style);
-  }
-
-  // ---------- UI ----------
-  function criarUi() {
-    if (document.getElementById("kiaFab")) return; // 🔧 evita duplicar
-    injetarCss();
-
-    // 🔧 FAB com handler direto no addEventListener (mais confiável que onclick)
-    const fab = el("button", { id: "kiaFab", title: "IA Kloewa", type: "button" });
-    fab.innerHTML = IC.chat;
-    fab.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      toggle();
-    });
-
-    const panel = el("div", { id: "kiaPanel" });
-
-    const closeBtn = el("button", { title: "Fechar", type: "button" });
-    closeBtn.innerHTML = IC.close;
-    closeBtn.addEventListener("click", (e) => { e.preventDefault(); fechar(); });
-
-    const head = el("div", { class: "kia-head" }, [
-      el("h3", {}, [el("span", { class: "kia-dot off", id: "kiaDot" }), "Gerenciamento do Workspace"]),
-      closeBtn
-    ]);
-
-    const body = el("div", { class: "kia-body", id: "kiaBody" });
-
-    const fileChip = el("div", { class: "kia-file-chip", id: "kiaFileChip", style: "display:none" }, [
-      el("span", { id: "kiaFileName" }),
-      el("button", { type: "button", onclick: () => {
-        S.pendingFile = null;
-        document.getElementById("kiaFileChip").style.display = "none";
-      }}, "×")
-    ]);
-
-    const input = el("textarea", { id: "kiaInput", rows: "1", placeholder: "Pergunte algo sobre o seu workspace..." });
-    const sendBtn = el("button", { class: "kia-send", id: "kiaSend", title: "Enviar", type: "button" });
-    sendBtn.innerHTML = IC.send;
-
-    const compose = el("div", { class: "kia-compose" }, [
-      fileChip,
-      el("div", { class: "kia-compose-row" }, [input, sendBtn])
-    ]);
-
-    const foot = el("div", { class: "kia-foot" }, [
-      el("small", { id: "kiaUsage" }),
-      el("small", { id: "kiaSteps" })
-    ]);
-
-    panel.append(head, body, compose, foot);
-    document.body.append(fab, panel);
-
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); }
-    });
-    sendBtn.addEventListener("click", (e) => { e.preventDefault(); enviar(); });
-
-    return { fab, panel, body };
-  }
-
-  // ---------- Firebase ----------
+  // ---------- Firebase init ----------
   async function initFirebase() {
     try {
-      const { initializeApp, getApps } = await import("https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js");
-      const { getAuth, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js");
+      const { initializeApp, getApps } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+      const { getAuth, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
       const app = (getApps && getApps().length) ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
       S.auth = getAuth(app);
-      S.fbReady = true;
       onAuthStateChanged(S.auth, (u) => {
         S.user = u;
-        atualizarStatus();
-        // 🔧 se o painel já estava aberto quando o login caiu, recarrega o fluxo
+        notificar();
         if (u && S.aberto) abrirFluxoCompleto();
-        // 🔧 se deslogou com painel aberto, redesenha o estado "não logado"
-        if (!u && S.aberto) renderMensagens();
+        if (!u && S.aberto) { S.messages = []; S.chatId = null; S.sincronizado = false; notificar(); }
       });
     } catch (e) {
       console.warn("[widget-ia] firebase:", e && e.message);
-      S.fbReady = true; // marca como "pronto" mesmo com falha, p/ não travar UI
-      atualizarStatus();
     }
-  }
-
-  function atualizarStatus() {
-    const dot = document.getElementById("kiaDot");
-    if (!dot) return;
-    const logado = !!(S.auth && S.auth.currentUser);
-    dot.classList.toggle("off", !logado);
-    dot.title = logado ? "Conectado" : "Não autenticado";
   }
 
   async function token() {
@@ -273,109 +74,25 @@
   function textoDaPagina() {
     try {
       const clone = document.body.cloneNode(true);
-      clone.querySelectorAll("#kiaFab, #kiaPanel").forEach(e => e.remove());
+      clone.querySelectorAll("#kiaFab, #kiaPanel, #kloewa-ia-root").forEach(e => e.remove());
       const txt = (clone.innerText || clone.textContent || "").replace(/\s+/g, " ").trim();
       return txt.slice(0, MAX_PAGE_TEXT);
-    } catch (e) { return ""; }
+    } catch { return ""; }
   }
 
-  // ---------- Sync do chat fixo ----------
+  // ---------- Chat fixo ----------
   async function sincronizarChat() {
     try {
       const tokenid = await token();
       const r = await fetch(`${API}/api/ia/workspace-chat?tokenid=${encodeURIComponent(tokenid)}`, {
-        method: "POST",
-        headers: JSON_H,
+        method: "POST", headers: JSON_H,
         body: JSON.stringify({ pageUrl: location.href, pageText: textoDaPagina() })
       });
       const d = await r.json().catch(() => null);
       if (!r.ok || !d || !d.ok) return null;
-      S.chatId = d.chatId;
-      S.sincronizado = true;
+      S.chatId = d.chatId; S.sincronizado = true;
       return d.chatId;
-    } catch (e) { return null; }
-  }
-
-  // ---------- Renderização ----------
-  function renderMensagens() {
-    const box = document.getElementById("kiaBody");
-    if (!box) return;
-    box.replaceChildren();
-
-    // 🔧 se não estiver logado, mostra CTA de login dentro do painel (em vez de abrir aba)
-    const logado = !!(S.auth && S.auth.currentUser);
-    if (!logado) {
-      const btn = el("button", { type: "button" }, "Fazer login");
-      btn.addEventListener("click", () => {
-        window.open(LOGIN_URL, "_blank", "noopener,noreferrer");
-      });
-      box.appendChild(el("div", { class: "kia-empty" }, [
-        el("strong", {}, "Você não está conectado"),
-        el("br"),
-        "Faça login na sua conta Kloewa para conversar com a IA.",
-        el("br"),
-        btn
-      ]));
-      return;
-    }
-
-    if (!S.messages.length) {
-      box.appendChild(el("div", { class: "kia-empty" }, [
-        el("strong", {}, "Kloewa IA"),
-        el("br"),
-        "Já sei do que trata esta página. Pergunte algo sobre o seu workspace."
-      ]));
-      return;
-    }
-    for (const m of S.messages) {
-      const div = el("div", { class: "kia-msg " + (m.role === "user" ? "user" : "assistant") });
-      div.textContent = m.content || "";
-      box.appendChild(div);
-    }
-    box.scrollTop = box.scrollHeight;
-  }
-
-  function addMensagem(role, content) {
-    S.messages.push({ role, content, ts: Date.now() });
-    renderMensagens();
-  }
-
-  function addStep(text) {
-    const box = document.getElementById("kiaBody");
-    if (!box) return;
-    const d = el("div", { class: "kia-msg step" });
-    d.textContent = "⏳ " + text;
-    box.appendChild(d);
-    box.scrollTop = box.scrollHeight;
-  }
-
-  // ---------- Ações ----------
-  async function abrirFluxoCompleto() {
-    if (!(S.auth && S.auth.currentUser)) return;
-    await sincronizarChat();
-    await carregarHistorico();
-    carregarUso();
-    renderMensagens();
-  }
-
-  // 🔧 abrir() NUNCA mais depende de login para mostrar o painel
-  function abrir() {
-    S.aberto = true;
-    document.getElementById("kiaPanel").classList.add("open");
-    atualizarStatus();
-    renderMensagens(); // mostra estado atual (logado ou não) imediatamente
-    if (S.auth && S.auth.currentUser) {
-      abrirFluxoCompleto();
-    }
-  }
-
-  function fechar() {
-    S.aberto = false;
-    document.getElementById("kiaPanel").classList.remove("open");
-  }
-
-  function toggle() {
-    if (S.aberto) fechar(); else abrir();
+    } catch { return null; }
   }
 
   async function carregarHistorico() {
@@ -384,58 +101,46 @@
       const d = await apiGet(`/api/ia/chats/${encodeURIComponent(S.chatId)}`);
       const msgs = (d && d.chat && d.chat.messages) || d.messages || [];
       S.messages = msgs.map(m => ({ role: m.role, content: m.content, ts: m.ts }));
-    } catch (e) {}
+      notificar();
+    } catch {}
   }
 
   async function carregarUso() {
     try {
-      const d = await apiGet("/api/ia/usage");
-      const u = document.getElementById("kiaUsage");
-      if (u) u.textContent = `Uso: ${d.usado}/${d.limite}`;
-    } catch (e) {}
+      S.usage = await apiGet("/api/ia/usage");
+      notificar();
+    } catch {}
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && S.auth && S.auth.currentUser) sincronizarChat();
-  });
+  async function abrirFluxoCompleto() {
+    if (!(S.auth && S.auth.currentUser)) return;
+    await sincronizarChat();
+    await carregarHistorico();
+    carregarUso();
+  }
 
-  // ---------- Envio ----------
-  async function enviar() {
+  // ---------- Envio (streaming SSE) ----------
+  async function enviarMensagem(msg) {
     if (S.sending) return;
-    const input = document.getElementById("kiaInput");
-    const msg = input.value.trim();
-    if (!msg && !S.pendingFile) return;
-
-    if (!(S.auth && S.auth.currentUser)) {
-      renderMensagens();
-      return;
-    }
-
+    msg = (msg || "").trim();
+    if (!msg) return;
+    if (!(S.auth && S.auth.currentUser)) { notificar(); return; }
     if (!S.sincronizado) await sincronizarChat();
 
     S.sending = true;
-    document.getElementById("kiaSend").disabled = true;
-    document.getElementById("kiaSteps").textContent = "Pensando...";
+    S.messages.push({ role: "user", content: msg, ts: Date.now() });
+    notificar();
 
-    const file = S.pendingFile;
-    addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""));
-    input.value = "";
-    S.pendingFile = null;
-    const chip = document.getElementById("kiaFileChip");
-    if (chip) chip.style.display = "none";
-
-    const body = {
-      chatId: S.chatId || undefined,
-      message: msg,
-      fileId: file && file.id || undefined,
-      fileType: file && file.type || undefined,
-      fileName: file && file.name || undefined
-    };
+    // mensagem placeholder da IA
+    const aiMsg = { role: "assistant", content: "", ts: Date.now() };
+    S.messages.push(aiMsg);
+    notificar();
 
     try {
       const tokenid = await token();
       const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
-        method: "POST", headers: JSON_H, body: JSON.stringify(body)
+        method: "POST", headers: JSON_H,
+        body: JSON.stringify({ chatId: S.chatId || undefined, message: msg })
       });
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
@@ -444,18 +149,7 @@
 
       const reader = resp.body.getReader();
       const dec = new TextDecoder();
-      let buf = "", msgDiv = null, full = "";
-
-      const appendDelta = (text) => {
-        if (!msgDiv) {
-          msgDiv = el("div", { class: "kia-msg assistant" });
-          document.getElementById("kiaBody").appendChild(msgDiv);
-        }
-        full += text;
-        msgDiv.textContent = full;
-        const box = document.getElementById("kiaBody");
-        box.scrollTop = box.scrollHeight;
-      };
+      let buf = "";
 
       while (true) {
         const { done, value } = await reader.read();
@@ -474,42 +168,189 @@
           try {
             const obj = JSON.parse(data);
             if (ev === "chatId") S.chatId = obj.chatId;
-            else if (ev === "step") addStep(obj.text);
-            else if (ev === "delta") appendDelta(obj.text);
-            else if (ev === "error") addMensagem("assistant", "Erro: " + obj.erro);
-          } catch (e) {}
+            else if (ev === "delta") { aiMsg.content += obj.text; notificar(); }
+            else if (ev === "error") { aiMsg.content += "\n\n[Erro: " + obj.erro + "]"; notificar(); }
+          } catch {}
         }
       }
-      if (full) S.messages.push({ role: "assistant", content: full, ts: Date.now() });
     } catch (e) {
-      addMensagem("assistant", "Erro: " + e.message);
+      aiMsg.content = "Erro: " + (e.message || "desconhecido");
+      notificar();
     } finally {
       S.sending = false;
-      document.getElementById("kiaSend").disabled = false;
-      document.getElementById("kiaSteps").textContent = "";
+      notificar();
       carregarUso();
     }
   }
 
-  // ---------- Inicialização ----------
-  async function init() {
-    criarUi();
-    renderMensagens();   // 🔧 desenha estado inicial (não logado) antes mesmo do Firebase
-    await initFirebase();
-    atualizarStatus();
+  // ============================================================
+  // COMPONENTES REACT (sem JSX — usando React.createElement)
+  // ============================================================
+  const React = window.React;
+  const ReactDOMClient = window.ReactDOMClient;
+  if (!React || !ReactDOMClient) {
+    console.error("[widget-ia] React/ReactDOMClient não carregados. Adicione os CDNs antes deste script.");
+    return;
+  }
+  const h = React.createElement;
+
+  function Bolinha() {
+    return h("span", { className: "kia-dot" + (S.user ? "" : " off") });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init, { once: true });
-  } else {
-    init();
+  function Mensagem({ m }) {
+    return h("div", { className: "kia-msg " + (m.role === "user" ? "user" : "assistant") }, m.content || "");
+  }
+
+  function Corpo() {
+    const [tick, setTick] = React.useState(0);
+    React.useEffect(() => subscribe(() => setTick(t => t + 1)), []);
+
+    if (!S.user) {
+      return h("div", { className: "kia-empty" },
+        h("strong", null, "Você não está conectado"),
+        h("br"),
+        "Faça login na sua conta Kloewa para conversar com a IA.",
+        h("br"),
+        h("button", { type: "button", onClick: () => window.open(LOGIN_URL, "_blank", "noopener,noreferrer") }, "Fazer login")
+      );
+    }
+
+    if (!S.messages.length) {
+      return h("div", { className: "kia-empty" },
+        h("strong", null, "Kloewa IA"),
+        h("br"),
+        "Já sei do que trata esta página. Pergunte algo sobre o seu workspace."
+      );
+    }
+
+    return S.messages.map((m, i) => h(Mensagem, { key: i, m }));
+  }
+
+  function Painel() {
+    const [tick, setTick] = React.useState(0);
+    const [input, setInput] = React.useState("");
+    React.useEffect(() => subscribe(() => setTick(t => t + 1)), []);
+
+    const onKeyDown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        const v = input.trim();
+        if (v) { enviarMensagem(v); setInput(""); }
+      }
+    };
+
+    const onClickSend = () => {
+      const v = input.trim();
+      if (v) { enviarMensagem(v); setInput(""); }
+    };
+
+    return h("div", { id: "kiaPanel", className: S.aberto ? "open" : "" },
+      h("div", { className: "kia-head" },
+        h("h3", null, h(Bolinha), "Gerenciamento do Workspace"),
+        h("button", { type: "button", title: "Fechar", onClick: fechar }, "✕")
+      ),
+      h("div", { className: "kia-body", id: "kiaBody" }, h(Corpo)),
+      h("div", { className: "kia-compose" },
+        h("div", { className: "kia-compose-row" },
+          h("textarea", {
+            id: "kiaInput", rows: 1,
+            placeholder: "Pergunte algo sobre o seu workspace...",
+            value: input,
+            onChange: e => setInput(e.target.value),
+            onKeyDown
+          }),
+          h("button", {
+            className: "kia-send", id: "kiaSend", type: "button",
+            disabled: S.sending,
+            onClick: onClickSend
+          }, S.sending ? "…" : "↑")
+        )
+      ),
+      h("div", { className: "kia-foot" },
+        h("small", { id: "kiaUsage" }, S.usage ? `Uso: ${S.usage.usado}/${S.usage.limite}` : ""),
+        h("small", { id: "kiaSteps" }, S.sending ? "Pensando..." : "")
+      )
+    );
+  }
+
+  function Fab() {
+    return h("button", {
+      id: "kiaFab", title: "IA Kloewa", type: "button",
+      onClick: toggle
+    }, "💬");
+  }
+
+  function App() {
+    return h(React.Fragment, null, h(Fab), h(Painel));
+  }
+
+  // ---------- CSS ----------
+  function injetarCss() {
+    if (document.getElementById("kloewa-widget-ia-css")) return;
+    const css = `
+      #kiaFab { position: fixed; bottom: 24px; right: 24px; width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer; z-index: 10002; background: linear-gradient(135deg, #4f8cff, #7aa8ff); color: #fff; font-size: 24px; box-shadow: 0 8px 24px rgba(79,140,255,.45); transition: transform .2s; }
+      #kiaFab:hover { transform: scale(1.06); }
+      #kiaPanel { position: fixed; bottom: 92px; right: 24px; width: 380px; max-width: calc(100vw - 24px); height: 560px; max-height: calc(100vh - 120px); background: #101626; color: #e8eef8; border: 1px solid #1f2a44; border-radius: 16px; z-index: 10002; display: none; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,.6); overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; }
+      #kiaPanel.open { display: flex; }
+      .kia-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: #151c30; border-bottom: 1px solid #1f2a44; }
+      .kia-head h3 { font-size: .95rem; display: flex; align-items: center; gap: 8px; margin: 0; }
+      .kia-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }
+      .kia-dot.off { background: #ef4444; }
+      .kia-head button { background: transparent; border: none; color: #8fa0bd; cursor: pointer; padding: 4px; border-radius: 6px; }
+      .kia-head button:hover { background: #101626; color: #e8eef8; }
+      .kia-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+      .kia-msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; font-size: .88rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+      .kia-msg.user { align-self: flex-end; background: #4f8cff; color: #fff; border-bottom-right-radius: 4px; }
+      .kia-msg.assistant { align-self: flex-start; background: #151c30; border: 1px solid #1f2a44; border-bottom-left-radius: 4px; }
+      .kia-empty { text-align: center; color: #8fa0bd; font-size: .85rem; padding: 30px 10px; line-height: 1.6; }
+      .kia-empty button { margin-top: 12px; padding: 8px 16px; border-radius: 8px; border: none; background: #4f8cff; color: #fff; cursor: pointer; font: inherit; font-size: .85rem; }
+      .kia-compose { border-top: 1px solid #1f2a44; background: #151c30; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+      .kia-compose-row { display: flex; gap: 8px; align-items: flex-end; }
+      .kia-compose textarea { flex: 1; resize: none; min-height: 38px; max-height: 120px; padding: 9px 12px; border-radius: 10px; background: #0a0e1a; border: 1px solid #1f2a44; color: #e8eef8; font: inherit; font-size: .88rem; outline: none; }
+      .kia-compose textarea:focus { border-color: #4f8cff; }
+      .kia-send { width: 40px; height: 40px; border-radius: 10px; border: none; background: #4f8cff; color: #fff; cursor: pointer; font-size: 18px; }
+      .kia-send:disabled { opacity: .5; cursor: not-allowed; }
+      .kia-foot { padding: 6px 12px; border-top: 1px solid #1f2a44; font-size: .7rem; color: #8fa0bd; display: flex; justify-content: space-between; }
+    `;
+    const style = document.createElement("style");
+    style.id = "kloewa-widget-ia-css";
+    style.textContent = css;
+    document.head.appendChild(style);
+  }
+
+  // ---------- Montagem React ----------
+  function montar() {
+    if (S.root) return;
+    injetarCss();
+    S.container = document.createElement("div");
+    S.container.id = "kloewa-ia-root";
+    document.body.appendChild(S.container);
+    S.root = ReactDOMClient.createRoot(S.container);
+    S.root.render(h(App));
+  }
+
+  function desmontar() {
+    if (S.root) { S.root.unmount(); S.root = null; }
+    if (S.container) { S.container.remove(); S.container = null; }
   }
 
   // ---------- API pública ----------
+  function abrir() {
+    montar();
+    S.aberto = true;
+    notificar();
+    if (S.auth && S.auth.currentUser) abrirFluxoCompleto();
+  }
+  function fechar() { S.aberto = false; notificar(); }
+  function toggle() { S.aberto ? fechar() : abrir(); }
+
   window.KloewaIAWidget = {
-    abrir,
-    fechar,
-    toggle,
-    getChatId: () => S.chatId
+    abrir, fechar, toggle,
+    getChatId: () => S.chatId,
+    _state: S
   };
+
+  // ---------- Boot ----------
+  initFirebase();
 })();
