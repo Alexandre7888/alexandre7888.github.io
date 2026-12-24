@@ -1012,7 +1012,12 @@ async function enviarMensagem() {
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
   } catch (e) {
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
-    if (!controle.signal.aborted) addMensagem("assistant", "A resposta foi interrompida.");
+    if (!controle.signal.aborted) {
+      // Mostra o motivo real em vez de uma frase genérica: sem isso o erro
+      // se repete para sempre sem dizer o que é (ex.: "Erro 500", "Failed to fetch").
+      const detalhe = e && e.message ? e.message : "erro desconhecido";
+      addMensagem("assistant", "A resposta foi interrompida (" + detalhe + ").");
+    }
   } finally {
     removerDigitando();
     esconderArte();
