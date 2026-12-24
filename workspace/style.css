@@ -1,5 +1,5 @@
 /* ============================================================
-   Kloewa Workspace 
+   Kloewa Workspace — style.css completo
    ============================================================ */
 :root {
   --bg-1: #0a0e1a;
@@ -224,7 +224,6 @@ main#grid {
 }
 .meta svg { width: 14px; height: 14px; stroke: var(--text-2); fill: none; stroke-width: 2; flex-shrink: 0; }
 
-/* Botão ⋯ */
 .card .dots {
   position: absolute;
   top: 6px;
@@ -258,7 +257,6 @@ main#grid {
   .card .dots { opacity: 1; background: rgba(79, 140, 255, 0.8); }
 }
 
-/* Lixeira */
 .card .trash {
   position: absolute;
   top: 6px;
@@ -280,7 +278,6 @@ main#grid {
 .card:hover .trash { opacity: 1; }
 .card .trash svg { width: 14px; height: 14px; stroke: #fff; fill: none; stroke-width: 2; }
 
-/* Aceitar compartilhado */
 .card .accept {
   position: absolute;
   inset: 0;
@@ -291,7 +288,6 @@ main#grid {
   border-radius: 14px;
 }
 
-/* Menu de contexto */
 #ctx {
   position: fixed;
   background: var(--surface);
@@ -412,7 +408,6 @@ main#grid {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Drag overlay */
 .ov.drop {
   background: rgba(10, 15, 28, 0.9);
   border: 4px dashed var(--accent);
@@ -421,7 +416,6 @@ main#grid {
   font-weight: 600;
 }
 
-/* Barra de progresso */
 .pbar {
   width: 100%;
   height: 6px;
@@ -437,7 +431,6 @@ main#grid {
   transition: width 0.2s;
 }
 
-/* Notificações */
 .note {
   padding: 10px 12px;
   background: var(--surface-2);
@@ -478,7 +471,6 @@ main#grid {
 #side p { margin-top: 12px; font-size: 0.9rem; }
 #side small { color: var(--text-2); }
 
-/* ===================== TOOLS / LISTA ===================== */
 .tools { display: flex; justify-content: space-between; gap: 8px; }
 #q { border-radius: 24px; }
 
@@ -513,7 +505,6 @@ main#grid.lista { grid-template-columns: 1fr; gap: 6px; }
   cursor: pointer;
 }
 
-/* Desktop */
 @media (min-width: 900px) {
   body { padding-left: 280px; }
   #side { transform: none; visibility: visible; }
@@ -858,17 +849,7 @@ main#grid.lista { grid-template-columns: 1fr; gap: 6px; }
   .ap-vol { display: none; }
 }
 
-/* ============================================================
-   WIDGET IA — fallback (o widget injeta CSS próprio, mas
-   garantimos aqui que ele siga o tema do Workspace)
-   ============================================================ */
-#kloewa-ia-host {
-  --kloewa-ia-bg: var(--surface);
-  --kloewa-ia-border: var(--border);
-  --kloewa-ia-text: var(--text);
-}
-
-/* Tema claro global (se o AppShell setar data-theme="light") */
+/* ===================== TEMA CLARO (fallback) ===================== */
 [data-theme="light"] body {
   background: radial-gradient(circle at 30% 20%, #f4f7fc, #e8eef8);
   color: #101828;
@@ -882,18 +863,4 @@ main#grid.lista { grid-template-columns: 1fr; gap: 6px; }
   --text: #101828;
   --text-2: #5b6b86;
   --mut: #7a879c;
-}
-
-/* Mobile: garante que o widget não cubra a barra flutuante do AppShell
-   caso o usuário prefira vê-la. Se quiser o widget colado embaixo
-   (cobrindo a nav), remova este bloco. */
-@media (max-width: 768px) {
-  #kloewa-ia-host.open {
-    /* Padrão: colado embaixo. Descomente as linhas abaixo para deixar
-       espaço para a barra flutuante do AppShell (96px). */
-    /* bottom: 96px; */
-    /* height: min(78vh, 680px); */
-    /* border-radius: 16px; */
-    /* border: 1px solid var(--border); */
-  }
 }
