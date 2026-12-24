@@ -1,5 +1,5 @@
 /* ============================================================
-   Kloewa Workspace — style.css completo
+   Kloewa Workspace 
    ============================================================ */
 :root {
   --bg-1: #0a0e1a;
@@ -820,7 +820,6 @@ main#grid.lista { grid-template-columns: 1fr; gap: 6px; }
   .lista .meta { flex: 1; min-width: 0; }
   .lista .meta .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  /* ⋯ sempre visível à direita */
   .card .dots {
     opacity: 1;
     background: rgba(79, 140, 255, 0.85);
@@ -833,7 +832,6 @@ main#grid.lista { grid-template-columns: 1fr; gap: 6px; }
   }
   .card .dots svg { width: 18px; height: 18px; }
 
-  /* No mobile, excluir pelo menu ⋯ */
   .card .trash { display: none; }
 
   main#grid:not(.lista) .card .dots {
@@ -858,4 +856,44 @@ main#grid.lista { grid-template-columns: 1fr; gap: 6px; }
   .ap { padding: 16px; max-width: calc(100vw - 24px); }
   .ap-controls { gap: 8px; }
   .ap-vol { display: none; }
+}
+
+/* ============================================================
+   WIDGET IA — fallback (o widget injeta CSS próprio, mas
+   garantimos aqui que ele siga o tema do Workspace)
+   ============================================================ */
+#kloewa-ia-host {
+  --kloewa-ia-bg: var(--surface);
+  --kloewa-ia-border: var(--border);
+  --kloewa-ia-text: var(--text);
+}
+
+/* Tema claro global (se o AppShell setar data-theme="light") */
+[data-theme="light"] body {
+  background: radial-gradient(circle at 30% 20%, #f4f7fc, #e8eef8);
+  color: #101828;
+}
+[data-theme="light"] {
+  --bg-1: #f4f7fc;
+  --bg-2: #e8eef8;
+  --surface: #ffffff;
+  --surface-2: #f1f4fa;
+  --border: #dbe3f0;
+  --text: #101828;
+  --text-2: #5b6b86;
+  --mut: #7a879c;
+}
+
+/* Mobile: garante que o widget não cubra a barra flutuante do AppShell
+   caso o usuário prefira vê-la. Se quiser o widget colado embaixo
+   (cobrindo a nav), remova este bloco. */
+@media (max-width: 768px) {
+  #kloewa-ia-host.open {
+    /* Padrão: colado embaixo. Descomente as linhas abaixo para deixar
+       espaço para a barra flutuante do AppShell (96px). */
+    /* bottom: 96px; */
+    /* height: min(78vh, 680px); */
+    /* border-radius: 16px; */
+    /* border: 1px solid var(--border); */
+  }
 }
