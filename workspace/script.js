@@ -164,9 +164,6 @@ async function travarTodos(btns, fn) {
 
 // ============================================================
 // CAMINHOS / URL
-//   pasta:    #oi/ll/
-//   arquivo:  #oi/ll/{id}
-//   raiz:     (sem hash)
 // ============================================================
 const paiDe = p => {
   const s = String(p || "").split("/").filter(Boolean);
@@ -971,29 +968,26 @@ $("q").oninput = e => { S.q = e.target.value; render(); };
 addEventListener("hashchange", () => { if (S.user) load(); });
 
 // ============================================================
-// ⭐ BOTÃO DA IA — usa o componente (kloewa-ia-widget.js), não um iframe direto
-// Se o componente ainda não carregou quando o botão é clicado, espera
-// um pouco (ele é um script normal, pode terminar de carregar depois).
+// ⭐ BOTÃO DA IA — delegação no document (sobrevive ao AppShell
+//    recriar o DOM). Se o widget ainda não carregou, espera até 5s.
 // ============================================================
 (function wireBotaoIA() {
-  const btn = $("bIA");
-  if (!btn) return;
-
-  function abrirComponente() {
-    if (window.KloewaIAWidget && typeof window.KloewaIAWidget.abrir === "function") {
-      window.KloewaIAWidget.abrir();
-      return true;
-    }
-    return false;
-  }
-
-  btn.addEventListener("click", (e) => {
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("#bIA");
+    if (!btn) return;
     e.preventDefault();
     e.stopPropagation();
 
+    const abrirComponente = () => {
+      if (window.KloewaIAWidget && typeof window.KloewaIAWidget.abrir === "function") {
+        window.KloewaIAWidget.abrir();
+        return true;
+      }
+      return false;
+    };
+
     if (abrirComponente()) return;
 
-    // Componente ainda não terminou de carregar: tenta de novo por alguns segundos
     showToast("Carregando a IA...", "info");
     let tentativas = 0;
     const espera = setInterval(() => {
