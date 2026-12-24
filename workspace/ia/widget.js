@@ -1,11 +1,10 @@
 // widget.js — incorpora o chat /workspace/ia/ dentro do Workspace
-// Expõe window.KloewaIAWidget.{abrir, fechar, toggle, getChatId}
-// NÃO cria chat próprio: usa o mesmo chat da IA, só injeta metadados do Workspace.
+// Expõe window.KloewaIAWidget.{abrir, fechar, toggle, getChatId, atualizarContexto}
+// v2.0 — com botão X, layout reto/alinhado e responsivo (mobile + desktop)
 (function () {
   "use strict";
 
   const IA_URL = "https://kloewa.ooguy.com/workspace/ia/";
-  const LOGIN_URL = "https://kloewa.ooguy.com/";
 
   const S = {
     aberto: false,
@@ -16,24 +15,158 @@
     listeners: new Set()
   };
 
-  function notificar() { S.listeners.forEach(fn => { try { fn(); } catch {} }); }
+  function notificar() {
+    S.listeners.forEach(fn => { try { fn(); } catch {} });
+  }
 
   function injetarCss() {
     if (document.getElementById("kloewa-widget-ia-css")) return;
+
     const css = `
+      /* ===== Host do widget (desktop: card flutuante no canto) ===== */
       #kloewa-ia-host {
-        position: fixed; bottom: 24px; right: 24px; z-index: 10002;
-        width: 420px; height: 620px;
-        max-width: calc(100vw - 24px);
-        max-height: calc(100vh - 120px);
-        border-radius: 16px; overflow: hidden;
-        box-shadow: 0 16px 48px rgba(0,0,0,.6);
-        background: #101626; border: 1px solid #1f2a44;
+        position: fixed;
+        z-index: 10002;
+
+        right: 24px;
+        bottom: 24px;
+        width: 420px;
+        height: 620px;
+        max-width: calc(100vw - 32px);
+        max-height: calc(100vh - 48px);
+
+        border-radius: 16px;
+        overflow: hidden;
+        background: #0b1220;
+        border: 1px solid #1f2a44;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+
         display: none;
+        opacity: 0;
+        transform: translateY(8px) scale(.98);
+        transform-origin: bottom right;
+        transition: opacity .18s ease, transform .18s ease;
+        pointer-events: none;
       }
-      #kloewa-ia-host.open { display: block; }
-      #kloewa-ia-host iframe { width: 100%; height: 100%; border: 0; display: block; }
+      #kloewa-ia-host.open {
+        display: flex;
+        flex-direction: column;
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+
+      /* Barra superior do widget (com botão X) */
+      #kloewa-ia-bar {
+        flex: 0 0 auto;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 8px 0 14px;
+        background: #0f1729;
+        border-bottom: 1px solid #1f2a44;
+        color: #e8eef8;
+        font: 600 13px/1 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+        letter-spacing: .2px;
+        user-select: none;
+      }
+      #kloewa-ia-bar .ttl {
+        display: flex; align-items: center; gap: 8px;
+        color: #e8eef8;
+      }
+      #kloewa-ia-bar .ttl .dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #4f8cff;
+        box-shadow: 0 0 8px #4f8cff;
+      }
+      #kloewa-ia-close {
+        width: 34px;
+        height: 34px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: #8fa0bd;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background .15s ease, color .15s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #kloewa-ia-close:hover,
+      #kloewa-ia-close:focus-visible {
+        background: rgba(239, 68, 68, .14);
+        color: #ef4444;
+        outline: none;
+      }
+      #kloewa-ia-close svg {
+        width: 18px; height: 18px;
+        stroke: currentColor; fill: none;
+        stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+      }
+
+      /* Corpo com o iframe */
+      #kloewa-ia-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        background: #0b1220;
+        display: flex;
+      }
+      #kloewa-ia-body iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+        background: #0b1220;
+      }
+
+      /* ===== Mobile: painel inferior reto, colado embaixo, respeitando safe-area ===== */
+      @media (max-width: 768px) {
+        #kloewa-ia-host {
+          left: 0;
+          right: 0;
+          bottom: 0;
+          width: 100%;
+          max-width: 100%;
+          height: min(82vh, 720px);
+          max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
+
+          border-radius: 16px 16px 0 0;
+          border-left: 0;
+          border-right: 0;
+          border-bottom: 0;
+
+          transform-origin: bottom center;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          box-sizing: border-box;
+        }
+        #kloewa-ia-bar {
+          height: 48px;
+          padding-left: 16px;
+          font-size: 14px;
+        }
+        #kloewa-ia-close {
+          width: 40px; height: 40px;
+        }
+      }
+
+      /* Tema claro */
+      [data-theme="light"] #kloewa-ia-host {
+        background: #ffffff;
+        border-color: #dbe3f0;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, .18);
+      }
+      [data-theme="light"] #kloewa-ia-bar {
+        background: #f5f7fc;
+        border-bottom-color: #dbe3f0;
+        color: #101828;
+      }
+      [data-theme="light"] #kloewa-ia-bar .ttl { color: #101828; }
+      [data-theme="light"] #kloewa-ia-body,
+      [data-theme="light"] #kloewa-ia-body iframe { background: #ffffff; }
     `;
+
     const st = document.createElement("style");
     st.id = "kloewa-widget-ia-css";
     st.textContent = css;
@@ -59,18 +192,53 @@
     if (S.iframe) return S.iframe;
     injetarCss();
 
+    // Host
     S.host = document.createElement("div");
     S.host.id = "kloewa-ia-host";
+    S.host.setAttribute("role", "dialog");
+    S.host.setAttribute("aria-label", "IA Kloewa");
+    S.host.setAttribute("aria-hidden", "true");
     document.body.appendChild(S.host);
+
+    // Barra superior com título + botão X
+    const bar = document.createElement("div");
+    bar.id = "kloewa-ia-bar";
+
+    const ttl = document.createElement("div");
+    ttl.className = "ttl";
+    ttl.innerHTML = `<span class="dot"></span><span>IA Kloewa</span>`;
+
+    const btnClose = document.createElement("button");
+    btnClose.id = "kloewa-ia-close";
+    btnClose.type = "button";
+    btnClose.setAttribute("aria-label", "Fechar IA");
+    btnClose.title = "Fechar";
+    btnClose.innerHTML = `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M18 6L6 18M6 6l12 12"/>
+      </svg>`;
+    btnClose.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fechar();
+    });
+
+    bar.append(ttl, btnClose);
+
+    // Corpo com iframe
+    const body = document.createElement("div");
+    body.id = "kloewa-ia-body";
 
     S.iframe = document.createElement("iframe");
     S.iframe.id = "kloewa-ia-frame";
     S.iframe.title = "IA Kloewa";
     S.iframe.src = IA_URL;
     S.iframe.setAttribute("allow", "clipboard-read; clipboard-write");
-    S.host.appendChild(S.iframe);
+    body.appendChild(S.iframe);
 
-    // escuta mensagens do iframe (chatId, pronto, etc.)
+    S.host.append(bar, body);
+
+    // Mensagens vindas do iframe
     window.addEventListener("message", (ev) => {
       if (!S.iframe || ev.source !== S.iframe.contentWindow) return;
       const d = ev.data;
@@ -81,6 +249,14 @@
       }
       if (d.type === "kloewa-ia-chatId") S.chatId = d.chatId;
       if (d.type === "kloewa-ia-close") fechar();
+    });
+
+    // Fecha com Esc
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && S.aberto) {
+        e.preventDefault();
+        fechar();
+      }
     });
 
     return S.iframe;
@@ -98,14 +274,19 @@
   function abrir() {
     criarIframe();
     S.host.classList.add("open");
+    S.host.setAttribute("aria-hidden", "false");
     S.aberto = true;
     notificar();
-    // se já estiver pronto, atualiza o contexto (pode ter mudado de pasta)
     if (S.pronto) enviarContexto();
+    const btn = document.getElementById("kloewa-ia-close");
+    if (btn) setTimeout(() => btn.focus(), 50);
   }
 
   function fechar() {
-    if (S.host) S.host.classList.remove("open");
+    if (S.host) {
+      S.host.classList.remove("open");
+      S.host.setAttribute("aria-hidden", "true");
+    }
     S.aberto = false;
     notificar();
   }
@@ -118,7 +299,6 @@
     atualizarContexto: enviarContexto
   };
 
-  // 🔧 observa mudanças no Workspace pra atualizar o contexto automaticamente
   window.addEventListener("kloewa-workspace-updated", () => {
     if (S.aberto && S.pronto) enviarContexto();
   });
