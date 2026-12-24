@@ -1,9 +1,11 @@
-// widget.js v3 — iframe da IA com botão X, retry de ready, fallback e layout corrigido
+// widget.js v4.1 — completo
+// - Iframe SEM sandbox, com allow de storage-access/clipboard
+// - Envia token do Firebase via postMessage (contorna bloqueio de storage do iframe mobile)
+// - Botão X, layout reto/alinhado, fallback "Abrir em nova aba"
 (function () {
   "use strict";
 
   const IA_URL = "https://kloewa.ooguy.com/workspace/ia/";
-  const LOGIN_URL = "https://kloewa.ooguy.com/";
 
   const S = {
     aberto: false,
@@ -17,6 +19,13 @@
 
   function notificar() {
     S.listeners.forEach(fn => { try { fn(); } catch {} });
+  }
+
+  function showToast(msg, type) {
+    try {
+      if (typeof window.showToast === "function") return window.showToast(msg, type);
+      console.log("[Kloewa IA]", msg);
+    } catch {}
   }
 
   function injetarCss() {
@@ -94,13 +103,13 @@
       }
       #kloewa-ia-fallback.show { display: flex; }
       #kloewa-ia-fallback p { margin: 0; color: #8fa0bd; }
-      #kloewa-ia-fallback a, #kloewa-ia-fallback button {
+      #kloewa-ia-fallback a {
         display: inline-flex; align-items: center; justify-content: center;
         padding: 10px 18px; border-radius: 10px;
         border: 1px solid #4f8cff; background: #4f8cff; color: #fff;
         font: 600 14px/1 inherit; text-decoration: none; cursor: pointer;
       }
-      #kloewa-ia-fallback a:hover, #kloewa-ia-fallback button:hover { background: #7aa8ff; }
+      #kloewa-ia-fallback a:hover { background: #7aa8ff; }
 
       @media (max-width: 768px) {
         #kloewa-ia-host {
@@ -150,6 +159,18 @@
         })) : []
       };
     } catch { return { folder: "root", files: [], folders: [] }; }
+  }
+
+  async function obterToken() {
+    try {
+      if (typeof window.firebaseAuthToken === "function") return await window.firebaseAuthToken();
+      if (typeof window.__kloewaToken === "function") return await window.__kloewaToken();
+      if (window.auth && window.auth.currentUser) return await window.auth.currentUser.getIdToken(true);
+      if (window.__auth && window.__auth.currentUser) return await window.__auth.currentUser.getIdToken(true);
+    } catch (e) {
+      console.warn("[Kloewa IA] Falha ao obter token:", e);
+    }
+    return null;
   }
 
   function criarIframe() {
@@ -206,8 +227,15 @@
     S.iframe.id = "kloewa-ia-frame";
     S.iframe.title = "IA Kloewa";
     S.iframe.src = IA_URL;
-    S.iframe.setAttribute("allow", "clipboard-read; clipboard-write; autoplay");
+    // ⭐ SEM sandbox: permite storage, cookies, scripts, forms, popups, tudo
+    // ⭐ allow explícito para armazenamento e clipboard (mobile)
+    S.iframe.setAttribute("allow",
+      "clipboard-read; clipboard-write; autoplay; storage-access; " +
+      "encrypted-media; fullscreen; picture-in-picture; sync-xhr"
+    );
     S.iframe.setAttribute("referrerpolicy", "origin");
+    // ⭐ Atributos de privacidade que liberam cookies/storage no iframe
+    S.iframe.setAttribute("credentialless", "");
     body.appendChild(S.iframe);
 
     const fallback = document.createElement("div");
@@ -220,28 +248,36 @@
 
     S.host.append(bar, body);
 
-    // Detecta timeout de carregamento
     let carregou = false;
     S.iframe.addEventListener("load", () => { carregou = true; });
     S.retryTimer = setTimeout(() => {
       if (!carregou) fallback.classList.add("show");
     }, 8000);
 
-    // Escuta mensagens do iframe
-    window.addEventListener("message", (ev) => {
+    window.addEventListener("message", async (ev) => {
       if (!S.iframe || ev.source !== S.iframe.contentWindow) return;
       const d = ev.data;
       if (!d || typeof d !== "object") return;
+
       if (d.type === "kloewa-ia-ready") {
         S.pronto = true;
         fallback.classList.remove("show");
-        enviarContexto();
+        const tokenid = await obterToken();
+        enviarContexto(tokenid);
+      }
+      if (d.type === "kloewa-ia-token-request") {
+        const tokenid = await obterToken();
+        if (tokenid && S.iframe.contentWindow) {
+          S.iframe.contentWindow.postMessage({
+            type: "kloewa-ia-token",
+            tokenid
+          }, "*");
+        }
       }
       if (d.type === "kloewa-ia-chatId") S.chatId = d.chatId;
       if (d.type === "kloewa-ia-close") fechar();
       if (d.type === "kloewa-ia-need-login") {
-        // Sessão expirada no iframe → recarrega a página do Workspace (que vai pedir login)
-        showToast?.("Sessão expirada. Recarregando...", "error");
+        showToast("Sessão expirada. Recarregando...", "error");
         setTimeout(() => location.reload(), 1200);
       }
     });
@@ -253,12 +289,14 @@
     return S.iframe;
   }
 
-  function enviarContexto() {
+  async function enviarContexto(tokenidPassado) {
     if (!S.iframe || !S.iframe.contentWindow) return;
+    const tokenid = tokenidPassado || await obterToken();
     S.iframe.contentWindow.postMessage({
       type: "kloewa-ia-context",
       context: "workspace",
-      metadata: metadadosWorkspace()
+      metadata: metadadosWorkspace(),
+      ...(tokenid ? { tokenid } : {})
     }, "*");
   }
 
@@ -283,13 +321,6 @@
   }
 
   function toggle() { S.aberto ? fechar() : abrir(); }
-
-  function showToast(msg, type) {
-    try {
-      if (typeof window.showToast === "function") return window.showToast(msg, type);
-      console.log("[Kloewa IA]", msg);
-    } catch {}
-  }
 
   window.KloewaIAWidget = {
     abrir, fechar, toggle,
