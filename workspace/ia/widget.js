@@ -1,6 +1,5 @@
 // widget.js — Kloewa IA Widget (React 18, UMD, sem build)
 // Expõe window.KloewaIAWidget.{abrir, fechar, toggle, getChatId}
-// Requer: react, react-dom/client (via CDN ou já carregados na página)
 (function () {
   "use strict";
 
@@ -8,7 +7,6 @@
   const LOGIN_URL = "https://kloewa.ooguy.com/";
   const MAX_PAGE_TEXT = 8000;
 
-  // ---------- Firebase (mesma config do Workspace) ----------
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
     authDomain: "html-15e80.firebaseapp.com",
@@ -19,7 +17,6 @@
     appId: "1:1068148640439:web:1ac651348e624f6be41b32"
   };
 
-  // ---------- Estado global (fora do React, pra sobreviver a re-renders) ----------
   const S = {
     auth: null,
     user: null,
@@ -28,7 +25,6 @@
     sincronizado: false,
     messages: [],
     sending: false,
-    pendingFile: null,
     usage: null,
     root: null,
     container: null,
@@ -38,7 +34,6 @@
   function notificar() { S.listeners.forEach(fn => { try { fn(); } catch {} }); }
   function subscribe(fn) { S.listeners.add(fn); return () => S.listeners.delete(fn); }
 
-  // ---------- Firebase init ----------
   async function initFirebase() {
     try {
       const { initializeApp, getApps } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
@@ -70,7 +65,6 @@
     return d;
   }
 
-  // ---------- Texto da página ----------
   function textoDaPagina() {
     try {
       const clone = document.body.cloneNode(true);
@@ -80,7 +74,6 @@
     } catch { return ""; }
   }
 
-  // ---------- Chat fixo ----------
   async function sincronizarChat() {
     try {
       const tokenid = await token();
@@ -119,7 +112,6 @@
     carregarUso();
   }
 
-  // ---------- Envio (streaming SSE) ----------
   async function enviarMensagem(msg) {
     if (S.sending) return;
     msg = (msg || "").trim();
@@ -129,9 +121,6 @@
 
     S.sending = true;
     S.messages.push({ role: "user", content: msg, ts: Date.now() });
-    notificar();
-
-    // mensagem placeholder da IA
     const aiMsg = { role: "assistant", content: "", ts: Date.now() };
     S.messages.push(aiMsg);
     notificar();
@@ -175,7 +164,6 @@
       }
     } catch (e) {
       aiMsg.content = "Erro: " + (e.message || "desconhecido");
-      notificar();
     } finally {
       S.sending = false;
       notificar();
@@ -184,14 +172,16 @@
   }
 
   // ============================================================
-  // COMPONENTES REACT (sem JSX — usando React.createElement)
+  // REACT — aceita ReactDOMClient OU ReactDOM (fallback)
   // ============================================================
   const React = window.React;
-  const ReactDOMClient = window.ReactDOMClient;
-  if (!React || !ReactDOMClient) {
-    console.error("[widget-ia] React/ReactDOMClient não carregados. Adicione os CDNs antes deste script.");
+  const ReactDOMClient = window.ReactDOMClient || window.ReactDOM;
+
+  if (!React || !ReactDOMClient || typeof ReactDOMClient.createRoot !== "function") {
+    console.error("[widget-ia] React ou createRoot não disponível. Verifique as tags <script> do React no HTML.");
     return;
   }
+
   const h = React.createElement;
 
   function Bolinha() {
@@ -203,7 +193,7 @@
   }
 
   function Corpo() {
-    const [tick, setTick] = React.useState(0);
+    const [, setTick] = React.useState(0);
     React.useEffect(() => subscribe(() => setTick(t => t + 1)), []);
 
     if (!S.user) {
@@ -228,7 +218,7 @@
   }
 
   function Painel() {
-    const [tick, setTick] = React.useState(0);
+    const [, setTick] = React.useState(0);
     const [input, setInput] = React.useState("");
     React.useEffect(() => subscribe(() => setTick(t => t + 1)), []);
 
@@ -285,7 +275,6 @@
     return h(React.Fragment, null, h(Fab), h(Painel));
   }
 
-  // ---------- CSS ----------
   function injetarCss() {
     if (document.getElementById("kloewa-widget-ia-css")) return;
     const css = `
@@ -319,7 +308,6 @@
     document.head.appendChild(style);
   }
 
-  // ---------- Montagem React ----------
   function montar() {
     if (S.root) return;
     injetarCss();
@@ -330,12 +318,6 @@
     S.root.render(h(App));
   }
 
-  function desmontar() {
-    if (S.root) { S.root.unmount(); S.root = null; }
-    if (S.container) { S.container.remove(); S.container = null; }
-  }
-
-  // ---------- API pública ----------
   function abrir() {
     montar();
     S.aberto = true;
@@ -351,6 +333,5 @@
     _state: S
   };
 
-  // ---------- Boot ----------
   initFirebase();
 })();
