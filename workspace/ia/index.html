@@ -151,5 +151,18 @@
   }
 })();
 </script>
+<script>
+  // Se o app.js não começar em 10s (import do Firebase travado, rede lenta),
+  // mostra um botão de recarregar em vez de deixar a tela escura e morta.
+  setTimeout(function () {
+    if (window.__kloewaIAReady) return;
+    var box = document.getElementById("messages");
+    if (!box) return;
+    box.innerHTML = '<div style="padding:40px 20px;text-align:center;color:#d6e2ff">'
+      + '<h2 style="margin-bottom:8px">A IA está demorando para abrir…</h2>'
+      + '<p style="opacity:.8;margin-bottom:16px">Pode ser a conexão. Toque para tentar de novo.</p>'
+      + '<button onclick="location.reload()" style="padding:12px 24px;border-radius:12px;border:0;background:#6c9dff;color:#fff;font-size:1rem">Recarregar</button></div>';
+  }, 10000);
+</script>
 </body>
 </html>
