@@ -1262,6 +1262,7 @@ async function abrirChat(chatId, forcar) {
   setHash(chatId);
   S.carregandoChat = true;
   renderMensagens();
+  let ultimoErro = "";
   for (let i = 0; i < 4; i++) {
     try {
       const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
@@ -1275,14 +1276,15 @@ async function abrirChat(chatId, forcar) {
       cacheGuardarChat(chatId, S.messages);
       carregarChats();
       return;
-    } catch {
+    } catch (e) {
+      ultimoErro = (e && e.message) || "";
       if (S.chatId !== chatId) return;
       if (i < 3) await new Promise(r => setTimeout(r, 1500));
     }
   }
   S.carregandoChat = false;
   renderMensagens();
-  addAviso("Não consegui abrir esta conversa agora. Recarregue a página para tentar de novo.");
+  addAviso("Não consegui abrir esta conversa agora." + (ultimoErro ? " Motivo: " + ultimoErro : "") + " Recarregue a página para tentar de novo.");
 }
 
 function novoChat() {
