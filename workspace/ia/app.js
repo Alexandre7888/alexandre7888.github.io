@@ -928,7 +928,7 @@ async function enviarMensagem() {
   // conexão (fetch() pode ficar pendurado para sempre nesse caso), isto
   // garante que o envio sempre acaba se destravando e liberando a tela.
   const travaMs = setTimeout(() => { try { controle.abort(); } catch {} }, TEMPO_MAX_TRAVADO);
-  let msgDiv = null, full = "", concluiu = false, falhou = false; $("stepsTxt").textContent = "";
+  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false; $("stepsTxt").textContent = "";
 
   let fileId;
   if (file) {
@@ -1016,12 +1016,21 @@ async function enviarMensagem() {
         try {
           const obj = JSON.parse(data);
           if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
+          else if (ev === "fundo") {
+            // A tarefa foi para um trabalhador (NDC) e roda em segundo plano:
+            // não mostra os textos intermediários, só o aviso.
+            emSegundoPlano = true;
+            $("stepsTxt").textContent = "Rodando em segundo plano…";
+            mostrarDigitando();
+          }
           else if (ev === "step") {
+            if (emSegundoPlano) continue;
             $("stepsTxt").textContent = obj.text || "";
             mostrarDigitando();
           }
           else if (ev === "arte") { removerDigitando(); atualizarArte(obj); }
           else if (ev === "delta") {
+            if (emSegundoPlano) continue;
             if (obj.text.includes("[IMAGE]")) esconderArte();
             appendDelta(obj.text);
           }
@@ -1037,12 +1046,23 @@ async function enviarMensagem() {
             esconderArte();
             $("stepsTxt").textContent = "";
             concluiu = true;
+            // Via trabalhador, nada chegou ao vivo: busca a resposta pronta.
+            if (emSegundoPlano && !full) precisaRecarregar = true;
           }
         } catch {}
       }
     }
     if (msgDiv) renderConteudoIA(msgDiv, full);
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
+    // A resposta veio de um trabalhador em segundo plano e nada chegou ao
+    // vivo: carrega a conversa pronta do servidor para mostrar a resposta.
+    if (precisaRecarregar && S.chatId) {
+      try {
+        await new Promise(r => setTimeout(r, 800));
+        const d = await apiGet("/api/ia/chats/" + encodeURIComponent(S.chatId));
+        if (d && Array.isArray(d.messages) && d.messages.length) { S.messages = d.messages; renderMensagens(); }
+      } catch {}
+    }
   } catch (e) {
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
     if (!controle.signal.aborted) {
