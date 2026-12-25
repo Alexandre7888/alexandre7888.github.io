@@ -96,6 +96,14 @@ function mostrarToast(texto, tipo) {
 // o carregamento visível enquanto o backend processa.
 let confirmResolver = null;
 function abrirConfirmacaoApagar(itens) {
+  const modal = $("confirmModal");
+  if (!modal || !$("confirmTitulo")) {
+    // HTML antigo em cache sem o modal: confirma do jeito antigo, sem
+    // travar o resto. Com o HTML novo, esse caminho nunca acontece.
+    return Promise.resolve(confirm(itens.length === 1
+      ? "Apagar esta conversa? Essa ação não pode ser desfeita."
+      : "Apagar " + itens.length + " conversas? Essa ação não pode ser desfeita."));
+  }
   $("confirmTitulo").textContent = itens.length === 1 ? "Apagar esta conversa?" : "Apagar " + itens.length + " conversas?";
   $("confirmTexto").textContent = itens.length === 1
     ? "Essa ação não pode ser desfeita."
@@ -112,7 +120,8 @@ function abrirConfirmacaoApagar(itens) {
   return new Promise((resolve) => { confirmResolver = resolve; });
 }
 function fecharModalConfirmacao() {
-  $("confirmModal").classList.remove("open");
+  const m = $("confirmModal");
+  if (m) m.classList.remove("open");
   confirmResolver = null;
 }
 function cancelarConfirmacao() {
@@ -126,12 +135,15 @@ function confirmarConfirmacao() {
 }
 function setConfirmApagando(apagando) {
   const btn = $("btnConfirmApagar");
+  const btnCancelar = $("btnConfirmCancelar");
+  if (btnCancelar) btnCancelar.disabled = apagando;
+  if (!btn) return;
   btn.disabled = apagando;
-  $("btnConfirmCancelar").disabled = apagando;
   btn.innerHTML = apagando ? '<span class="spin"></span> Apagando…' : "Apagar";
 }
 function mostrarErroConfirm(texto) {
   const e = $("confirmErro");
+  if (!e) return;
   if (!texto) { e.classList.add("hidden"); e.textContent = ""; return; }
   e.textContent = texto;
   e.classList.remove("hidden");
@@ -1589,20 +1601,27 @@ document.addEventListener("visibilitychange", aoVoltarAFicarVisivel);
 window.addEventListener("pageshow", aoVoltarAFicarVisivel);
 window.addEventListener("online", aoVoltarAFicarVisivel);
 
-$("btnMenu").onclick = abrirMenu;
-$("btnCloseMenu").onclick = fecharMenu;
-$("backdrop").onclick = fecharMenu;
-$("btnConnectors").onclick = abrirConectores;
-$("btnCloseConn").onclick = fecharConectores;
-$("connModal").addEventListener("click", e => { if (e.target.id === "connModal") fecharConectores(); });
-$("btnConfirmCancelar").onclick = cancelarConfirmacao;
-$("btnConfirmApagar").onclick = confirmarConfirmacao;
-$("confirmModal").addEventListener("click", e => {
-  if (e.target.id === "confirmModal" && !S.ops.apagandoLote) cancelarConfirmacao();
+// Liga um botão sem quebrar o resto se o elemento não existir (ex.:
+// HTML antigo em cache com o app.js novo depois de um deploy).
+function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
+
+ligar("btnMenu", abrirMenu);
+ligar("btnCloseMenu", fecharMenu);
+ligar("backdrop", fecharMenu);
+ligar("btnConnectors", abrirConectores);
+ligar("btnCloseConn", fecharConectores);
+const _modalConn = $("connModal");
+if (_modalConn) _modalConn.addEventListener("click", e => { if (e.target === _modalConn) fecharConectores(); });
+ligar("btnConfirmCancelar", cancelarConfirmacao);
+ligar("btnConfirmApagar", confirmarConfirmacao);
+const _modalConfirm = $("confirmModal");
+if (_modalConfirm) _modalConfirm.addEventListener("click", e => {
+  if (e.target === _modalConfirm && !S.ops.apagandoLote) cancelarConfirmacao();
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
-    if ($("confirmModal").classList.contains("open")) {
+    const modalConfirm = $("confirmModal");
+    if (modalConfirm && modalConfirm.classList.contains("open")) {
       if (!S.ops.apagandoLote) cancelarConfirmacao();
       return;
     }
@@ -1614,19 +1633,23 @@ document.addEventListener("keydown", e => {
   }
 });
 
-$("btnNewChat").onclick = novoChat;
-$("btnSend").onclick = () => S.sending ? controle?.abort() : enviarMensagem();
-$("btnAttach").onclick = () => $("fileInput").click();
-$("fileInput").addEventListener("change", e => selecionarArquivo(e.target.files[0]));
-$("inputMsg").addEventListener("input", e => {
-  const t = e.target;
-  t.style.height = "auto";
-  t.style.height = Math.min(t.scrollHeight, 160) + "px";
-});
-$("inputMsg").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
-});
-$("fileChipRemove").onclick = limparArquivo;
+ligar("btnNewChat", novoChat);
+ligar("btnSend", () => S.sending ? controle?.abort() : enviarMensagem());
+ligar("btnAttach", () => { const f = $("fileInput"); if (f) f.click(); });
+const _fileInput = $("fileInput");
+if (_fileInput) _fileInput.addEventListener("change", e => selecionarArquivo(e.target.files[0]));
+const _inputMsg = $("inputMsg");
+if (_inputMsg) {
+  _inputMsg.addEventListener("input", e => {
+    const t = e.target;
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight, 160) + "px";
+  });
+  _inputMsg.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarMensagem(); }
+  });
+}
+ligar("fileChipRemove", limparArquivo);
 
 /* ============================================================
    🔧 MODO INCORPORADO (iframe) — v2
