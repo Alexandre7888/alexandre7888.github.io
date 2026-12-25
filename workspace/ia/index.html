@@ -124,6 +124,19 @@
 
 </div>
 
+<!-- Menu hambúrguer sem esperar o app.js nem a API: abre e fecha na hora -->
+<script>
+  (function () {
+    var app = document.getElementById("app");
+    var btn = document.getElementById("btnMenu");
+    var fechar = document.getElementById("btnCloseMenu");
+    var fundo = document.getElementById("backdrop");
+    if (btn) btn.onclick = function () { app.classList.add("menu-open"); };
+    if (fechar) fechar.onclick = function () { app.classList.remove("menu-open"); };
+    if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
+  })();
+</script>
+
 <!-- Script principal da aplicação -->
 <script type="module" src="/workspace/ia/app.js"></script>
 
