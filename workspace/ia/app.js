@@ -206,7 +206,7 @@ async function apiGet(path) {
   const t = setTimeout(() => ctrl.abort(), 15000);
   let r;
   try {
-    r = await fetch(API + path + "?" + q, { signal: ctrl.signal });
+    r = await fetch(API + path + (path.includes("?") ? "&" : "?") + q, { signal: ctrl.signal });
   } finally {
     clearTimeout(t);
   }
@@ -216,14 +216,14 @@ async function apiGet(path) {
 }
 async function apiPatch(path, body) {
   const q = new URLSearchParams({ tokenid: await token() });
-  const r = await fetch(API + path + "?" + q, { method: "PATCH", headers: JSON_H, body: JSON.stringify(body) });
+  const r = await fetch(API + path + (path.includes("?") ? "&" : "?") + q, { method: "PATCH", headers: JSON_H, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
 }
 async function apiDelete(path) {
   const q = new URLSearchParams({ tokenid: await token() });
-  const r = await fetch(API + path + "?" + q, { method: "DELETE" });
+  const r = await fetch(API + path + (path.includes("?") ? "&" : "?") + q, { method: "DELETE" });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
@@ -1044,11 +1044,21 @@ async function apagarSelecionados() {
     const falharam = [];
     let apagadas = 0;
     try {
-      for (const { id } of restantes) {
-        S.ops.apagando.add(id);
-        renderLista();
-        try {
-          await apiDelete("/api/ia/chats/" + encodeURIComponent(id));
+      // Uma só chamada com todos os IDs separados por vírgula, em vez
+      // de um DELETE por conversa.
+      for (const { id } of restantes) S.ops.apagando.add(id);
+      renderLista();
+      let d = null;
+      try {
+        d = await apiDelete("/api/ia/chats?ids=" + restantes.map(r => encodeURIComponent(r.id)).join(","));
+      } catch (e) {
+        // A chamada inteira falhou: nenhuma foi confirmada.
+        falharam.push(...restantes.map(r => r.id));
+      }
+      if (d) {
+        const okIds = new Set(d.apagados || []);
+        for (const { id } of restantes) {
+          if (!okIds.has(id)) continue;
           // Só some da tela depois que o backend confirmou.
           S.chats = S.chats.filter(c => c.id !== id);
           S.selected.delete(id);
@@ -1057,16 +1067,18 @@ async function apagarSelecionados() {
             S.chatId = null; S.localTitle = ""; S.messages = [];
             setHash(null); renderMensagens();
           }
-        } catch (e) {
-          falharam.push(id);
-        } finally {
-          S.ops.apagando.delete(id);
         }
-        renderLista();
+        falharam.push(...(d.falhos || []).map(f => f.id).filter(id => !okIds.has(id)));
+        // Backend antigo sem a lista de resultados: nada foi confirmado.
+        if (!d.apagados && !(d.falhos || []).length) {
+          falharam.push(...restantes.map(r => r.id).filter(id => !okIds.has(id)));
+        }
       }
     } finally {
+      for (const { id } of restantes) S.ops.apagando.delete(id);
       S.ops.apagandoLote = false;
       setConfirmApagando(false);
+      renderLista();
       renderBarraSelecao();
     }
     cacheAtualizar({ chats: S.chats });
@@ -1092,25 +1104,34 @@ async function alternarFixarSelecionados() {
   const novoValor = !ids.every(id => S.chats.find(c => c.id === id)?.pinned);
   S.ops.fixandoLote = true;
   renderBarraSelecao();
-  const falharam = [];
+  let falharam = [];
   try {
-    for (const id of ids) {
-      S.ops.fixando.add(id);
-      renderLista();
-      try {
-        const d = await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { pinned: novoValor });
+    // Uma só chamada com todos os IDs separados por vírgula, em vez
+    // de um PATCH por conversa.
+    for (const id of ids) S.ops.fixando.add(id);
+    renderLista();
+    let d = null;
+    try {
+      d = await apiPatch("/api/ia/chats?ids=" + ids.map(id => encodeURIComponent(id)).join(","), { pinned: novoValor });
+    } catch (e) {
+      // A chamada inteira falhou: nenhuma foi confirmada.
+      falharam = [...ids];
+    }
+    if (d) {
+      const okIds = new Set((d.atualizados || []).map(m => m.id));
+      for (const m of (d.atualizados || [])) {
         // O estado visual só muda depois da confirmação do backend.
-        const c = S.chats.find(c => c.id === id);
-        if (c) c.pinned = d?.meta?.pinned ?? novoValor;
-      } catch (e) {
-        falharam.push(id);
-      } finally {
-        S.ops.fixando.delete(id);
+        const c = S.chats.find(c => c.id === m.id);
+        if (c) c.pinned = m.pinned ?? novoValor;
       }
-      renderLista();
+      falharam = (d.falhos || []).map(f => f.id).filter(id => !okIds.has(id));
+      // Backend antigo sem a lista de resultados: nada foi confirmado.
+      if (!d.atualizados && !(d.falhos || []).length) falharam = [...ids];
     }
   } finally {
+    for (const id of ids) S.ops.fixando.delete(id);
     S.ops.fixandoLote = false;
+    renderLista();
     renderBarraSelecao();
   }
   cacheAtualizar({ chats: S.chats });
@@ -1228,7 +1249,11 @@ async function abrirChat(chatId, forcar) {
     setHash(S.chatId);
     return;
   }
-  if (chatId === S.chatId && S.messages.length && !forcar) { setHash(chatId); return; }
+  // A conversa já está aberta e as mensagens na tela são as que o
+  // servidor mandou: não busca de novo. Mas se ainda está carregando
+  // (abertura pela URL com cache, por exemplo), busca sim — o chat da
+  // URL carrega de verdade, em paralelo com a lista do menu.
+  if (chatId === S.chatId && S.messages.length && !forcar && !S.carregandoChat) { setHash(chatId); return; }
   S.chatId = chatId; S.localTitle = "";
   // Mantém na tela o que já tem em cache enquanto busca as mensagens
   // novas; só mostra o "carregando" se não houver nada salvo.
