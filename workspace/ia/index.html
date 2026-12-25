@@ -19,6 +19,16 @@
   .drawer {
     z-index: 99999 !important;
   }
+  /* Carregando (shell): pontinhos animados + esqueleto do chat, antes do style.css */
+  .shell-dots { display:inline-flex; gap:5px; align-items:center; }
+  .shell-dots i { width:7px; height:7px; border-radius:50%; background:currentColor; opacity:.3; animation:shellDot 1.4s infinite ease-in-out both; }
+  .shell-dots i:nth-child(2) { animation-delay:.16s; }
+  .shell-dots i:nth-child(3) { animation-delay:.32s; }
+  @keyframes shellDot { 0%,80%,100% { opacity:.3; transform:scale(.85); } 40% { opacity:1; transform:scale(1); } }
+  .shell-loading { margin:auto; display:flex; flex-direction:column; align-items:flex-start; gap:12px; padding:20px; width:100%; max-width:640px; }
+  .shell-load-label { display:flex; align-items:center; gap:10px; font-size:.92rem; opacity:.8; }
+  .shell-line { height:14px; border-radius:7px; background:rgba(128,128,128,.28); animation:shellShimmer 1.6s infinite ease-in-out; }
+  @keyframes shellShimmer { 0%,100% { opacity:.5; } 50% { opacity:1; } }
 </style>
 
 <!-- React + ReactDOM + Babel (compilador JSX) via CDN -->
@@ -57,8 +67,8 @@
     </div>
     <button class="btn pri new-chat" id="btnNewChat">＋ Nova conversa</button>
     <div class="drawer-label">Conversas</div>
-    <nav class="chat-list" id="sideChats"></nav>
-    <div class="drawer-foot"><small id="usageTxt">Carregando uso...</small></div>
+    <nav class="chat-list" id="sideChats"><div class="drawer-label"><span class="shell-dots"><i></i><i></i><i></i></span></div></nav>
+    <div class="drawer-foot"><small id="usageTxt"><span class="shell-dots"><i></i><i></i><i></i></span></small></div>
   </aside>
 
   <div class="main">
@@ -134,6 +144,27 @@
     if (btn) btn.onclick = function () { app.classList.add("menu-open"); };
     if (fechar) fechar.onclick = function () { app.classList.remove("menu-open"); };
     if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
+  })();
+</script>
+
+<!-- Shell: se a URL já tem o ID de um chat, mostra "carregando o chat" em vez da tela de conversa nova -->
+<script>
+  (function () {
+    var id = "";
+    try { id = decodeURIComponent(location.hash.slice(1) || ""); } catch (e) { id = ""; }
+    if (!id) return;
+    var titulo = document.getElementById("chatTitle");
+    if (titulo) titulo.textContent = "Carregando o chat…";
+    var hero = document.getElementById("ia-static-hero");
+    if (hero) {
+      hero.outerHTML = '<div class="shell-loading" id="ia-shell-loading">'
+        + '<div class="shell-load-label">Carregando o chat <span class="shell-dots"><i></i><i></i><i></i></span></div>'
+        + '<div class="shell-line" style="width:72%"></div>'
+        + '<div class="shell-line" style="width:55%;margin-left:auto"></div>'
+        + '<div class="shell-line" style="width:82%"></div>'
+        + '<div class="shell-line" style="width:48%"></div>'
+        + '</div>';
+    }
   })();
 </script>
 

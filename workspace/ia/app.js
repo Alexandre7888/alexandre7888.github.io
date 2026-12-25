@@ -33,7 +33,7 @@ const ICONS = {
 const S = {
   user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
   pendingFile:null, sugestoes:[], sugCarregadas:false,
-  selectMode:false, selected:new Set()
+  selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false
 };
 
 const SUGESTOES = [
@@ -59,7 +59,7 @@ function setHash(id) {
 }
 function atualizarTopo() {
   const c = S.chats.find(x => x.id === S.chatId);
-  $("chatTitle").textContent = S.chatId ? (c?.title || S.localTitle || "Conversa") : "Nova conversa";
+  $("chatTitle").textContent = S.chatId ? (c?.title || S.localTitle || (S.carregandoChat ? "Carregando o chat…" : "Conversa")) : "Nova conversa";
   const tag = $("chatIdTag");
   if (S.chatId) {
     tag.textContent = "#" + S.chatId.slice(0, 8);
@@ -535,6 +535,14 @@ function renderMensagens() {
   const box = $("messages");
   box.replaceChildren();
   if (!S.messages.length) {
+    // A URL já tem o ID de um chat: mostra que o chat está carregando,
+    // em vez da tela de conversa nova (que faz parecer outro chat).
+    if (S.carregandoChat) {
+      const e = el("div", "ia-empty");
+      e.innerHTML = `<div class="ia-msg assistant ia-digitando"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><h2>Carregando o chat…</h2><p>Buscando as mensagens desta conversa.</p>`;
+      box.appendChild(e);
+      return;
+    }
     const e = el("div", "ia-empty");
     e.innerHTML = `<div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p><div class="chips"></div>`;
     preencherChips(e.querySelector(".chips"));
@@ -775,7 +783,7 @@ async function carregarChats() {
   atualizarTopo();
 }
 
-async function abrirChat(chatId) {
+async function abrirChat(chatId, forcar) {
   destravarSeTravado();
   fecharMenu();
   if (S.sending) {
@@ -783,15 +791,20 @@ async function abrirChat(chatId) {
     setHash(S.chatId);
     return;
   }
-  if (chatId === S.chatId && S.messages.length) { setHash(chatId); return; }
+  if (chatId === S.chatId && S.messages.length && !forcar) { setHash(chatId); return; }
   S.chatId = chatId; S.localTitle = ""; S.messages = [];
   setHash(chatId);
-  $("messages").replaceChildren();
+  S.carregandoChat = true;
+  renderMensagens();
   for (let i = 0; i < 4; i++) {
     try {
       const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
       if (S.chatId !== chatId) return;
+      // Um envio começou enquanto o chat carregava: não apaga a tela do
+      // envio. O fim do envio recarrega a conversa completa.
+      if (S.sending) { S.carregandoChat = false; S.chatPendenteRecarga = true; return; }
       S.messages = d.messages || [];
+      S.carregandoChat = false;
       renderMensagens();
       carregarChats();
       return;
@@ -800,6 +813,7 @@ async function abrirChat(chatId) {
       if (i < 3) await new Promise(r => setTimeout(r, 1500));
     }
   }
+  S.carregandoChat = false;
   addAviso("Não consegui abrir esta conversa agora. Recarregue a página para tentar de novo.");
 }
 
@@ -810,7 +824,7 @@ function novoChat() {
     alert("Aguarde a resposta terminar.");
     return;
   }
-  S.chatId = null; S.localTitle = ""; S.messages = []; limparArquivo();
+  S.chatId = null; S.localTitle = ""; S.messages = []; S.carregandoChat = false; limparArquivo();
   setHash(null);
   fecharMenu();
   renderMensagens();
@@ -1086,6 +1100,9 @@ async function enviarMensagem() {
     S.sending = false; travaDesde = 0; modoParar(false); $("stepsTxt").textContent = "";
     if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();
+    // A conversa estava carregando quando o envio começou e o carregamento
+    // foi pulado para não apagar a tela: busca a conversa completa agora.
+    if (S.chatPendenteRecarga && S.chatId) { S.chatPendenteRecarga = false; abrirChat(S.chatId, true); }
   }
 }
 
@@ -1103,13 +1120,14 @@ onAuthStateChanged(auth, async u => {
     }
     return;
   }
-  // Mostra a tela na hora — não espera o servidor. Se a busca de
-  // conversas/uso travar, a página continua usável e os botões vivos.
+  // Mostra a tela na hora — não espera o servidor. A lista de conversas
+  // e o uso carregam em segundo plano, sem travar a abertura do chat
+  // nem o envio de mensagem nova.
   renderMensagens();
   carregarSugestoes();
+  carregarChats(); carregarUso();
   const h = chatIdDaUrl();
-  await Promise.allSettled([carregarChats(), carregarUso()]);
-  if (h) await abrirChat(h);
+  if (h) abrirChat(h);
 });
 
 window.addEventListener("hashchange", () => {
@@ -1208,8 +1226,12 @@ $("fileChipRemove").onclick = limparArquivo;
     }
   });
 })();
-// Mostra a tela vazia na hora que o módulo carrega, sem esperar o
-// Firebase responder — se a checagem de login travar, a tela não fica vazia.
+// Mostra a tela na hora que o módulo carrega, sem esperar o Firebase
+// responder — se a checagem de login travar, a tela não fica vazia.
+// Se a URL já tem o ID de um chat, mostra o carregamento dele, e não
+// a tela de conversa nova.
+const _h0 = chatIdDaUrl();
+if (_h0) { S.chatId = _h0; S.carregandoChat = true; atualizarTopo(); }
 renderMensagens();
 
 // Sinaliza que o módulo carregou e os botões foram ligados.
