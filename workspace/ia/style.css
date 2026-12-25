@@ -849,3 +849,28 @@ button { font:inherit; color:inherit; }
 @media (min-width:900px) {
   .drawer { width:340px; }
 }
+/* ---------- Cartão de fontes/produtos e widget de clima (React) ---------- */
+.links-card { padding:14px; }
+.links-titulo { font-weight:700; font-size:.95rem; }
+.links-lista { display:flex; flex-direction:column; gap:8px; }
+.links-item {
+  display:flex; flex-direction:column; gap:2px;
+  padding:10px 12px;
+  border:1px solid var(--border); border-radius:12px;
+  background:var(--surface);
+  text-decoration:none; color:var(--text);
+}
+.links-item:active { border-color:var(--accent); }
+.links-item-titulo { font-weight:600; font-size:.9rem; }
+.links-item-trecho { font-size:.85rem; color:var(--text-2); }
+.links-item-url { font-size:.78rem; color:var(--accent-2); }
+.clima-widget { padding:16px; }
+.clima-cidade { font-weight:700; font-size:.95rem; }
+.clima-temp { font-size:2.6rem; font-weight:800; line-height:1.15; }
+.clima-cond { color:var(--text-2); }
+.clima-detalhes { display:flex; gap:14px; flex-wrap:wrap; font-size:.85rem; color:var(--text-2); }
+.clima-loc { border-top:1px solid var(--border); padding-top:12px; margin-top:4px; }
+.clima-loc p { font-size:.85rem; color:var(--text-2); margin:0 0 8px; }
+.clima-botoes { display:flex; gap:8px; flex-wrap:wrap; }
+.clima-botoes .btn:disabled { opacity:.5; cursor:not-allowed; }
+.clima-erro { color:#ff8f8f; font-size:.85rem; margin-top:8px; }

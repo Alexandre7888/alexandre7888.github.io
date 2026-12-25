@@ -418,7 +418,7 @@ function renderMarkdown(src) {
 }
 
 /* ---------- Marcadores [IMAGE]/[CODE]/[HTML]/[FILE] ---------- */
-const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE)\]\n([\s\S]*?)\n\[\/\1\]/g;
+const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE|LINKS|CLIMA)\]\n([\s\S]*?)\n\[\/\1\]/g;
 
 function parseMarcadores(texto) {
   const partes = [];
@@ -598,9 +598,214 @@ function renderConteudoIA(div, texto) {
   div.classList.add("md");
   div.replaceChildren();
   for (const parte of parseMarcadores(texto || "")) {
-    if (parte.tipo !== "texto") div.appendChild(cardArquivo(parte.tipo, parte.payload));
+    if (parte.tipo === "LINKS") div.appendChild(cardLinks(parte.payload));
+    else if (parte.tipo === "CLIMA") div.appendChild(cardClima(parte.payload));
+    else if (parte.tipo !== "texto") div.appendChild(cardArquivo(parte.tipo, parte.payload));
     else if (parte.conteudo.trim()) div.appendChild(renderMarkdown(parte.conteudo));
   }
+}
+
+/* ---------- Widgets React: cartão de links e clima ---------- */
+// O servidor anexa [LINKS] (fontes da pesquisa, com links clicáveis) ou
+// [CLIMA] (clima estruturado) ao fim da resposta. Se o React não carregou
+// (CDN fora, por exemplo), o mesmo cartão é montado em DOM normal.
+function temReact() { return !!(window.React && window.ReactDOM && window.ReactDOM.createRoot); }
+function dominio(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return String(url || ""); } }
+
+async function buscarClima(opcoes) {
+  const corpo = {};
+  if (typeof opcoes.lat === "number" && typeof opcoes.lon === "number") { corpo.lat = opcoes.lat; corpo.lon = opcoes.lon; }
+  if (opcoes.cidade) corpo.cidade = opcoes.cidade;
+  const r = await fetch(API + "/api/ia/clima?tokenid=" + encodeURIComponent(await token()), {
+    method: "POST", headers: JSON_H, body: JSON.stringify(corpo)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.erro || "Erro " + r.status);
+  return d;
+}
+
+function tituloLinks(tipo) {
+  return tipo === "precos" ? "Produtos e preços" : tipo === "noticias" ? "Notícias" : tipo === "resultados" ? "Resultados" : tipo === "lancamentos" ? "Lançamentos" : tipo === "cotacao" ? "Cotação" : "Fontes da pesquisa";
+}
+
+function LinksCardReact({ payload }) {
+  const R = window.React;
+  const itens = Array.isArray(payload.itens) ? payload.itens : [];
+  return R.createElement("div", { className: "ia-embed links-card" },
+    R.createElement("div", { className: "links-titulo" }, "🔗 " + tituloLinks(payload.tipo)),
+    R.createElement("div", { className: "links-lista" },
+      itens.map((it, i) =>
+        R.createElement("a", { key: i, className: "links-item", href: it.url, target: "_blank", rel: "noopener noreferrer" },
+          R.createElement("span", { className: "links-item-titulo" }, it.titulo || it.url),
+          it.trecho ? R.createElement("span", { className: "links-item-trecho" }, it.trecho) : null,
+          R.createElement("span", { className: "links-item-url" }, dominio(it.url) + " ↗")
+        )
+      )
+    )
+  );
+}
+
+function cardLinksFallback(payload) {
+  const itens = Array.isArray(payload.itens) ? payload.itens : [];
+  const card = el("div", "ia-embed links-card");
+  card.appendChild(el("div", "links-titulo", "🔗 " + tituloLinks(payload.tipo)));
+  const lista = el("div", "links-lista");
+  for (const it of itens) {
+    const a = el("a", "links-item");
+    a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.appendChild(el("span", "links-item-titulo", it.titulo || it.url));
+    if (it.trecho) a.appendChild(el("span", "links-item-trecho", it.trecho));
+    a.appendChild(el("span", "links-item-url", dominio(it.url) + " ↗"));
+    lista.appendChild(a);
+  }
+  card.appendChild(lista);
+  return card;
+}
+
+function cardLinks(payload) {
+  const itens = Array.isArray(payload?.itens) ? payload.itens : [];
+  if (!itens.length) return el("div");
+  if (temReact()) {
+    const card = el("div");
+    try {
+      window.ReactDOM.createRoot(card).render(window.React.createElement(LinksCardReact, { payload }));
+      return card;
+    } catch (e) { console.warn("[Kloewa] Links React:", e); }
+  }
+  return cardLinksFallback(payload);
+}
+
+function ClimaWidgetReact({ payload }) {
+  const R = window.React;
+  const [dados, setDados] = R.useState(payload || {});
+  const [estado, setEstado] = R.useState("pronto");
+  const [erro, setErro] = R.useState("");
+  const clima = dados.clima || dados;
+  const cidade = dados.cidade || clima.cidade || "";
+  const estadoUf = dados.estado || clima.estado || "";
+  const bairro = dados.bairro || clima.bairro || "";
+  const lugar = [bairro, cidade, estadoUf].filter(Boolean).join(" · ") || "Seu clima";
+  async function atualizar(opcoes) {
+    setEstado("carregando"); setErro("");
+    try {
+      const d = await buscarClima(opcoes);
+      const novo = d.clima || {};
+      setDados({ ...d, ...novo, cidade: d.cidade || novo.cidade, estado: d.estado || novo.estado, bairro: d.bairro || novo.bairro });
+      setEstado("pronto");
+    } catch (e) { setErro(e.message || "Não consegui buscar o clima."); setEstado("erro"); }
+  }
+  function exata() {
+    if (!navigator.geolocation) { setErro("Este aparelho não informa a localização exata. Use a aproximada."); setEstado("erro"); return; }
+    setEstado("pedindo");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => atualizar({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => { setErro("Permissão negada. Tente a aproximada."); setEstado("erro"); },
+      { timeout: 10000 }
+    );
+  }
+  const carregando = estado === "carregando" || estado === "pedindo";
+  const resultados = Array.isArray(dados.resultados) ? dados.resultados : [];
+  return R.createElement("div", { className: "ia-embed clima-widget" },
+    R.createElement("div", { className: "clima-cidade" }, "🌤️ " + lugar),
+    clima.temperatura ? R.createElement("div", { className: "clima-temp" }, clima.temperatura) : null,
+    clima.condicao ? R.createElement("div", { className: "clima-cond" }, clima.condicao) : null,
+    R.createElement("div", { className: "clima-detalhes" },
+      clima.minima || clima.maxima ? R.createElement("span", null, "Mín " + (clima.minima || "—") + " · Máx " + (clima.maxima || "—")) : null,
+      clima.umidade ? R.createElement("span", null, "Umidade " + clima.umidade) : null,
+      clima.vento ? R.createElement("span", null, "Vento " + clima.vento) : null
+    ),
+    (!clima.temperatura && resultados.length) ? R.createElement("div", { className: "links-lista" },
+      resultados.slice(0, 3).map((it, i) =>
+        R.createElement("a", { key: i, className: "links-item", href: it.url, target: "_blank", rel: "noopener noreferrer" },
+          R.createElement("span", { className: "links-item-titulo" }, it.titulo || it.url),
+          it.trecho ? R.createElement("span", { className: "links-item-trecho" }, it.trecho) : null
+        )
+      )
+    ) : null,
+    R.createElement("div", { className: "clima-loc" },
+      R.createElement("p", null, "Quer o clima aí onde você está? A localização exata é a recomendada — acha até o bairro. A aproximada também funciona e pega a cidade certinho."),
+      R.createElement("div", { className: "clima-botoes" },
+        R.createElement("button", { type: "button", className: "btn pri", disabled: carregando, onClick: exata }, carregando && estado === "pedindo" ? "Pedindo localização…" : "📍 Exata (recomendado)"),
+        R.createElement("button", { type: "button", className: "btn", disabled: carregando, onClick: () => atualizar({}) }, carregando && estado === "carregando" ? "Buscando…" : "🏙️ Aproximada (só a cidade)")
+      ),
+      erro ? R.createElement("div", { className: "clima-erro" }, erro) : null
+    )
+  );
+}
+
+function cardClimaFallback(payload) {
+  const card = el("div", "ia-embed clima-widget");
+  const dados = payload || {};
+  const clima = dados.clima || dados;
+  const lugar = [dados.bairro || clima.bairro, dados.cidade || clima.cidade, dados.estado || clima.estado].filter(Boolean).join(" · ") || "Seu clima";
+  const corpo = el("div");
+  function desenhar(d, errTxt) {
+    corpo.replaceChildren();
+    const c = (d && d.clima) || d || {};
+    corpo.appendChild(el("div", "clima-cidade", "🌤️ " + ([d.bairro || c.bairro, d.cidade || c.cidade, d.estado || c.estado].filter(Boolean).join(" · ") || "Seu clima")));
+    if (c.temperatura) corpo.appendChild(el("div", "clima-temp", c.temperatura));
+    if (c.condicao) corpo.appendChild(el("div", "clima-cond", c.condicao));
+    const det = el("div", "clima-detalhes");
+    if (c.minima || c.maxima) det.appendChild(el("span", null, "Mín " + (c.minima || "—") + " · Máx " + (c.maxima || "—")));
+    if (c.umidade) det.appendChild(el("span", null, "Umidade " + c.umidade));
+    if (c.vento) det.appendChild(el("span", null, "Vento " + c.vento));
+    corpo.appendChild(det);
+    if (!c.temperatura && Array.isArray(d.resultados) && d.resultados.length) {
+      const lista = el("div", "links-lista");
+      for (const it of d.resultados.slice(0, 3)) {
+        const a = el("a", "links-item");
+        a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.appendChild(el("span", "links-item-titulo", it.titulo || it.url));
+        if (it.trecho) a.appendChild(el("span", "links-item-trecho", it.trecho));
+        lista.appendChild(a);
+      }
+      corpo.appendChild(lista);
+    }
+    if (errTxt) corpo.appendChild(el("div", "clima-erro", errTxt));
+  }
+  desenhar(dados);
+  card.appendChild(corpo);
+  const loc = el("div", "clima-loc");
+  loc.appendChild(el("p", null, "Quer o clima aí onde você está? A localização exata é a recomendada — acha até o bairro. A aproximada também funciona e pega a cidade certinho."));
+  const botoes = el("div", "clima-botoes");
+  const bExata = el("button", "btn pri", "📍 Exata (recomendado)");
+  const bAprox = el("button", "btn", "🏙️ Aproximada (só a cidade)");
+  bExata.type = "button"; bAprox.type = "button";
+  async function atualizar(opcoes) {
+    bExata.disabled = true; bAprox.disabled = true;
+    try {
+      const d = await buscarClima(opcoes);
+      const novo = d.clima || {};
+      desenhar({ ...d, ...novo, cidade: d.cidade || novo.cidade, estado: d.estado || novo.estado, bairro: d.bairro || novo.bairro });
+    } catch (e) { desenhar(dados, e.message || "Não consegui buscar o clima."); }
+    bExata.disabled = false; bAprox.disabled = false;
+  }
+  bExata.onclick = () => {
+    if (!navigator.geolocation) { desenhar(dados, "Este aparelho não informa a localização exata. Use a aproximada."); return; }
+    bExata.textContent = "Pedindo localização…";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { bExata.textContent = "📍 Exata (recomendado)"; atualizar({ lat: pos.coords.latitude, lon: pos.coords.longitude }); },
+      () => { bExata.textContent = "📍 Exata (recomendado)"; desenhar(dados, "Permissão negada. Tente a aproximada."); },
+      { timeout: 10000 }
+    );
+  };
+  bAprox.onclick = () => atualizar({});
+  botoes.appendChild(bExata); botoes.appendChild(bAprox);
+  loc.appendChild(botoes);
+  card.appendChild(loc);
+  return card;
+}
+
+function cardClima(payload) {
+  if (!payload || typeof payload !== "object") return el("div");
+  if (temReact()) {
+    const card = el("div");
+    try {
+      window.ReactDOM.createRoot(card).render(window.React.createElement(ClimaWidgetReact, { payload }));
+      return card;
+    } catch (e) { console.warn("[Kloewa] Clima React:", e); }
+  }
+  return cardClimaFallback(payload);
 }
 
 /* ---------- Quadro "Gerando sua arte" ---------- */

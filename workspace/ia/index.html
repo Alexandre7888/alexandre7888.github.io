@@ -40,9 +40,11 @@
   .msg-bar-btn:active { transform:scale(.97); }
 </style>
 
-<!-- Viewer React removido: viewer.js não existe (404) e o app.js já usa
-     o fallback nativo (renderViewerFallback). React/ReactDOM/Babel
-     (2,4 MB, scripts bloqueantes no <head>) só atrasavam o carregamento. -->
+<!-- React de volta, mas só UMD com defer (não bloqueia o carregamento):
+     widgets de links e de clima dentro do chat. Sem Babel — era ele
+     que pesava 2,3 MB e atrasava a página. -->
+<script defer src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script defer src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 </head>
 <body>
 
