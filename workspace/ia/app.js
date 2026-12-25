@@ -33,7 +33,7 @@ const ICONS = {
 const S = {
   user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
   pendingFile:null, sugestoes:[], sugCarregadas:false,
-  selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false
+  selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false, msgSel:-1
 };
 
 const SUGESTOES = [
@@ -68,6 +68,44 @@ function atualizarTopo() {
   } else {
     tag.classList.add("hidden");
   }
+}
+
+/* ---------- Cache local (localStorage) ---------- */
+// Abre na hora com o que já tem salvo e busca o novo da API em segundo
+// plano; quando a API responde, a tela passa a mostrar o dado novo.
+const CACHE_CHAVE = "kloewa_ia_cache_v1";
+function lerCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_CHAVE) || "null");
+    return c && typeof c === "object" ? c : {};
+  } catch { return {}; }
+}
+function salvarCache(c) {
+  try { localStorage.setItem(CACHE_CHAVE, JSON.stringify(c)); } catch {}
+}
+function cacheAtualizar(patch) {
+  const c = lerCache();
+  Object.assign(c, patch);
+  salvarCache(c);
+}
+function cacheGuardarChat(chatId, messages) {
+  if (!chatId || !Array.isArray(messages)) return;
+  const c = lerCache();
+  c.chatsMsgs = c.chatsMsgs || {};
+  c.chatsMsgs[chatId] = { messages: messages.slice(-50), salvoEm: Date.now() };
+  const ids = Object.keys(c.chatsMsgs);
+  if (ids.length > 5) {
+    ids.sort((a, b) => (c.chatsMsgs[a].salvoEm || 0) - (c.chatsMsgs[b].salvoEm || 0));
+    for (const id of ids.slice(0, ids.length - 5)) delete c.chatsMsgs[id];
+  }
+  salvarCache(c);
+}
+function cacheSalvarChatAtual() { if (S.chatId) cacheGuardarChat(S.chatId, S.messages); }
+async function atualizarCacheChat(chatId) {
+  try {
+    const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
+    if (d && Array.isArray(d.messages)) cacheGuardarChat(chatId, d.messages);
+  } catch {}
 }
 
 /* ---------- Aviso ao pai (widget) ---------- */
@@ -549,10 +587,19 @@ function renderMensagens() {
     box.appendChild(e);
     return;
   }
-  for (const m of S.messages) {
+  for (let i = 0; i < S.messages.length; i++) {
+    const m = S.messages[i];
     const div = el("div", "ia-msg " + (m.role === "user" ? "user" : "assistant"));
     if (m.role === "user") div.textContent = (m.anexo?.fileName ? "📎 " + m.anexo.fileName + "\n" : "") + (m.content || "");
     else renderConteudoIA(div, m.content || "");
+    if (i === S.msgSel) div.classList.add("selecionada");
+    div.dataset.idx = String(i);
+    div.addEventListener("pointerdown", (e) => iniciarPressMsg(e, i));
+    div.addEventListener("pointerup", cancelarPressMsg);
+    div.addEventListener("pointercancel", cancelarPressMsg);
+    div.addEventListener("pointerleave", cancelarPressMsg);
+    div.addEventListener("pointermove", cancelarPressMsg);
+    div.addEventListener("contextmenu", (e) => { if (pressMsgTimer) e.preventDefault(); });
     box.appendChild(div);
   }
   box.scrollTop = box.scrollHeight;
@@ -572,7 +619,8 @@ async function carregarSugestoes() {
   try {
     const d = await apiGet("/api/ia/suggestions");
     S.sugestoes = Array.isArray(d.suggestions) ? d.suggestions.filter(x => typeof x === "string").slice(0, 4) : [];
-  } catch { S.sugestoes = []; }
+  } catch {}
+  cacheAtualizar({ sugestoes: S.sugestoes });
   S.sugCarregadas = true;
   const c = document.querySelector("#messages .chips");
   if (c && !S.messages.length) preencherChips(c);
@@ -595,6 +643,95 @@ function addAviso(text) {
   const box = $("messages");
   box.appendChild(el("div", "ia-msg aviso", "⚠️ " + text));
   box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- Seleção de mensagem (funçõezinhas) ---------- */
+let pressMsgTimer = null;
+let barraMsgEl = null;
+function iniciarPressMsg(e, i) {
+  if (e.button !== undefined && e.button !== 0) return;
+  cancelarPressMsg();
+  pressMsgTimer = setTimeout(() => {
+    pressMsgTimer = null;
+    selecionarMensagem(i);
+    if (navigator.vibrate) navigator.vibrate(20);
+  }, 450);
+}
+function cancelarPressMsg() {
+  if (pressMsgTimer) { clearTimeout(pressMsgTimer); pressMsgTimer = null; }
+}
+function selecionarMensagem(i) {
+  if (i < 0 || i >= S.messages.length) return;
+  S.msgSel = i;
+  document.querySelectorAll("#messages .ia-msg").forEach((d) => {
+    d.classList.toggle("selecionada", Number(d.dataset.idx) === i);
+  });
+  renderBarraMsg();
+}
+function fecharSelecaoMsg() {
+  S.msgSel = -1;
+  document.querySelectorAll("#messages .ia-msg.selecionada").forEach((d) => d.classList.remove("selecionada"));
+  renderBarraMsg();
+}
+function montarBarraMsg() {
+  if (barraMsgEl) return;
+  barraMsgEl = el("div", "msg-bar");
+  barraMsgEl.style.display = "none";
+  const copiar = el("button", "msg-bar-btn");
+  copiar.type = "button";
+  copiar.textContent = "⧉ Copiar";
+  copiar.onclick = copiarMensagem;
+  const reenviar = el("button", "msg-bar-btn");
+  reenviar.type = "button";
+  reenviar.id = "btnMsgReenviar";
+  reenviar.onclick = reenviarMensagem;
+  const fechar = el("button", "msg-bar-btn");
+  fechar.type = "button";
+  fechar.textContent = "✕";
+  fechar.onclick = fecharSelecaoMsg;
+  barraMsgEl.append(copiar, reenviar, fechar);
+  document.querySelector(".composer-wrap").insertBefore(barraMsgEl, document.querySelector(".ia-compose"));
+}
+function renderBarraMsg() {
+  montarBarraMsg();
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel) { barraMsgEl.style.display = "none"; return; }
+  barraMsgEl.querySelector("#btnMsgReenviar").textContent = sel.role === "user" ? "↺ Enviar de novo" : "↺ Gerar de novo";
+  barraMsgEl.style.display = "flex";
+}
+async function copiarMensagem() {
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel) return;
+  const texto = sel.content || "";
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = texto;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch {}
+    ta.remove();
+  }
+  $("stepsTxt").textContent = "Copiado.";
+  setTimeout(() => { if ($("stepsTxt").textContent === "Copiado.") $("stepsTxt").textContent = ""; }, 1500);
+}
+function reenviarMensagem() {
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel) return;
+  let texto = "";
+  if (sel.role === "user") texto = sel.content || "";
+  else {
+    for (let i = S.msgSel - 1; i >= 0; i--) {
+      if (S.messages[i].role === "user") { texto = S.messages[i].content || ""; break; }
+    }
+    if (!texto) { $("stepsTxt").textContent = "Não há mensagem anterior para gerar de novo."; return; }
+  }
+  if (!texto.trim()) return;
+  fecharSelecaoMsg();
+  $("inputMsg").value = texto;
+  $("inputMsg").focus();
+  enviarMensagem();
 }
 
 /* ---------- Chats ---------- */
@@ -779,6 +916,7 @@ async function carregarChats() {
   if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
     S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
   }
+  cacheAtualizar({ chats: S.chats });
   renderLista();
   atualizarTopo();
 }
@@ -792,7 +930,11 @@ async function abrirChat(chatId, forcar) {
     return;
   }
   if (chatId === S.chatId && S.messages.length && !forcar) { setHash(chatId); return; }
-  S.chatId = chatId; S.localTitle = ""; S.messages = [];
+  S.chatId = chatId; S.localTitle = "";
+  // Mantém na tela o que já tem em cache enquanto busca as mensagens
+  // novas; só mostra o "carregando" se não houver nada salvo.
+  const salvo = lerCache().chatsMsgs?.[chatId];
+  S.messages = (salvo && Array.isArray(salvo.messages)) ? salvo.messages : [];
   setHash(chatId);
   S.carregandoChat = true;
   renderMensagens();
@@ -806,6 +948,7 @@ async function abrirChat(chatId, forcar) {
       S.messages = d.messages || [];
       S.carregandoChat = false;
       renderMensagens();
+      cacheGuardarChat(chatId, S.messages);
       carregarChats();
       return;
     } catch {
@@ -814,6 +957,7 @@ async function abrirChat(chatId, forcar) {
     }
   }
   S.carregandoChat = false;
+  renderMensagens();
   addAviso("Não consegui abrir esta conversa agora. Recarregue a página para tentar de novo.");
 }
 
@@ -824,7 +968,7 @@ function novoChat() {
     alert("Aguarde a resposta terminar.");
     return;
   }
-  S.chatId = null; S.localTitle = ""; S.messages = []; S.carregandoChat = false; limparArquivo();
+  S.chatId = null; S.localTitle = ""; S.messages = []; S.carregandoChat = false; S.msgSel = -1; limparArquivo();
   setHash(null);
   fecharMenu();
   renderMensagens();
@@ -835,8 +979,10 @@ function novoChat() {
 async function carregarUso() {
   try {
     const d = await apiGet("/api/ia/usage");
-    $("usageTxt").textContent = `Uso hoje: ${d.usado}/${d.limite} (${d.restante} restantes)`;
-  } catch { $("usageTxt").textContent = ""; }
+    const texto = `Uso hoje: ${d.usado}/${d.limite} (${d.restante} restantes)`;
+    $("usageTxt").textContent = texto;
+    cacheAtualizar({ uso: texto });
+  } catch {}
 }
 
 /* ---------- Arquivo anexado ---------- */
@@ -1037,6 +1183,12 @@ async function enviarMensagem() {
             $("stepsTxt").textContent = "Rodando em segundo plano…";
             mostrarDigitando();
           }
+          else if (ev === "chatAtualizado") {
+            // O servidor avisou que o chat mudou: atualiza o cache local
+            // (a lista e, se for outro chat, as mensagens dele também).
+            carregarChats();
+            if (obj.chatId && obj.chatId !== S.chatId) atualizarCacheChat(obj.chatId);
+          }
           else if (ev === "step") {
             if (emSegundoPlano) continue;
             $("stepsTxt").textContent = obj.text || "";
@@ -1100,6 +1252,7 @@ async function enviarMensagem() {
     S.sending = false; travaDesde = 0; modoParar(false); $("stepsTxt").textContent = "";
     if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();
+    cacheSalvarChatAtual();
     // A conversa estava carregando quando o envio começou e o carregamento
     // foi pulado para não apagar a tela: busca a conversa completa agora.
     if (S.chatPendenteRecarga && S.chatId) { S.chatPendenteRecarga = false; abrirChat(S.chatId, true); }
@@ -1157,6 +1310,7 @@ $("btnCloseConn").onclick = fecharConectores;
 $("connModal").addEventListener("click", e => { if (e.target.id === "connModal") fecharConectores(); });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
+    if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
     else { fecharConectores(); fecharMenu(); }
   }
@@ -1228,10 +1382,20 @@ $("fileChipRemove").onclick = limparArquivo;
 })();
 // Mostra a tela na hora que o módulo carrega, sem esperar o Firebase
 // responder — se a checagem de login travar, a tela não fica vazia.
-// Se a URL já tem o ID de um chat, mostra o carregamento dele, e não
-// a tela de conversa nova.
-const _h0 = chatIdDaUrl();
-if (_h0) { S.chatId = _h0; S.carregandoChat = true; atualizarTopo(); }
+// Primeiro o cache local (lista, uso, sugestões e a conversa da URL,
+// se já estiver salva); a API atualiza tudo em segundo plano.
+(function aplicarCacheAbertura() {
+  const c = lerCache();
+  if (Array.isArray(c.chats) && c.chats.length) { S.chats = c.chats; renderLista(); }
+  if (typeof c.uso === "string" && c.uso) $("usageTxt").textContent = c.uso;
+  if (Array.isArray(c.sugestoes) && c.sugestoes.length) S.sugestoes = c.sugestoes;
+  const h = chatIdDaUrl();
+  if (h) {
+    S.chatId = h; S.carregandoChat = true; atualizarTopo();
+    const salvo = c.chatsMsgs && c.chatsMsgs[h];
+    if (salvo && Array.isArray(salvo.messages) && salvo.messages.length) S.messages = salvo.messages;
+  }
+})();
 renderMensagens();
 
 // Sinaliza que o módulo carregou e os botões foram ligados.

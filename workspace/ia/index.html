@@ -29,6 +29,13 @@
   .shell-load-label { display:flex; align-items:center; gap:10px; font-size:.92rem; opacity:.8; }
   .shell-line { height:14px; border-radius:7px; background:rgba(128,128,128,.28); animation:shellShimmer 1.6s infinite ease-in-out; }
   @keyframes shellShimmer { 0%,100% { opacity:.5; } 50% { opacity:1; } }
+  /* Conectores: acima de tudo (AppShell incluído) */
+  .modal { z-index: 99990 !important; }
+  /* Mensagem selecionada + barra de ações */
+  .ia-msg.selecionada { outline: 2px solid #4f8cff; outline-offset: 2px; }
+  .msg-bar { display:flex; gap:8px; align-items:center; justify-content:center; padding:8px 4px; }
+  .msg-bar-btn { padding:8px 14px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:.85rem; cursor:pointer; }
+  .msg-bar-btn:active { transform:scale(.97); }
 </style>
 
 <!-- React + ReactDOM + Babel (compilador JSX) via CDN -->
@@ -123,6 +130,11 @@
           <div class="conn-info"><strong>Workspace</strong><small>Conectado automaticamente</small></div>
           <button class="btn pri" disabled>Conectado ✓</button>
         </div>
+        <div class="conn-card">
+          <div class="conn-ico">🔎</div>
+          <div class="conn-info"><strong>Pesquisa na web</strong><small>A IA pesquisa na internet quando precisar</small></div>
+          <button class="btn pri" disabled>Ativo ✓</button>
+        </div>
         <div class="conn-card disabled">
           <div class="conn-ico">▶️</div>
           <div class="conn-info"><strong>YouTube</strong><small>Em breve</small></div>
@@ -144,6 +156,18 @@
     if (btn) btn.onclick = function () { app.classList.add("menu-open"); };
     if (fechar) fechar.onclick = function () { app.classList.remove("menu-open"); };
     if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
+  })();
+</script>
+
+<!-- Conectores sem esperar o app.js nem a API: abre e fecha na hora -->
+<script>
+  (function () {
+    var modal = document.getElementById("connModal");
+    var abrir = document.getElementById("btnConnectors");
+    var fechar = document.getElementById("btnCloseConn");
+    if (abrir && modal) abrir.onclick = function () { modal.classList.add("open"); };
+    if (fechar && modal) fechar.onclick = function () { modal.classList.remove("open"); };
+    if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) modal.classList.remove("open"); });
   })();
 </script>
 
