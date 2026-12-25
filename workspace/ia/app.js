@@ -44,7 +44,7 @@ const SUGESTOES = [
 ];
 
 /* ---------- UI: menu, conectores, hash ---------- */
-function abrirMenu() { $("app").classList.add("menu-open"); }
+function abrirMenu() { destravarSeTravado(); $("app").classList.add("menu-open"); }
 function fecharMenu() { $("app").classList.remove("menu-open"); }
 function abrirConectores() { $("connModal").classList.add("open"); }
 function fecharConectores() { $("connModal").classList.remove("open"); }
@@ -776,6 +776,7 @@ async function carregarChats() {
 }
 
 async function abrirChat(chatId) {
+  destravarSeTravado();
   fecharMenu();
   if (S.sending) {
     if (chatId !== S.chatId) alert("Aguarde a resposta terminar para trocar de conversa.");
@@ -803,6 +804,7 @@ async function abrirChat(chatId) {
 }
 
 function novoChat() {
+  destravarSeTravado();
   if (S.sending) {
     fecharMenu(); setHash(S.chatId);
     alert("Aguarde a resposta terminar.");
@@ -855,6 +857,11 @@ async function subirArquivo(file) {
 const SVG_ENVIAR = `<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
 const SVG_PARAR = `<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>`;
 let controle = null;
+let travaDesde = 0;
+// Tempo máximo que o envio pode ficar "travado" (sending=true) sem resposta
+// nem erro antes de ser considerado preso e destravado automaticamente.
+// Fica acima do tempo interno que o backend já reserva para IA/imagens.
+const TEMPO_MAX_TRAVADO = 150000;
 
 function modoParar(ativo) {
   const b = $("btnSend");
@@ -863,7 +870,10 @@ function modoParar(ativo) {
   b.disabled = false;
 }
 function mostrarContinuar() {
-  const b = el("button", "btn", "▶ Continuar");
+  // Evita empilhar vários botões "Continuar" se o usuário tentar
+  // enviar de novo e falhar de novo antes de clicar no anterior.
+  if ($("messages").querySelector(".btn-continuar")) return;
+  const b = el("button", "btn btn-continuar", "▶ Continuar");
   b.type = "button";
   b.style.cssText = "align-self:flex-start;flex-shrink:0";
   b.onclick = () => {
@@ -876,8 +886,26 @@ function mostrarContinuar() {
   $("messages").scrollTop = $("messages").scrollHeight;
 }
 
+// Se o envio ficar "travado" por tempo demais (a aba ficou em segundo
+// plano, o celular dormiu, a conexão caiu sem avisar o navegador etc.),
+// destrava a tela sozinho em vez de exigir que o usuário recarregue a
+// página para voltar a clicar em qualquer coisa.
+function destravarSeTravado() {
+  if (!S.sending || !travaDesde) return;
+  if (Date.now() - travaDesde < TEMPO_MAX_TRAVADO) return;
+  try { controle?.abort(); } catch {}
+  S.sending = false; S.uploading = false; travaDesde = 0;
+  modoParar(false);
+  removerDigitando();
+  esconderArte();
+  $("stepsTxt").textContent = "";
+  addAviso("A conexão ficou parada por um tempo e eu destravei a tela. Tente enviar de novo.");
+  mostrarContinuar();
+}
+
 /* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
+  destravarSeTravado();
   if (S.sending || S.uploading) return;
 
   // ⭐ Garante sessão ativa antes de qualquer coisa
@@ -894,8 +922,12 @@ async function enviarMensagem() {
   const msg = $("inputMsg").value.trim();
   const file = S.pendingFile;
   if (!msg && !file) return;
-  S.sending = true; fecharMenu(); $("btnSend").disabled = true;
+  S.sending = true; travaDesde = Date.now(); fecharMenu(); $("btnSend").disabled = true;
   controle = new AbortController();
+  // Teto de segurança: mesmo que o navegador não detecte a queda da
+  // conexão (fetch() pode ficar pendurado para sempre nesse caso), isto
+  // garante que o envio sempre acaba se destravando e liberando a tela.
+  const travaMs = setTimeout(() => { try { controle.abort(); } catch {} }, TEMPO_MAX_TRAVADO);
   let msgDiv = null, full = "", concluiu = false, falhou = false; $("stepsTxt").textContent = "";
 
   let fileId;
@@ -905,7 +937,7 @@ async function enviarMensagem() {
       fileId = (await subirArquivo(file)).id;
     } catch (e) {
       alert("Erro ao enviar arquivo: " + e.message);
-      S.uploading = false; S.sending = false; $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+      S.uploading = false; S.sending = false; travaDesde = 0; clearTimeout(travaMs); $("btnSend").disabled = false; $("stepsTxt").textContent = "";
       return;
     } finally {
       S.uploading = false;
@@ -969,6 +1001,7 @@ async function enviarMensagem() {
     };
 
     while (true) {
+      travaDesde = Date.now(); // ainda está progredindo: adia o teto de segurança
       const { done, value } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
@@ -1013,15 +1046,24 @@ async function enviarMensagem() {
   } catch (e) {
     if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
     if (!controle.signal.aborted) {
-      // Mostra o motivo real em vez de uma frase genérica: sem isso o erro
-      // se repete para sempre sem dizer o que é (ex.: "Erro 500", "Failed to fetch").
-      const detalhe = e && e.message ? e.message : "erro desconhecido";
+      // "Failed to fetch" é o texto genérico que o navegador dá para
+      // qualquer falha de rede (sem internet, DNS, CORS, servidor fora
+      // do ar etc.) — trocamos por algo que a pessoa entenda, sem
+      // esconder que algo deu errado de verdade.
+      const bruto = e && e.message ? e.message : "";
+      const semInternet = typeof navigator !== "undefined" && navigator.onLine === false;
+      const detalhe = semInternet
+        ? "sem conexão com a internet"
+        : /Failed to fetch|NetworkError|Load failed/i.test(bruto)
+          ? "não consegui falar com o servidor agora"
+          : bruto || "erro desconhecido";
       addMensagem("assistant", "A resposta foi interrompida (" + detalhe + ").");
     }
   } finally {
+    clearTimeout(travaMs);
     removerDigitando();
     esconderArte();
-    S.sending = false; modoParar(false); $("stepsTxt").textContent = "";
+    S.sending = false; travaDesde = 0; modoParar(false); $("stepsTxt").textContent = "";
     if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();
   }
@@ -1055,6 +1097,19 @@ window.addEventListener("hashchange", () => {
   if (h && h !== S.chatId) abrirChat(h);
   else if (!h && S.chatId) novoChat();
 });
+
+// A aba volta a ficar visível (o usuário trocou de app, destravou o
+// celular, voltou de segundo plano...): se um envio tinha ficado
+// travado nesse meio tempo, destrava sozinho e atualiza silenciosamente
+// a lista de conversas e o uso, sem mexer na conversa que já está aberta.
+function aoVoltarAFicarVisivel() {
+  if (document.visibilityState !== "visible") return;
+  destravarSeTravado();
+  if (S.user) { carregarChats(); carregarUso(); }
+}
+document.addEventListener("visibilitychange", aoVoltarAFicarVisivel);
+window.addEventListener("pageshow", aoVoltarAFicarVisivel);
+window.addEventListener("online", aoVoltarAFicarVisivel);
 
 $("btnMenu").onclick = abrirMenu;
 $("btnCloseMenu").onclick = fecharMenu;
