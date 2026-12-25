@@ -31,6 +31,8 @@
   @keyframes shellShimmer { 0%,100% { opacity:.5; } 50% { opacity:1; } }
   /* Conectores: acima de tudo (AppShell incluído) */
   .modal { z-index: 99990 !important; }
+  /* Confirmar apagar: acima do drawer (que fica aberto atrás do modal) */
+  #confirmModal { z-index: 100000 !important; }
   /* Mensagem selecionada + barra de ações */
   .ia-msg.selecionada { outline: 2px solid #4f8cff; outline-offset: 2px; }
   .msg-bar { display:flex; gap:8px; align-items:center; justify-content:center; padding:8px 4px; }
@@ -143,6 +145,22 @@
       </div>
     </div>
   </div>
+  <!-- Confirmar antes de apagar conversa(s) -->
+  <div class="modal" id="confirmModal">
+    <div class="modal-card modal-card-sm">
+      <h2 id="confirmTitulo">Apagar conversas?</h2>
+      <p class="modal-sub" id="confirmTexto"></p>
+      <ul class="confirm-lista" id="confirmLista"></ul>
+      <p class="confirm-erro hidden" id="confirmErro"></p>
+      <div class="modal-acoes">
+        <button class="btn" id="btnConfirmCancelar">Cancelar</button>
+        <button class="btn btn-perigo" id="btnConfirmApagar">Apagar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Avisos de sucesso / erro das operações do menu -->
+  <div class="toast-wrap" id="toastWrap"></div>
 
 </div>
 

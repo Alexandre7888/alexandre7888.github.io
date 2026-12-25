@@ -33,7 +33,12 @@ const ICONS = {
 const S = {
   user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
   pendingFile:null, sugestoes:[], sugCarregadas:false,
-  selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false, msgSel:-1
+  selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false, msgSel:-1,
+  // Menu: estados de carregamento independentes por operação (nunca
+  // bloqueiam o menu inteiro) e estado da lista em si.
+  carregandoLista:false, erroLista:null,
+  renomeandoId:null, renameValor:null, erroRename:null,
+  ops:{ apagando:new Set(), fixando:new Set(), renomeando:new Set(), apagandoLote:false, fixandoLote:false }
 };
 
 const SUGESTOES = [
@@ -68,6 +73,68 @@ function atualizarTopo() {
   } else {
     tag.classList.add("hidden");
   }
+}
+
+/* ---------- Toasts (sucesso / erro das operações do menu) ---------- */
+function mostrarToast(texto, tipo) {
+  const wrap = $("toastWrap");
+  if (!wrap) return;
+  const t = el("div", "toast" + (tipo === "erro" ? " toast-erro" : tipo === "sucesso" ? " toast-sucesso" : ""));
+  t.textContent = texto;
+  wrap.appendChild(t);
+  requestAnimationFrame(() => t.classList.add("show"));
+  setTimeout(() => {
+    t.classList.remove("show");
+    setTimeout(() => t.remove(), 300);
+  }, 4200);
+}
+
+/* ---------- Modal de confirmação (apagar) ---------- */
+// Abre o modal e resolve true quando o usuário confirma, false quando
+// cancela (botão Cancelar, fundo ou Escape). O modal NÃO fecha sozinho
+// na confirmação: quem chamou decide quando fechar, para poder manter
+// o carregamento visível enquanto o backend processa.
+let confirmResolver = null;
+function abrirConfirmacaoApagar(itens) {
+  $("confirmTitulo").textContent = itens.length === 1 ? "Apagar esta conversa?" : "Apagar " + itens.length + " conversas?";
+  $("confirmTexto").textContent = itens.length === 1
+    ? "Essa ação não pode ser desfeita."
+    : "Essas conversas serão apagadas e a ação não pode ser desfeita.";
+  const lista = $("confirmLista");
+  lista.replaceChildren();
+  for (const it of itens.slice(0, 3)) lista.appendChild(el("li", "", it.title || "Conversa"));
+  if (itens.length > 3) lista.appendChild(el("li", "confirm-mais", "e mais " + (itens.length - 3) + "…"));
+  // Na reabertura para tentar de novo, o erro da falha anterior fica
+  // visível; só limpa quando o modal estava fechado.
+  if (!$("confirmModal").classList.contains("open")) mostrarErroConfirm(null);
+  setConfirmApagando(false);
+  $("confirmModal").classList.add("open");
+  return new Promise((resolve) => { confirmResolver = resolve; });
+}
+function fecharModalConfirmacao() {
+  $("confirmModal").classList.remove("open");
+  confirmResolver = null;
+}
+function cancelarConfirmacao() {
+  if (confirmResolver) { const r = confirmResolver; confirmResolver = null; r(false); }
+  fecharModalConfirmacao();
+}
+function confirmarConfirmacao() {
+  if (confirmResolver) { const r = confirmResolver; confirmResolver = null; r(true); }
+  // O modal continua aberto: quem chamou mostra o carregamento nele e
+  // fecha (ou mostra o erro) quando o backend responder.
+}
+function setConfirmApagando(apagando) {
+  const btn = $("btnConfirmApagar");
+  btn.disabled = apagando;
+  $("btnConfirmCancelar").disabled = apagando;
+  btn.innerHTML = apagando ? '<span class="spin"></span> Apagando…' : "Apagar";
+}
+function mostrarErroConfirm(texto) {
+  const e = $("confirmErro");
+  if (!texto) { e.classList.add("hidden"); e.textContent = ""; return; }
+  e.textContent = texto;
+  e.classList.remove("hidden");
 }
 
 /* ---------- Cache local (localStorage) ---------- */
@@ -738,64 +805,137 @@ function reenviarMensagem() {
 function renderLista() {
   const side = $("sideChats");
   side.replaceChildren();
+  // Carregando o histórico pela primeira vez (sem nada em cache).
+  if (S.carregandoLista && !S.chats.length) {
+    for (let i = 0; i < 5; i++) side.appendChild(el("div", "chat-skeleton"));
+    return;
+  }
+  // A lista não carregou e não há nada para mostrar: erro com retry.
+  if (S.erroLista && !S.chats.length) {
+    const box = el("div", "chat-lista-erro");
+    box.appendChild(el("div", "chat-lista-erro-txt", "Não consegui carregar as conversas."));
+    const btn = el("button", "btn", "Tentar de novo");
+    btn.type = "button";
+    btn.onclick = () => { S.erroLista = null; carregarChats(); };
+    box.appendChild(btn);
+    side.appendChild(box);
+    return;
+  }
   if (!S.chats.length) {
-    side.appendChild(el("div", "drawer-label", "Nenhuma conversa ainda"));
+    const vazio = el("div", "chat-vazio");
+    vazio.appendChild(el("div", "chat-vazio-ico", "💬"));
+    vazio.appendChild(el("div", "chat-vazio-txt", "Nenhuma conversa ainda"));
+    vazio.appendChild(el("div", "chat-vazio-sub", "Toque em “Nova conversa” para começar."));
+    side.appendChild(vazio);
     return;
   }
   const ordenados = [...S.chats].sort((a, b) => {
     if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
     return (b.updatedAt || 0) - (a.updatedAt || 0);
   });
-  for (const c of ordenados) {
-    const b = el("button", "chat-item"
-      + (c.id === S.chatId ? " active" : "")
-      + (S.selectMode && S.selected.has(c.id) ? " selected" : ""));
-    b.type = "button";
-    if (S.selectMode) {
-      const chk = el("span", "chat-check");
-      chk.innerHTML = S.selected.has(c.id) ? ICONS.checkOn : ICONS.checkOff;
-      b.appendChild(chk);
-    }
-    if (c.pinned) {
-      const pin = el("span", "chat-pin-icon");
-      pin.innerHTML = ICONS.pin;
-      b.appendChild(pin);
-    }
-    b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
-
-    let pressTimer = null;
-    let longPressAtivado = false;
-    const iniciarPress = () => {
-      longPressAtivado = false;
-      pressTimer = setTimeout(() => {
-        longPressAtivado = true;
-        entrarSelecao(c.id);
-        if (navigator.vibrate) navigator.vibrate(30);
-      }, 450);
-    };
-    const cancelarPress = () => {
-      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-    };
-    b.addEventListener("mousedown", iniciarPress);
-    b.addEventListener("mouseup", cancelarPress);
-    b.addEventListener("mouseleave", cancelarPress);
-    b.addEventListener("touchstart", iniciarPress, { passive: true });
-    b.addEventListener("touchend", cancelarPress);
-    b.addEventListener("touchcancel", cancelarPress);
-    b.addEventListener("touchmove", cancelarPress);
-    b.addEventListener("contextmenu", e => { if (pressTimer) e.preventDefault(); });
-    b.onclick = e => {
-      if (longPressAtivado) {
-        longPressAtivado = false;
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-      if (S.selectMode) toggleSelecionado(c.id);
-      else abrirChat(c.id);
-    };
-    side.appendChild(b);
+  const fixadas = ordenados.filter(c => c.pinned);
+  const outras = ordenados.filter(c => !c.pinned);
+  if (fixadas.length) {
+    side.appendChild(el("div", "drawer-secao", "Fixadas"));
+    for (const c of fixadas) side.appendChild(criarItemChat(c));
   }
+  if (outras.length) {
+    if (fixadas.length) side.appendChild(el("div", "drawer-secao", "Conversas"));
+    for (const c of outras) side.appendChild(criarItemChat(c));
+  }
+}
+
+function criarItemChat(c) {
+  // O item está sendo renomeado: vira o editor no lugar do botão.
+  if (S.renomeandoId === c.id) return criarItemRenomear(c);
+  const ocupado = S.ops.apagando.has(c.id) || S.ops.fixando.has(c.id) || S.ops.renomeando.has(c.id);
+  const b = el("button", "chat-item"
+    + (c.id === S.chatId ? " active" : "")
+    + (S.selectMode && S.selected.has(c.id) ? " selected" : "")
+    + (ocupado ? " busy" : ""));
+  b.type = "button";
+  // Item com operação em andamento não aceita clique (sem duplo envio).
+  b.disabled = ocupado;
+  if (S.selectMode) {
+    const chk = el("span", "chat-check");
+    chk.innerHTML = S.selected.has(c.id) ? ICONS.checkOn : ICONS.checkOff;
+    b.appendChild(chk);
+  }
+  if (c.pinned) {
+    const pin = el("span", "chat-pin-icon");
+    pin.title = "Fixada";
+    pin.innerHTML = ICONS.pin;
+    b.appendChild(pin);
+  }
+  b.appendChild(el("span", "chat-item-label", c.title || "Conversa"));
+  if (ocupado) b.appendChild(el("span", "chat-item-spin"));
+
+  let pressTimer = null;
+  let longPressAtivado = false;
+  const iniciarPress = () => {
+    longPressAtivado = false;
+    pressTimer = setTimeout(() => {
+      longPressAtivado = true;
+      entrarSelecao(c.id);
+      if (navigator.vibrate) navigator.vibrate(30);
+    }, 450);
+  };
+  const cancelarPress = () => {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  };
+  b.addEventListener("mousedown", iniciarPress);
+  b.addEventListener("mouseup", cancelarPress);
+  b.addEventListener("mouseleave", cancelarPress);
+  b.addEventListener("touchstart", iniciarPress, { passive: true });
+  b.addEventListener("touchend", cancelarPress);
+  b.addEventListener("touchcancel", cancelarPress);
+  b.addEventListener("touchmove", cancelarPress);
+  b.addEventListener("contextmenu", e => { if (pressTimer) e.preventDefault(); });
+  b.onclick = e => {
+    if (longPressAtivado) {
+      longPressAtivado = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (S.selectMode) toggleSelecionado(c.id);
+    else abrirChat(c.id);
+  };
+  return b;
+}
+
+/* Editor de renomear dentro da própria lista: o campo fica aberto
+   enquanto a solicitação roda e só fecha depois da confirmação. */
+function criarItemRenomear(c) {
+  const ocupado = S.ops.renomeando.has(c.id);
+  const box = el("div", "chat-item chat-item-renomear");
+  const input = el("input", "chat-item-rename-input");
+  input.type = "text";
+  input.value = S.renameValor != null ? S.renameValor : (c.title || "");
+  input.maxLength = 60;
+  input.disabled = ocupado;
+  input.setAttribute("aria-label", "Novo nome da conversa");
+  input.addEventListener("input", () => { S.renameValor = input.value; });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); confirmarRenomear(c.id); }
+    else if (e.key === "Escape") { e.stopPropagation(); cancelarRenomear(); }
+  });
+  const btnOk = el("button", "chat-rename-ok");
+  btnOk.type = "button";
+  btnOk.title = "Confirmar";
+  btnOk.disabled = ocupado;
+  if (ocupado) btnOk.appendChild(el("span", "spin"));
+  else btnOk.textContent = "✓";
+  btnOk.onclick = () => confirmarRenomear(c.id);
+  const btnX = el("button", "chat-rename-cancel");
+  btnX.type = "button";
+  btnX.title = "Cancelar";
+  btnX.textContent = "✕";
+  btnX.disabled = ocupado;
+  btnX.onclick = cancelarRenomear;
+  box.append(input, btnOk, btnX);
+  if (S.erroRename) box.appendChild(el("div", "chat-rename-erro", S.erroRename));
+  return box;
 }
 
 /* ---------- Seleção múltipla ---------- */
@@ -808,6 +948,7 @@ function entrarSelecao(id) {
 function sairSelecao() {
   S.selectMode = false;
   S.selected.clear();
+  cancelarRenomear();
   renderLista();
   renderBarraSelecao();
 }
@@ -823,79 +964,212 @@ let barraSelecaoEl = null;
 function montarBarraSelecao() {
   if (barraSelecaoEl) return;
   barraSelecaoEl = el("div", "selecao-bar");
-  barraSelecaoEl.appendChild(el("span", "selecao-txt", ""));
-  const botoes = [
-    ["selecao-btn", ICONS.pin, "Fixar", alternarFixarSelecionados],
-    ["selecao-btn", ICONS.edit, "Renomear", renomearSelecionado],
-    ["selecao-btn selecao-btn-perigo", ICONS.trash, "Apagar", apagarSelecionados],
-    ["selecao-btn", ICONS.close, "Cancelar", sairSelecao]
-  ];
-  for (const [cls, icone, nome, acao] of botoes) {
-    const btn = el("button", cls);
-    btn.type = "button";
-    btn.innerHTML = icone + "<span>" + nome + "</span>";
-    btn.onclick = acao;
-    barraSelecaoEl.appendChild(btn);
-  }
+  const topo = el("div", "selecao-topo");
+  const txt = el("span", "selecao-txt", "");
+  const fechar = el("button", "selecao-fechar");
+  fechar.type = "button";
+  fechar.title = "Cancelar seleção";
+  fechar.textContent = "✕";
+  fechar.onclick = sairSelecao;
+  topo.append(txt, fechar);
+  const acoes = el("div", "selecao-acoes");
+  const btnFixar = el("button", "selecao-btn");
+  btnFixar.type = "button";
+  btnFixar.onclick = alternarFixarSelecionados;
+  const btnRenomear = el("button", "selecao-btn");
+  btnRenomear.type = "button";
+  btnRenomear.onclick = () => {
+    const ids = [...S.selected];
+    if (ids.length === 1) iniciarRenomear(ids[0]);
+  };
+  const btnApagar = el("button", "selecao-btn selecao-btn-perigo");
+  btnApagar.type = "button";
+  btnApagar.onclick = apagarSelecionados;
+  acoes.append(btnFixar, btnRenomear, btnApagar);
+  barraSelecaoEl.append(topo, acoes);
+  barraSelecaoEl._txt = txt;
+  barraSelecaoEl._btnFixar = btnFixar;
+  barraSelecaoEl._btnRenomear = btnRenomear;
+  barraSelecaoEl._btnApagar = btnApagar;
   const side = $("sideChats");
   side.parentElement.insertBefore(barraSelecaoEl, side);
 }
 function renderBarraSelecao() {
   montarBarraSelecao();
-  barraSelecaoEl.querySelector(".selecao-txt").textContent = S.selected.size + " selecionada(s)";
-  barraSelecaoEl.children[2].disabled = S.selected.size !== 1;
+  const n = S.selected.size;
+  barraSelecaoEl._txt.textContent = n === 1 ? "1 selecionada" : n + " selecionadas";
+  const todosFixados = n > 0 && [...S.selected].every(id => S.chats.find(c => c.id === id)?.pinned);
+  const travado = S.ops.fixandoLote || S.ops.apagandoLote;
+  // Fixar / Desafixar: rótulo conforme o estado atual da seleção.
+  const bf = barraSelecaoEl._btnFixar;
+  bf.disabled = travado;
+  bf.innerHTML = (S.ops.fixandoLote ? '<span class="spin"></span>' : ICONS.pin)
+    + "<span>" + (todosFixados ? "Desafixar" : "Fixar") + "</span>";
+  // Renomear: só faz sentido com exatamente uma conversa.
+  const br = barraSelecaoEl._btnRenomear;
+  br.disabled = n !== 1 || travado || !!S.renomeandoId;
+  br.innerHTML = ICONS.edit + "<span>Renomear</span>";
+  // Apagar.
+  const ba = barraSelecaoEl._btnApagar;
+  ba.disabled = travado;
+  ba.innerHTML = (S.ops.apagandoLote ? '<span class="spin"></span>' : ICONS.trash)
+    + "<span>Apagar</span>";
   barraSelecaoEl.style.display = S.selectMode ? "flex" : "none";
 }
 
 async function apagarSelecionados() {
-  if (!S.selected.size) return;
-  if (!confirm("Apagar " + S.selected.size + " conversa(s)? Essa ação não pode ser desfeita.")) return;
-  for (const id of [...S.selected]) {
+  if (!S.selected.size || S.ops.apagandoLote) return;
+  // Itens a apagar neste momento (título para mostrar no modal).
+  let restantes = [...S.selected].map(id => ({ id, title: S.chats.find(c => c.id === id)?.title || "Conversa" }));
+  // Loop de confirmação: se alguma falhar, o modal fica aberto com o
+  // erro e dá para tentar de novo só as que faltam, ou cancelar.
+  while (restantes.length) {
+    const ok = await abrirConfirmacaoApagar(restantes);
+    if (!ok) return; // cancelou: nada foi apagado, seleção mantida
+    S.ops.apagandoLote = true;
+    setConfirmApagando(true);
+    renderBarraSelecao();
+    const falharam = [];
+    let apagadas = 0;
     try {
-      await apiDelete("/api/ia/chats/" + encodeURIComponent(id));
-      S.chats = S.chats.filter(c => c.id !== id);
-      if (S.chatId === id) {
-        S.chatId = null; S.localTitle = ""; S.messages = [];
-        setHash(null); renderMensagens();
+      for (const { id } of restantes) {
+        S.ops.apagando.add(id);
+        renderLista();
+        try {
+          await apiDelete("/api/ia/chats/" + encodeURIComponent(id));
+          // Só some da tela depois que o backend confirmou.
+          S.chats = S.chats.filter(c => c.id !== id);
+          S.selected.delete(id);
+          apagadas++;
+          if (S.chatId === id) {
+            S.chatId = null; S.localTitle = ""; S.messages = [];
+            setHash(null); renderMensagens();
+          }
+        } catch (e) {
+          falharam.push(id);
+        } finally {
+          S.ops.apagando.delete(id);
+        }
+        renderLista();
       }
-    } catch (e) {
-      addAviso("Não consegui apagar uma conversa: " + e.message);
+    } finally {
+      S.ops.apagandoLote = false;
+      setConfirmApagando(false);
+      renderBarraSelecao();
     }
+    cacheAtualizar({ chats: S.chats });
+    if (!falharam.length) {
+      fecharModalConfirmacao();
+      sairSelecao();
+      mostrarToast(apagadas === 1 ? "Conversa apagada." : apagadas + " conversas apagadas.", "sucesso");
+      return;
+    }
+    // Falha (total ou parcial): as que falharam continuam na lista e
+    // selecionadas, para tentar de novo. O modal fica aberto com o erro.
+    restantes = falharam.map(id => ({ id, title: S.chats.find(c => c.id === id)?.title || "Conversa" }));
+    mostrarErroConfirm("Não consegui apagar " + falharam.length + " conversa(s). Verifique a conexão e tente de novo.");
+    mostrarToast("Não consegui apagar " + falharam.length + " conversa(s).", "erro");
+    renderLista();
+    renderBarraSelecao();
   }
-  sairSelecao();
-  carregarChats();
 }
 
 async function alternarFixarSelecionados() {
+  if (S.ops.fixandoLote || !S.selected.size) return;
   const ids = [...S.selected];
   const novoValor = !ids.every(id => S.chats.find(c => c.id === id)?.pinned);
-  for (const id of ids) {
-    try {
-      await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { pinned: novoValor });
-      const c = S.chats.find(c => c.id === id);
-      if (c) c.pinned = novoValor;
-    } catch (e) {
-      addAviso("Não consegui fixar uma conversa: " + e.message);
+  S.ops.fixandoLote = true;
+  renderBarraSelecao();
+  const falharam = [];
+  try {
+    for (const id of ids) {
+      S.ops.fixando.add(id);
+      renderLista();
+      try {
+        const d = await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { pinned: novoValor });
+        // O estado visual só muda depois da confirmação do backend.
+        const c = S.chats.find(c => c.id === id);
+        if (c) c.pinned = d?.meta?.pinned ?? novoValor;
+      } catch (e) {
+        falharam.push(id);
+      } finally {
+        S.ops.fixando.delete(id);
+      }
+      renderLista();
     }
+  } finally {
+    S.ops.fixandoLote = false;
+    renderBarraSelecao();
   }
+  cacheAtualizar({ chats: S.chats });
+  if (!falharam.length) {
+    mostrarToast(ids.length === 1
+      ? (novoValor ? "Conversa fixada." : "Conversa desafixada.")
+      : (novoValor ? ids.length + " conversas fixadas." : ids.length + " conversas desafixadas."), "sucesso");
+  } else {
+    mostrarToast("Não consegui " + (novoValor ? "fixar " : "desafixar ") + falharam.length + " conversa(s).", "erro");
+  }
+}
+
+/* Renomear: editor dentro da lista, sem prompt() nativo. */
+function iniciarRenomear(id) {
+  if (!id || S.renomeandoId) return;
+  const atual = S.chats.find(c => c.id === id);
+  S.renomeandoId = id;
+  S.renameValor = atual?.title || "";
+  S.erroRename = null;
+  renderLista();
+  renderBarraSelecao();
+  const input = document.querySelector(".chat-item-rename-input");
+  if (input) { input.focus(); input.select(); }
+}
+
+function cancelarRenomear() {
+  if (!S.renomeandoId && S.renameValor == null && !S.erroRename) return;
+  S.renomeandoId = null;
+  S.renameValor = null;
+  S.erroRename = null;
   renderLista();
 }
 
-async function renomearSelecionado() {
-  if (S.selected.size !== 1) return;
-  const id = [...S.selected][0];
+async function confirmarRenomear(id) {
+  if (!id || S.ops.renomeando.has(id)) return;
+  const input = document.querySelector(".chat-item-rename-input");
+  const titulo = (input ? input.value : S.renameValor || "").trim().slice(0, 60);
+  if (!titulo) {
+    S.erroRename = "Digite um nome para a conversa.";
+    renderLista();
+    const inp = document.querySelector(".chat-item-rename-input");
+    if (inp) inp.focus();
+    return;
+  }
   const atual = S.chats.find(c => c.id === id);
-  const novoTitulo = prompt("Novo nome da conversa:", atual?.title || "");
-  if (novoTitulo == null) return;
-  const titulo = novoTitulo.trim().slice(0, 60);
-  if (!titulo) return;
+  if (atual && atual.title === titulo) { cancelarRenomear(); return; }
+  S.ops.renomeando.add(id);
+  renderLista();
   try {
-    await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { title: titulo });
-    if (atual) atual.title = titulo;
-    if (S.chatId === id) { S.localTitle = titulo; atualizarTopo(); }
+    const d = await apiPatch("/api/ia/chats/" + encodeURIComponent(id), { title: titulo });
+    const novo = d?.meta?.title || titulo;
+    if (atual) atual.title = novo;
+    if (S.chatId === id) { S.localTitle = novo; atualizarTopo(); }
+    S.renomeandoId = null;
+    S.renameValor = null;
+    S.erroRename = null;
+    cacheAtualizar({ chats: S.chats });
     sairSelecao();
+    mostrarToast("Conversa renomeada.", "sucesso");
   } catch (e) {
-    addAviso("Não consegui renomear: " + e.message);
+    // Mantém o editor aberto com o texto digitado e mostra o erro nele.
+    S.erroRename = "Não consegui renomear: " + e.message;
+    mostrarToast("Não consegui renomear.", "erro");
+  } finally {
+    S.ops.renomeando.delete(id);
+    renderLista();
+    renderBarraSelecao();
+    if (S.renomeandoId === id) {
+      const inp = document.querySelector(".chat-item-rename-input");
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    }
   }
 }
 
@@ -909,10 +1183,23 @@ function garantirChatNaLista() {
 }
 
 async function carregarChats() {
+  // Primeira carga sem cache: mostra o esqueleto até a API responder.
+  if (!S.chats.length) {
+    S.carregandoLista = true;
+    renderLista();
+  }
   try {
     const d = await apiGet("/api/ia/chats");
     S.chats = d.chats || [];
-  } catch {}
+    S.erroLista = null;
+  } catch (e) {
+    S.erroLista = e.message || "erro";
+    // Com a lista em cache na tela, só avisa; sem nada na tela, o
+    // renderLista mostra o erro com o botão de tentar de novo.
+    if (S.chats.length) mostrarToast("Não consegui atualizar a lista de conversas.", "erro");
+  } finally {
+    S.carregandoLista = false;
+  }
   if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
     S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
   }
@@ -1308,9 +1595,20 @@ $("backdrop").onclick = fecharMenu;
 $("btnConnectors").onclick = abrirConectores;
 $("btnCloseConn").onclick = fecharConectores;
 $("connModal").addEventListener("click", e => { if (e.target.id === "connModal") fecharConectores(); });
+$("btnConfirmCancelar").onclick = cancelarConfirmacao;
+$("btnConfirmApagar").onclick = confirmarConfirmacao;
+$("confirmModal").addEventListener("click", e => {
+  if (e.target.id === "confirmModal" && !S.ops.apagandoLote) cancelarConfirmacao();
+});
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
+    if ($("confirmModal").classList.contains("open")) {
+      if (!S.ops.apagandoLote) cancelarConfirmacao();
+      return;
+    }
+    if (S.renomeandoId) { cancelarRenomear(); return; }
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
+    if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
     else { fecharConectores(); fecharMenu(); }
   }
