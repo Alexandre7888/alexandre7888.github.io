@@ -49,6 +49,66 @@ const SUGESTOES = [
 ];
 
 /* ---------- UI: menu, hash ---------- */
+/* ---------- Página de conectores (mesmo HTML, estados vindos da API) ---------- */
+function abrirConectores() { $("paginaConectores").classList.remove("hidden"); carregarConectores(); }
+function fecharConectores() { const p = $("paginaConectores"); if (p) p.classList.add("hidden"); }
+const CONN_ICONES = { workspace: "📁", youtube: "▶️" };
+function renderConectores(lista) {
+  const wrap = $("connLista");
+  if (!wrap) return;
+  wrap.textContent = "";
+  const erro = $("connErro");
+  if (erro) erro.classList.add("hidden");
+  const tentar = $("btnConnTentar");
+  if (tentar) tentar.classList.add("hidden");
+  if (!lista.length) {
+    wrap.appendChild(el("p", "modal-sub", "Nenhum conector disponível."));
+    return;
+  }
+  for (const c of lista) {
+    const card = el("div", "conn-card" + (c.ativo ? "" : " disabled"));
+    card.appendChild(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌"));
+    const info = el("div", "conn-info");
+    info.appendChild(el("strong", null, c.label || c.nome));
+    info.appendChild(el("small", null, c.desc || ""));
+    card.appendChild(info);
+    const btn = el("button", "btn" + (c.ativo ? " pri" : ""), c.ativo ? "Ativo ✓" : "Ativar");
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const antigo = btn.textContent;
+      btn.textContent = "Salvando…";
+      try {
+        const d = await apiPost("/api/ia/connectors", { name: c.nome, active: !c.ativo });
+        renderConectores(d.conectores || []);
+        mostrarToast(c.ativo ? "Conector " + (c.label || c.nome) + " desativado." : "Conector " + (c.label || c.nome) + " ativado.", "sucesso");
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = antigo;
+        const er = $("connErro");
+        if (er) { er.textContent = "Não consegui mudar o conector: " + (e.message || "erro"); er.classList.remove("hidden"); }
+      }
+    };
+    card.appendChild(btn);
+    wrap.appendChild(card);
+  }
+}
+async function carregarConectores() {
+  const wrap = $("connLista");
+  if (!wrap) return;
+  wrap.textContent = "";
+  wrap.appendChild(el("p", "modal-sub", "Carregando conectores…"));
+  try {
+    const d = await apiGet("/api/ia/connectors");
+    renderConectores(d.conectores || []);
+  } catch (e) {
+    wrap.textContent = "";
+    const er = $("connErro");
+    if (er) { er.textContent = "Não consegui carregar os conectores: " + (e.message || "erro"); er.classList.remove("hidden"); }
+    const tentar = $("btnConnTentar");
+    if (tentar) tentar.classList.remove("hidden");
+  }
+}
+
 function abrirMenu() { destravarSeTravado(); $("app").classList.add("menu-open"); }
 function fecharMenu() { $("app").classList.remove("menu-open"); }
 
@@ -222,6 +282,14 @@ async function apiPatch(path, body) {
 async function apiDelete(path) {
   const q = new URLSearchParams({ tokenid: await token() });
   const r = await fetch(API + path + (path.includes("?") ? "&" : "?") + q, { method: "DELETE" });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
+  return d;
+}
+async function apiPost(path, body) {
+  const tk = await token();
+  const q = new URLSearchParams({ tokenid: tk });
+  const r = await fetch(API + path + (path.includes("?") ? "&" : "?") + q, { method: "POST", headers: JSON_H, body: JSON.stringify({ tokenid: tk, ...(body || {}) }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || "Erro " + r.status);
   return d;
@@ -1836,6 +1904,9 @@ window.addEventListener("online", aoVoltarAFicarVisivel);
 function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 
 ligar("btnMenu", abrirMenu);
+ligar("btnConnectors", abrirConectores);
+ligar("btnVoltarConectores", fecharConectores);
+ligar("btnConnTentar", carregarConectores);
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
 ligar("btnConfirmCancelar", cancelarConfirmacao);
@@ -1855,6 +1926,7 @@ document.addEventListener("keydown", e => {
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
+    else if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) fecharConectores();
     else { fecharMenu(); }
   }
 });

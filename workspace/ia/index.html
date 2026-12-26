@@ -85,6 +85,10 @@
         <span id="chatTitle">Nova conversa</span>
         <span class="chat-id hidden" id="chatIdTag"></span>
       </div>
+      <button class="btn" id="btnConnectors">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
+        Conectores
+      </button>
     </header>
 
     <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
@@ -110,6 +114,21 @@
     </div>
   </div>
 
+  <!-- Página de conectores (mesmo HTML, não é modal) -->
+  <div class="pagina-conectores hidden" id="paginaConectores">
+    <header class="topbar">
+      <button class="icon-btn" id="btnVoltarConectores" title="Voltar">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="topbar-title"><span>Conectores</span></div>
+    </header>
+    <div class="conn-pagina">
+      <p class="modal-sub">Conecte a IA aos seus serviços. Os estados vêm da API e a IA gerencia os conectores por ela.</p>
+      <div class="conn-list" id="connLista"></div>
+      <p class="conn-erro hidden" id="connErro"></p>
+      <button class="btn hidden" id="btnConnTentar">Tentar de novo</button>
+    </div>
+  </div>
   <!-- Confirmar antes de apagar conversa(s) -->
   <div class="modal" id="confirmModal">
     <div class="modal-card modal-card-sm">
@@ -139,6 +158,17 @@
     if (btn) btn.onclick = function () { app.classList.add("menu-open"); };
     if (fechar) fechar.onclick = function () { app.classList.remove("menu-open"); };
     if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
+  })();
+</script>
+
+<!-- Conectores como página no mesmo HTML: abre e fecha na hora, sem esperar o app.js nem a API -->
+<script>
+  (function () {
+    var pagina = document.getElementById("paginaConectores");
+    var abrir = document.getElementById("btnConnectors");
+    var voltar = document.getElementById("btnVoltarConectores");
+    if (abrir && pagina) abrir.onclick = function () { pagina.classList.remove("hidden"); };
+    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); };
   })();
 </script>
 
