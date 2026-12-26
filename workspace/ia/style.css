@@ -879,3 +879,4 @@ button { font:inherit; color:inherit; }
 .pagina-conectores { position:fixed; left:0; top:0; right:0; bottom:0; width:100%; height:100%; height:100dvh; z-index:60; background:var(--bg-2); overflow-y:auto; }
 .conn-pagina { max-width:640px; margin:0 auto; padding:16px; }
 .conn-erro { color:#f87171; font-size:.85rem; margin:12px 0; }
+.conn-ico-img { width:32px; height:32px; object-fit:contain; border-radius:8px; flex:none; }

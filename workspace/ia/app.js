@@ -52,7 +52,7 @@ const SUGESTOES = [
 /* ---------- Página de conectores (mesmo HTML, estados vindos da API) ---------- */
 function abrirConectores() { $("paginaConectores").classList.remove("hidden"); carregarConectores(); }
 function fecharConectores() { const p = $("paginaConectores"); if (p) p.classList.add("hidden"); }
-const CONN_ICONES = { workspace: "📁", youtube: "▶️" };
+const CONN_ICONES = { workspace: "📁", youtube: "▶️", pesquisa: "🔍" };
 function renderConectores(lista) {
   const wrap = $("connLista");
   if (!wrap) return;
@@ -67,7 +67,16 @@ function renderConectores(lista) {
   }
   for (const c of lista) {
     const card = el("div", "conn-card" + (c.ativo ? "" : " disabled"));
-    card.appendChild(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌"));
+    if (c.icone) {
+      const img = document.createElement("img");
+      img.className = "conn-ico-img";
+      img.src = c.icone;
+      img.alt = c.label || c.nome;
+      img.onerror = () => { img.replaceWith(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌")); };
+      card.appendChild(img);
+    } else {
+      card.appendChild(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌"));
+    }
     const info = el("div", "conn-info");
     info.appendChild(el("strong", null, c.label || c.nome));
     info.appendChild(el("small", null, c.desc || ""));
