@@ -209,6 +209,13 @@ async function carregarConectores() {
 function abrirMenu() { destravarSeTravado(); $("app").classList.add("menu-open"); }
 function fecharMenu() { $("app").classList.remove("menu-open"); }
 
+// O cartão do chat principal fica ativo quando ele é o chat aberto.
+function atualizarChatPrincipal() {
+  const b = $("btnChatPrincipal");
+  if (!b) return;
+  b.classList.toggle("active", S.chatId === CHAT_PRINCIPAL_ID);
+}
+
 function chatIdDaUrl() { return decodeURIComponent(location.hash.slice(1)) || null; }
 function setHash(id) {
   history.replaceState(null, "", location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""));
@@ -220,6 +227,7 @@ function setHash(id) {
 function atualizarTopo() {
   const c = S.chats.find(x => x.id === S.chatId);
   $("chatTitle").textContent = S.chatId ? (c?.title || S.localTitle || (S.carregandoChat ? "Carregando o chat…" : "Conversa")) : "Nova conversa";
+  atualizarChatPrincipal();
   const tag = $("chatIdTag");
   if (S.chatId) {
     tag.textContent = "#" + S.chatId.slice(0, 8);
@@ -1185,6 +1193,7 @@ function reenviarMensagem() {
 function renderLista() {
   const side = $("sideChats");
   side.replaceChildren();
+  atualizarChatPrincipal();
   // Carregando o histórico pela primeira vez (sem nada em cache).
   if (S.carregandoLista && !S.chats.length) {
     for (let i = 0; i < 5; i++) side.appendChild(el("div", "chat-skeleton"));
@@ -1209,7 +1218,18 @@ function renderLista() {
     side.appendChild(vazio);
     return;
   }
-  const ordenados = [...S.chats].sort((a, b) => {
+  // O chat principal não entra na lista: ele tem o próprio cartão em
+  // destaque acima dela.
+  const outrosChats = S.chats.filter(c => c.id !== CHAT_PRINCIPAL_ID);
+  if (!outrosChats.length) {
+    const vazio = el("div", "chat-vazio");
+    vazio.appendChild(el("div", "chat-vazio-ico", "💬"));
+    vazio.appendChild(el("div", "chat-vazio-txt", "Nenhuma outra conversa"));
+    vazio.appendChild(el("div", "chat-vazio-sub", "Toque em “Nova conversa” para começar."));
+    side.appendChild(vazio);
+    return;
+  }
+  const ordenados = [...outrosChats].sort((a, b) => {
     if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
     return (b.updatedAt || 0) - (a.updatedAt || 0);
   });
@@ -2031,6 +2051,7 @@ document.addEventListener("keydown", e => {
 });
 
 ligar("btnNewChat", novoChat);
+ligar("btnChatPrincipal", () => abrirChat(CHAT_PRINCIPAL_ID));
 ligar("btnSend", () => S.sending ? controle?.abort() : enviarMensagem());
 ligar("btnAttach", () => { const f = $("fileInput"); if (f) f.click(); });
 const _fileInput = $("fileInput");

@@ -142,6 +142,39 @@ button { font:inherit; color:inherit; }
   padding:8px 4px 2px;
 }
 
+/* Chat principal em destaque (fora da lista de conversas) */
+.chat-principal {
+  display:flex; align-items:center; gap:10px;
+  width:100%;
+  padding:12px;
+  border-radius:14px;
+  border:1px solid var(--accent);
+  background:linear-gradient(135deg, rgba(79,140,255,.25), rgba(79,140,255,.08));
+  color:var(--text);
+  cursor:pointer; text-align:left;
+  margin:4px 0 8px;
+  transition:background .15s ease, border-color .15s ease;
+}
+.chat-principal:hover { background:linear-gradient(135deg, rgba(79,140,255,.35), rgba(79,140,255,.14)); }
+.chat-principal.active { border-color:var(--accent-2); background:linear-gradient(135deg, rgba(79,140,255,.4), rgba(79,140,255,.18)); }
+.chat-principal-ico {
+  flex-shrink:0; width:34px; height:34px;
+  display:inline-flex; align-items:center; justify-content:center;
+  border-radius:10px;
+  background:var(--accent); color:#fff;
+  font-size:1rem;
+}
+.chat-principal-txt { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.chat-principal-titulo { font-weight:700; font-size:.9rem; }
+.chat-principal-sub { font-size:.72rem; color:var(--text-2); }
+.chat-principal-tag {
+  flex-shrink:0;
+  font-size:.6rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em;
+  padding:3px 7px; border-radius:999px;
+  background:var(--accent); color:#fff;
+}
+.chat-principal:focus-visible { outline:2px solid var(--accent-2); outline-offset:1px; }
+
 /* Lista de conversas */
 .chat-list {
   flex:1; overflow-y:auto; overscroll-behavior:contain;
