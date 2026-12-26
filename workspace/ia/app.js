@@ -87,19 +87,36 @@ function renderConectores(lista) {
       const antigo = btn.textContent;
       btn.textContent = "Salvando…";
       try {
-        const d = await apiPost("/api/ia/connectors", { name: c.nome, active: !c.ativo });
+        const d = await apiPostComRetry("/api/ia/connectors", { name: c.nome, active: !c.ativo });
         renderConectores(d.conectores || []);
         mostrarToast(c.ativo ? "Conector " + (c.label || c.nome) + " desativado." : "Conector " + (c.label || c.nome) + " ativado.", "sucesso");
       } catch (e) {
         btn.disabled = false;
         btn.textContent = antigo;
         const er = $("connErro");
-        if (er) { er.textContent = "Não consegui mudar o conector: " + (e.message || "erro"); er.classList.remove("hidden"); }
+        if (er) { er.textContent = "Não consegui mudar o conector: " + erroAmigavel(e); er.classList.remove("hidden"); }
       }
     };
     card.appendChild(btn);
     wrap.appendChild(card);
   }
+}
+// POST com uma nova tentativa quando a rede falha (a lista de chats e o
+// botão falharam juntos uma vez por uma queda momentânea da conexão).
+async function apiPostComRetry(path, body) {
+  try {
+    return await apiPost(path, body);
+  } catch (e) {
+    const rede = e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e.message || "");
+    if (!rede) throw e;
+    await new Promise(r => setTimeout(r, 1500));
+    return await apiPost(path, body);
+  }
+}
+function erroAmigavel(e) {
+  const msg = e && e.message ? e.message : "erro";
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
+  return msg;
 }
 async function carregarConectores() {
   const wrap = $("connLista");
