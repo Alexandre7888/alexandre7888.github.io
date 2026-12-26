@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
@@ -83,6 +83,7 @@ function renderConectores(lista) {
     card.appendChild(info);
     const btn = el("button", "btn" + (c.ativo ? " pri" : ""), c.ativo ? "Ativo ✓" : "Ativar");
     btn.onclick = async () => {
+      if (c.nome === "youtube" && !c.ativo) { await ativarYoutube(btn, c); return; }
       btn.disabled = true;
       const antigo = btn.textContent;
       btn.textContent = "Salvando…";
@@ -117,6 +118,71 @@ function erroAmigavel(e) {
   const msg = e && e.message ? e.message : "erro";
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
   return msg;
+}
+// YouTube: ativar abre o login do Google com os scopes do YouTube
+// (Firebase Authentication, não a tela de OAuth do Google Cloud).
+// No celular o popup costuma ser bloqueado: cai para redirecionamento e
+// a ativação termina quando a página volta (concluirLoginYoutube).
+const YT_ESCOPOS = [
+  "https://www.googleapis.com/auth/youtube.readonly",
+  "https://www.googleapis.com/auth/yt-analytics.readonly"
+];
+const YT_ATIVANDO_CHAVE = "kloewa_yt_ativando";
+async function loginYoutube() {
+  const provider = new GoogleAuthProvider();
+  for (const s of YT_ESCOPOS) provider.addScope(s);
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const cred = GoogleAuthProvider.credentialFromResult(result);
+    if (!cred || !cred.accessToken) throw new Error("O login não devolveu o acesso ao YouTube.");
+    return { accessToken: cred.accessToken, expiresAt: Date.now() + 3600 * 1000 };
+  } catch (e) {
+    if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) {
+      try { localStorage.setItem(YT_ATIVANDO_CHAVE, "1"); } catch {}
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw e;
+  }
+}
+async function ativarYoutube(btn, c) {
+  btn.disabled = true;
+  const antigo = btn.textContent;
+  btn.textContent = "Abrindo login…";
+  try {
+    const token = await loginYoutube();
+    if (!token) return; // foi para o redirecionamento; termina no init
+    const d = await apiPostComRetry("/api/ia/connectors", { name: "youtube", active: true, youtubeAccessToken: token.accessToken, youtubeExpiresAt: token.expiresAt });
+    renderConectores(d.conectores || []);
+    mostrarToast("YouTube ativado.", "sucesso");
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = antigo;
+    const er = $("connErro");
+    const msg = (e && e.code === "auth/popup-closed-by-user") ? "Login cancelado." : erroAmigavel(e);
+    if (er) { er.textContent = "Não consegui ativar o YouTube: " + msg; er.classList.remove("hidden"); }
+  }
+}
+async function concluirLoginYoutube() {
+  let flag = false;
+  try { flag = localStorage.getItem(YT_ATIVANDO_CHAVE) === "1"; } catch {}
+  if (!flag) return;
+  try { localStorage.removeItem(YT_ATIVANDO_CHAVE); } catch {}
+  try {
+    const result = await getRedirectResult(auth);
+    const cred = result ? GoogleAuthProvider.credentialFromResult(result) : null;
+    if (!cred || !cred.accessToken) {
+      mostrarToast("Não consegui ativar o YouTube: o login não devolveu o acesso.", "erro");
+      return;
+    }
+    await apiPostComRetry("/api/ia/connectors", { name: "youtube", active: true, youtubeAccessToken: cred.accessToken, youtubeExpiresAt: Date.now() + 3600 * 1000 });
+    mostrarToast("YouTube ativado.", "sucesso");
+    const pg = $("paginaConectores");
+    if (pg && pg.classList.contains("hidden")) abrirConectores();
+    else carregarConectores();
+  } catch (e) {
+    mostrarToast("Não consegui ativar o YouTube: " + erroAmigavel(e), "erro");
+  }
 }
 async function carregarConectores() {
   const wrap = $("connLista");
@@ -1902,6 +1968,7 @@ onAuthStateChanged(auth, async u => {
   renderMensagens();
   carregarSugestoes();
   carregarChats(); carregarUso();
+  concluirLoginYoutube();
   const h = chatIdDaUrl();
   if (h) abrirChat(h);
 });
