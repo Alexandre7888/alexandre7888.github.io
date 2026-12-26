@@ -85,10 +85,6 @@
         <span id="chatTitle">Nova conversa</span>
         <span class="chat-id hidden" id="chatIdTag"></span>
       </div>
-      <button class="btn" id="btnConnectors">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
-        Conectores
-      </button>
     </header>
 
     <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
@@ -114,33 +110,6 @@
     </div>
   </div>
 
-  <!-- Painel de conectores -->
-  <div class="modal" id="connModal">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2>Conectores</h2>
-        <button class="icon-btn" id="btnCloseConn">✕</button>
-      </div>
-      <p class="modal-sub">Conecte a IA aos seus serviços.</p>
-      <div class="conn-list">
-        <div class="conn-card">
-          <div class="conn-ico">📁</div>
-          <div class="conn-info"><strong>Workspace</strong><small>Conectado automaticamente</small></div>
-          <button class="btn pri" disabled>Conectado ✓</button>
-        </div>
-        <div class="conn-card">
-          <div class="conn-ico">🔎</div>
-          <div class="conn-info"><strong>Pesquisa na web</strong><small>A IA pesquisa na internet quando precisar</small></div>
-          <button class="btn pri" disabled>Ativo ✓</button>
-        </div>
-        <div class="conn-card disabled">
-          <div class="conn-ico">▶️</div>
-          <div class="conn-info"><strong>YouTube</strong><small>Em breve</small></div>
-          <button class="btn" disabled>Em breve</button>
-        </div>
-      </div>
-    </div>
-  </div>
   <!-- Confirmar antes de apagar conversa(s) -->
   <div class="modal" id="confirmModal">
     <div class="modal-card modal-card-sm">
@@ -170,18 +139,6 @@
     if (btn) btn.onclick = function () { app.classList.add("menu-open"); };
     if (fechar) fechar.onclick = function () { app.classList.remove("menu-open"); };
     if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
-  })();
-</script>
-
-<!-- Conectores sem esperar o app.js nem a API: abre e fecha na hora -->
-<script>
-  (function () {
-    var modal = document.getElementById("connModal");
-    var abrir = document.getElementById("btnConnectors");
-    var fechar = document.getElementById("btnCloseConn");
-    if (abrir && modal) abrir.onclick = function () { modal.classList.add("open"); };
-    if (fechar && modal) fechar.onclick = function () { modal.classList.remove("open"); };
-    if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) modal.classList.remove("open"); });
   })();
 </script>
 

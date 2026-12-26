@@ -48,11 +48,9 @@ const SUGESTOES = [
   "Explicar um trecho de código"
 ];
 
-/* ---------- UI: menu, conectores, hash ---------- */
+/* ---------- UI: menu, hash ---------- */
 function abrirMenu() { destravarSeTravado(); $("app").classList.add("menu-open"); }
 function fecharMenu() { $("app").classList.remove("menu-open"); }
-function abrirConectores() { $("connModal").classList.add("open"); }
-function fecharConectores() { $("connModal").classList.remove("open"); }
 
 function chatIdDaUrl() { return decodeURIComponent(location.hash.slice(1)) || null; }
 function setHash(id) {
@@ -1840,10 +1838,6 @@ function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 ligar("btnMenu", abrirMenu);
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
-ligar("btnConnectors", abrirConectores);
-ligar("btnCloseConn", fecharConectores);
-const _modalConn = $("connModal");
-if (_modalConn) _modalConn.addEventListener("click", e => { if (e.target === _modalConn) fecharConectores(); });
 ligar("btnConfirmCancelar", cancelarConfirmacao);
 ligar("btnConfirmApagar", confirmarConfirmacao);
 const _modalConfirm = $("confirmModal");
@@ -1861,7 +1855,7 @@ document.addEventListener("keydown", e => {
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
-    else { fecharConectores(); fecharMenu(); }
+    else { fecharMenu(); }
   }
 });
 
