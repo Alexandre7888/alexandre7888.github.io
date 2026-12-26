@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=11">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=12">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -71,6 +71,8 @@
       <button class="icon-btn" id="btnCloseMenu" title="Fechar">✕</button>
     </div>
     <button class="btn pri new-chat" id="btnNewChat">＋ Nova conversa</button>
+    <button class="btn pri new-chat" id="btnMenuConectores">🔌 Conectores</button>
+    <button class="btn pri new-chat" id="btnMenuConfig">⚙️ Configurações</button>
     <!-- Chat principal: em destaque, fora da lista de conversas -->
     <button class="chat-principal" id="btnChatPrincipal" type="button">
       <span class="chat-principal-ico">✦</span>
@@ -94,11 +96,6 @@
         <span id="chatTitle">Nova conversa</span>
         <span class="chat-id hidden" id="chatIdTag"></span>
       </div>
-      <button class="btn" id="btnConnectors">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
-        Conectores
-      </button>
-      <button class="icon-btn" id="btnConfig" title="Configurações">⚙</button>
     </header>
 
     <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
@@ -203,16 +200,22 @@
     if (btn) btn.onclick = function () { app.classList.add("menu-open"); };
     if (fechar) fechar.onclick = function () { app.classList.remove("menu-open"); };
     if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
+    // Conectores e Configurações ficam dentro do menu: fecham o menu e
+    // abrem a página na hora (o app.js carrega os dados quando abre).
+    var pgConn = document.getElementById("paginaConectores");
+    var pgCfg = document.getElementById("paginaConfig");
+    var bConn = document.getElementById("btnMenuConectores");
+    var bCfg = document.getElementById("btnMenuConfig");
+    if (bConn && pgConn) bConn.onclick = function () { app.classList.remove("menu-open"); pgConn.classList.remove("hidden"); };
+    if (bCfg && pgCfg) bCfg.onclick = function () { app.classList.remove("menu-open"); pgCfg.classList.remove("hidden"); };
   })();
 </script>
 
-<!-- Conectores como página no mesmo HTML: abre e fecha na hora, sem esperar o app.js nem a API -->
+<!-- Conectores como página no mesmo HTML: o botão Voltar fecha na hora, sem esperar o app.js nem a API -->
 <script>
   (function () {
     var pagina = document.getElementById("paginaConectores");
-    var abrir = document.getElementById("btnConnectors");
     var voltar = document.getElementById("btnVoltarConectores");
-    if (abrir && pagina) abrir.onclick = function () { pagina.classList.remove("hidden"); };
     if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); };
   })();
 </script>
@@ -221,11 +224,9 @@
 <script>
   (function () {
     var pagina = document.getElementById("paginaConfig");
-    var abrir = document.getElementById("btnConfig");
     var voltar = document.getElementById("btnVoltarConfig");
     var irConn = document.getElementById("btnCfgConectores");
     var pgConn = document.getElementById("paginaConectores");
-    if (abrir && pagina) abrir.onclick = function () { pagina.classList.remove("hidden"); };
     if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); };
     if (irConn && pagina && pgConn) irConn.onclick = function () { pagina.classList.add("hidden"); pgConn.classList.remove("hidden"); };
   })();
@@ -253,6 +254,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=11"></script>
+<script type="module" src="/workspace/ia/app.js?v=12"></script>
 </body>
 </html>

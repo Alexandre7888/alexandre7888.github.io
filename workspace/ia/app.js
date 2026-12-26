@@ -54,6 +54,10 @@ const SUGESTOES = [
 /* ---------- Página de conectores (mesmo HTML, estados vindos da API) ---------- */
 function abrirConectores() { $("paginaConectores").classList.remove("hidden"); carregarConectores(); }
 function fecharConectores() { const p = $("paginaConectores"); if (p) p.classList.add("hidden"); }
+// Abrir a partir do menu hambúrguer: fecha o menu antes (o drawer fica
+// por cima da página se ficar aberto).
+function abrirConectoresDoMenu() { fecharMenu(); abrirConectores(); }
+function abrirConfigDoMenu() { fecharMenu(); abrirConfig(); }
 const CONN_ICONES = { workspace: "📁", youtube: "▶️", pesquisa: "🔍" };
 function renderConectores(lista) {
   const wrap = $("connLista");
@@ -282,7 +286,7 @@ async function carregarConfig() {
     try { fusos = Intl.supportedValuesOf("timeZone"); } catch { fusos = ["America/Sao_Paulo"]; }
   }
   if (sel) {
-    sel.textContent = "";
+    sel.replaceChildren();
     for (const f of fusos) {
       const opt = document.createElement("option");
       opt.value = f; opt.textContent = f;
@@ -2178,12 +2182,16 @@ window.addEventListener("online", aoVoltarAFicarVisivel);
 function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 
 ligar("btnMenu", abrirMenu);
-ligar("btnConnectors", abrirConectores);
+ligar("btnMenuConectores", abrirConectoresDoMenu);
+ligar("btnMenuConfig", abrirConfigDoMenu);
 ligar("btnVoltarConectores", fecharConectores);
 ligar("btnConnTentar", carregarConectores);
-ligar("btnConfig", abrirConfig);
 ligar("btnVoltarConfig", fecharConfig);
 ligar("btnCfgConectores", () => { fecharConfig(); abrirConectores(); });
+// A página foi aberta pelo shell antes do app.js carregar (o menu abre
+// sem esperar a API): carrega os dados agora, senão ela fica vazia.
+if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) carregarConectores();
+if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) carregarConfig();
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
 ligar("btnConfirmCancelar", cancelarConfirmacao);
