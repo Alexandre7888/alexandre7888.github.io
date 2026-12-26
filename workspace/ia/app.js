@@ -69,20 +69,21 @@ function renderConectores(lista) {
   }
   for (const c of lista) {
     const card = el("div", "conn-card" + (c.ativo ? "" : " disabled"));
+    const topo = el("div", "conn-topo");
     if (c.icone) {
       const img = document.createElement("img");
       img.className = "conn-ico-img";
       img.src = c.icone;
       img.alt = c.label || c.nome;
       img.onerror = () => { img.replaceWith(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌")); };
-      card.appendChild(img);
+      topo.appendChild(img);
     } else {
-      card.appendChild(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌"));
+      topo.appendChild(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌"));
     }
     const info = el("div", "conn-info");
     info.appendChild(el("strong", null, c.label || c.nome));
     info.appendChild(el("small", null, c.desc || ""));
-    card.appendChild(info);
+    topo.appendChild(info);
     const btn = el("button", "btn" + (c.ativo ? " pri" : ""), c.ativo ? "Ativo ✓" : "Ativar");
     btn.onclick = async () => {
       if (c.nome === "youtube" && !c.ativo) { await ativarYoutube(btn, c); return; }
@@ -101,7 +102,49 @@ function renderConectores(lista) {
         if (er) { er.textContent = "Não consegui mudar o conector: " + erroAmigavel(e); er.classList.remove("hidden"); }
       }
     };
-    card.appendChild(btn);
+    topo.appendChild(btn);
+    card.appendChild(topo);
+    // Permissões do conector: o que a IA pode fazer com ele, e como —
+    // sempre permitir (automático), perguntar (widget) ou negar.
+    const perms = Array.isArray(c.permissoes) ? c.permissoes : [];
+    if (perms.length) {
+      const toggle = el("button", "conn-perm-toggle", "⚙ Permissões");
+      const listaPerm = el("div", "conn-perm-lista hidden");
+      for (const p of perms) {
+        const linha = el("div", "conn-perm-linha");
+        const infoP = el("div", "conn-perm-info");
+        infoP.appendChild(el("strong", null, p.label));
+        infoP.appendChild(el("small", null, p.desc || ""));
+        linha.appendChild(infoP);
+        const modos = el("div", "conn-perm-modos");
+        for (const [valor, rotulo] of [["sempre", "Sempre"], ["perguntar", "Perguntar"], ["negar", "Negar"]]) {
+          const b = el("button", "conn-perm-modo" + (p.modo === valor ? " ativo" : ""), rotulo);
+          b.onclick = async () => {
+            if (b.classList.contains("ativo")) return;
+            for (const x of modos.querySelectorAll("button")) x.disabled = true;
+            try {
+              const d = await apiPostComRetry("/api/ia/permissoes", { conector: c.nome, permissao: p.id, modo: valor });
+              if (!d || !d.ok) throw new Error((d && d.erro) || "Não consegui salvar.");
+              for (const x of modos.querySelectorAll("button")) { x.disabled = false; x.classList.remove("ativo"); }
+              b.classList.add("ativo");
+              p.modo = valor;
+            } catch (e) {
+              for (const x of modos.querySelectorAll("button")) x.disabled = false;
+              mostrarToast("Não consegui mudar a permissão: " + erroAmigavel(e), "erro");
+            }
+          };
+          modos.appendChild(b);
+        }
+        linha.appendChild(modos);
+        listaPerm.appendChild(linha);
+      }
+      toggle.onclick = () => {
+        const escondida = listaPerm.classList.toggle("hidden");
+        toggle.textContent = escondida ? "⚙ Permissões" : "⚙ Permissões ▲";
+      };
+      card.appendChild(toggle);
+      card.appendChild(listaPerm);
+    }
     wrap.appendChild(card);
   }
 }
@@ -575,7 +618,7 @@ function renderMarkdown(src) {
 }
 
 /* ---------- Marcadores [IMAGE]/[CODE]/[HTML]/[FILE] ---------- */
-const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE|LINKS|CLIMA)\]\n([\s\S]*?)\n\[\/\1\]/g;
+const MARCADOR_RE = /\[(IMAGE|CODE|HTML|FILE|LINKS|CLIMA|PERMISSAO)\]\n([\s\S]*?)\n\[\/\1\]/g;
 
 function parseMarcadores(texto) {
   const partes = [];
@@ -757,9 +800,58 @@ function renderConteudoIA(div, texto) {
   for (const parte of parseMarcadores(texto || "")) {
     if (parte.tipo === "LINKS") div.appendChild(cardLinks(parte.payload));
     else if (parte.tipo === "CLIMA") div.appendChild(cardClima(parte.payload));
+    else if (parte.tipo === "PERMISSAO") div.appendChild(cardPermissao(parte.payload));
     else if (parte.tipo !== "texto") div.appendChild(cardArquivo(parte.tipo, parte.payload));
     else if (parte.conteudo.trim()) div.appendChild(renderMarkdown(parte.conteudo));
   }
+}
+
+/* ---------- Widget de permissão: Permitir / Recusar ---------- */
+// O servidor anexa [PERMISSAO] quando uma ferramenta precisa de
+// permissão e o modo dela é "perguntar". O widget deixa permitir
+// (sempre ou só uma vez) ou recusar — e, ao permitir, manda a pergunta
+// de novo para a IA fazer o que foi pedido.
+function reenviarUltimaPergunta() {
+  let texto = "";
+  for (let i = S.messages.length - 1; i >= 0; i--) {
+    if (S.messages[i].role === "user") { texto = S.messages[i].content || ""; break; }
+  }
+  if (!texto.trim()) return;
+  $("inputMsg").value = texto;
+  $("inputMsg").focus();
+  enviarMensagem();
+}
+function cardPermissao(payload) {
+  const p = payload || {};
+  const card = el("div", "ia-embed perm-card");
+  card.appendChild(el("div", "perm-titulo", "🔐 Permissão necessária"));
+  card.appendChild(el("div", "perm-texto", "A IA quer " + (p.acao || ("usar " + (p.label || "esta permissão"))) + "."));
+  const botoes = el("div", "perm-botoes");
+  const estado = el("div", "perm-estado hidden");
+  async function decidir(modo, textoEstado, reenviar) {
+    for (const b of botoes.querySelectorAll("button")) b.disabled = true;
+    try {
+      const d = await apiPostComRetry("/api/ia/permissoes", { conector: p.conector, permissao: p.permissao, modo });
+      if (!d || !d.ok) throw new Error((d && d.erro) || "Não consegui salvar a permissão.");
+      estado.textContent = textoEstado;
+      estado.classList.remove("hidden");
+      botoes.classList.add("hidden");
+      if (reenviar) reenviarUltimaPergunta();
+    } catch (e) {
+      for (const b of botoes.querySelectorAll("button")) b.disabled = false;
+      estado.textContent = "Não consegui salvar: " + erroAmigavel(e);
+      estado.classList.remove("hidden");
+    }
+  }
+  const bSempre = el("button", "btn pri", "Permitir sempre");
+  bSempre.onclick = () => decidir("sempre", "Permitido sempre ✓", true);
+  const bVez = el("button", "btn", "Permitir uma vez");
+  bVez.onclick = () => decidir("uma_vez", "Permitido uma vez ✓", true);
+  const bNao = el("button", "btn", "Recusar");
+  bNao.onclick = () => decidir("negar", "Recusado.", false);
+  botoes.append(bSempre, bVez, bNao);
+  card.append(botoes, estado);
+  return card;
 }
 
 /* ---------- Widgets React: cartão de links e clima ---------- */
