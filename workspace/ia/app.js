@@ -12,6 +12,8 @@ const firebaseConfig = {
   measurementId: "G-7E1VWN07GM"
 };
 const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
+// Chat principal: abre quando o app abre sem ID na URL (mesmo ID no Worker).
+const CHAT_PRINCIPAL_ID = "00000000-0000-4000-8000-000000000001";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
 const MAX_UPLOAD = 20 * 1024 * 1024;
 
@@ -90,6 +92,7 @@ function renderConectores(lista) {
       try {
         const d = await apiPostComRetry("/api/ia/connectors", { name: c.nome, active: !c.ativo });
         renderConectores(d.conectores || []);
+        if (!c.ativo) carregarChats(); // ativou: o chat principal ganhou a mensagem
         mostrarToast(c.ativo ? "Conector " + (c.label || c.nome) + " desativado." : "Conector " + (c.label || c.nome) + " ativado.", "sucesso");
       } catch (e) {
         btn.disabled = false;
@@ -154,6 +157,7 @@ async function ativarYoutube(btn, c) {
     if (!token) return; // foi para o redirecionamento; termina no init
     const d = await apiPostComRetry("/api/ia/connectors", { name: "youtube", active: true, youtubeAccessToken: token.accessToken, youtubeExpiresAt: token.expiresAt });
     renderConectores(d.conectores || []);
+    carregarChats();
     mostrarToast("YouTube ativado.", "sucesso");
   } catch (e) {
     btn.disabled = false;
@@ -176,6 +180,7 @@ async function concluirLoginYoutube() {
       return;
     }
     await apiPostComRetry("/api/ia/connectors", { name: "youtube", active: true, youtubeAccessToken: cred.accessToken, youtubeExpiresAt: Date.now() + 3600 * 1000 });
+    carregarChats();
     mostrarToast("YouTube ativado.", "sucesso");
     const pg = $("paginaConectores");
     if (pg && pg.classList.contains("hidden")) abrirConectores();
@@ -1971,6 +1976,7 @@ onAuthStateChanged(auth, async u => {
   concluirLoginYoutube();
   const h = chatIdDaUrl();
   if (h) abrirChat(h);
+  else abrirChat(CHAT_PRINCIPAL_ID);
 });
 
 window.addEventListener("hashchange", () => {
