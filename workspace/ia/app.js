@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
@@ -122,66 +122,52 @@ function erroAmigavel(e) {
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
   return msg;
 }
-// YouTube: ativar abre o login do Google com os scopes do YouTube
-// (Firebase Authentication, não a tela de OAuth do Google Cloud).
-// No celular o popup costuma ser bloqueado: cai para redirecionamento e
-// a ativação termina quando a página volta (concluirLoginYoutube).
-const YT_ESCOPOS = [
-  "https://www.googleapis.com/auth/youtube.readonly",
-  "https://www.googleapis.com/auth/yt-analytics.readonly"
-];
-const YT_ATIVANDO_CHAVE = "kloewa_yt_ativando";
-async function loginYoutube() {
-  const provider = new GoogleAuthProvider();
-  for (const s of YT_ESCOPOS) provider.addScope(s);
-  try {
-    const result = await signInWithPopup(auth, provider);
-    const cred = GoogleAuthProvider.credentialFromResult(result);
-    if (!cred || !cred.accessToken) throw new Error("O login não devolveu o acesso ao YouTube.");
-    return { accessToken: cred.accessToken, expiresAt: Date.now() + 3600 * 1000 };
-  } catch (e) {
-    if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) {
-      try { localStorage.setItem(YT_ATIVANDO_CHAVE, "1"); } catch {}
-      await signInWithRedirect(auth, provider);
-      return null;
-    }
-    throw e;
-  }
-}
+// YouTube: ativar abre o login do Google pelo fluxo OAuth com código
+// (não o popup do Firebase — ele só devolve o access token de ~1h e
+// nunca o refresh token). O Google devolve o código, o servidor troca
+// por access + refresh token e guarda os dois no Realtime Database do
+// usuário; o refresh renova o acesso sozinho quando expira, sem pedir
+// login de novo. A volta do Google cai aqui com ?code= e ?state=.
+const YT_OAUTH_REDIRECT = "https://kloewa.ooguy.com/workspace/ia/";
+const YT_OAUTH_STATE_CHAVE = "kloewa_yt_oauth_state";
 async function ativarYoutube(btn, c) {
   btn.disabled = true;
   const antigo = btn.textContent;
   btn.textContent = "Abrindo login…";
   try {
-    const token = await loginYoutube();
-    if (!token) return; // foi para o redirecionamento; termina no init
-    const d = await apiPostComRetry("/api/ia/connectors", { name: "youtube", active: true, youtubeAccessToken: token.accessToken, youtubeExpiresAt: token.expiresAt });
-    renderConectores(d.conectores || []);
-    carregarChats();
-    mostrarToast("YouTube ativado.", "sucesso");
+    const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem(YT_OAUTH_STATE_CHAVE, state); } catch {}
+    const d = await apiGet("/api/ia/youtube/oauth/url?state=" + encodeURIComponent(state) + "&redirectUri=" + encodeURIComponent(YT_OAUTH_REDIRECT));
+    if (!d || !d.ok || !d.url) throw new Error((d && d.erro) || "Não consegui abrir o login do YouTube.");
+    location.href = d.url; // vai para o Google; volta com ?code=
   } catch (e) {
     btn.disabled = false;
     btn.textContent = antigo;
     const er = $("connErro");
-    const msg = (e && e.code === "auth/popup-closed-by-user") ? "Login cancelado." : erroAmigavel(e);
-    if (er) { er.textContent = "Não consegui ativar o YouTube: " + msg; er.classList.remove("hidden"); }
+    if (er) { er.textContent = "Não consegui ativar o YouTube: " + erroAmigavel(e); er.classList.remove("hidden"); }
   }
 }
-async function concluirLoginYoutube() {
-  let flag = false;
-  try { flag = localStorage.getItem(YT_ATIVANDO_CHAVE) === "1"; } catch {}
-  if (!flag) return;
-  try { localStorage.removeItem(YT_ATIVANDO_CHAVE); } catch {}
+async function concluirOAuthYoutube() {
+  const q = new URLSearchParams(location.search);
+  const code = q.get("code"), state = q.get("state"), erro = q.get("error");
+  if (!code && !erro) return;
+  const esperado = (() => { try { return localStorage.getItem(YT_OAUTH_STATE_CHAVE); } catch { return null; } })();
+  try { localStorage.removeItem(YT_OAUTH_STATE_CHAVE); } catch {}
+  // Limpa o código da URL (uso único) antes de qualquer coisa.
+  history.replaceState(null, "", location.pathname + (location.hash || ""));
+  if (erro) {
+    mostrarToast("Login do YouTube cancelado.", "erro");
+    return;
+  }
+  if (!state || !esperado || state !== esperado) {
+    mostrarToast("Não consegui ativar o YouTube: a volta do login não conferiu.", "erro");
+    return;
+  }
   try {
-    const result = await getRedirectResult(auth);
-    const cred = result ? GoogleAuthProvider.credentialFromResult(result) : null;
-    if (!cred || !cred.accessToken) {
-      mostrarToast("Não consegui ativar o YouTube: o login não devolveu o acesso.", "erro");
-      return;
-    }
-    await apiPostComRetry("/api/ia/connectors", { name: "youtube", active: true, youtubeAccessToken: cred.accessToken, youtubeExpiresAt: Date.now() + 3600 * 1000 });
+    const d = await apiPostComRetry("/api/ia/youtube/oauth/code", { code, redirectUri: YT_OAUTH_REDIRECT });
+    if (!d || !d.ok) throw new Error((d && d.erro) || "Não consegui ativar o YouTube.");
     carregarChats();
-    mostrarToast("YouTube ativado.", "sucesso");
+    mostrarToast("YouTube ativado. O acesso se renova sozinho, sem pedir login de novo.", "sucesso");
     const pg = $("paginaConectores");
     if (pg && pg.classList.contains("hidden")) abrirConectores();
     else carregarConectores();
@@ -1993,7 +1979,7 @@ onAuthStateChanged(auth, async u => {
   renderMensagens();
   carregarSugestoes();
   carregarChats(); carregarUso();
-  concluirLoginYoutube();
+  concluirOAuthYoutube();
   const h = chatIdDaUrl();
   if (h) abrirChat(h);
   else abrirChat(CHAT_PRINCIPAL_ID);
