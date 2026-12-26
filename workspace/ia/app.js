@@ -235,6 +235,83 @@ async function carregarConectores() {
   }
 }
 
+/* ---------- Página de configurações (mesmo HTML) ---------- */
+// O relógio mostra a hora ao vivo no fuso escolhido; trocar o fuso salva
+// no servidor na hora (a IA passa a agendar tarefas nessa hora).
+let cfgRelogioTimer = null;
+function abrirConfig() { $("paginaConfig").classList.remove("hidden"); carregarConfig(); }
+function fecharConfig() {
+  const p = $("paginaConfig");
+  if (p) p.classList.add("hidden");
+  if (cfgRelogioTimer) { clearInterval(cfgRelogioTimer); cfgRelogioTimer = null; }
+}
+function relogioConfig(fuso) {
+  try {
+    const agora = new Date();
+    const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(agora);
+    const data = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(agora);
+    let gmt = "";
+    try {
+      const parte = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, timeZoneName: "shortOffset" }).formatToParts(agora).find(x => x.type === "timeZoneName");
+      gmt = parte ? parte.value : "";
+    } catch {}
+    const h = $("cfgHora"), d = $("cfgData"), z = $("cfgZona");
+    if (h) h.textContent = hora;
+    if (d) d.textContent = data;
+    if (z) z.textContent = fuso + (gmt ? " (" + gmt + ")" : "");
+  } catch {}
+}
+function iniciarRelogioConfig(fuso) {
+  if (cfgRelogioTimer) clearInterval(cfgRelogioTimer);
+  relogioConfig(fuso);
+  cfgRelogioTimer = setInterval(() => relogioConfig(fuso), 1000);
+}
+async function carregarConfig() {
+  const sel = $("selFuso");
+  const estado = $("cfgEstado");
+  const erro = $("cfgErro");
+  if (erro) erro.classList.add("hidden");
+  if (estado) estado.textContent = "Carregando…";
+  let salvo = null, fusos = [];
+  try { const d = await apiGet("/api/ia/fuso-horario"); salvo = d.fuso || null; } catch (e) {}
+  try {
+    const d = await apiGet("/api/ia/fusos");
+    fusos = Array.isArray(d.fusos) ? d.fusos : [];
+  } catch (e) {}
+  if (!fusos.length) {
+    try { fusos = Intl.supportedValuesOf("timeZone"); } catch { fusos = ["America/Sao_Paulo"]; }
+  }
+  if (sel) {
+    sel.textContent = "";
+    for (const f of fusos) {
+      const opt = document.createElement("option");
+      opt.value = f; opt.textContent = f;
+      sel.appendChild(opt);
+    }
+    sel.value = salvo || "America/Sao_Paulo";
+  }
+  const atual = (sel && sel.value) || salvo || "America/Sao_Paulo";
+  iniciarRelogioConfig(atual);
+  if (estado) estado.textContent = "";
+  if (sel) sel.onchange = async () => {
+    const novo = sel.value;
+    const antigo = salvo || "America/Sao_Paulo";
+    sel.disabled = true;
+    if (estado) estado.textContent = "Salvando…";
+    try {
+      const d = await apiPost("/api/ia/fuso-horario", { fuso: novo });
+      salvo = d.fuso || novo;
+      iniciarRelogioConfig(salvo);
+      if (estado) estado.textContent = "Salvo ✓";
+      mostrarToast("Fuso horário salvo: " + salvo + ".", "sucesso");
+    } catch (e) {
+      sel.value = antigo;
+      if (erro) { erro.textContent = "Não consegui salvar o fuso horário: " + erroAmigavel(e); erro.classList.remove("hidden"); }
+      if (estado) estado.textContent = "";
+    } finally { sel.disabled = false; }
+  };
+}
+
 function abrirMenu() { destravarSeTravado(); $("app").classList.add("menu-open"); }
 function fecharMenu() { $("app").classList.remove("menu-open"); }
 
@@ -2104,6 +2181,9 @@ ligar("btnMenu", abrirMenu);
 ligar("btnConnectors", abrirConectores);
 ligar("btnVoltarConectores", fecharConectores);
 ligar("btnConnTentar", carregarConectores);
+ligar("btnConfig", abrirConfig);
+ligar("btnVoltarConfig", fecharConfig);
+ligar("btnCfgConectores", () => { fecharConfig(); abrirConectores(); });
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
 ligar("btnConfirmCancelar", cancelarConfirmacao);
@@ -2123,6 +2203,7 @@ document.addEventListener("keydown", e => {
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
+    else if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) fecharConfig();
     else if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) fecharConectores();
     else { fecharMenu(); }
   }

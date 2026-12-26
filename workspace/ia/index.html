@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=10">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=11">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -98,6 +98,7 @@
         <svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>
         Conectores
       </button>
+      <button class="icon-btn" id="btnConfig" title="Configurações">⚙</button>
     </header>
 
     <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
@@ -157,6 +158,39 @@
       <button class="btn hidden" id="btnConnTentar">Tentar de novo</button>
     </div>
   </div>
+
+  <!-- Página de configurações (mesmo HTML, não é modal) -->
+  <div class="pagina-config hidden" id="paginaConfig">
+    <header class="topbar">
+      <button class="icon-btn" id="btnVoltarConfig" title="Voltar">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="topbar-title"><span>Configurações</span></div>
+    </header>
+    <div class="conn-pagina">
+      <p class="modal-sub">Ajuste como a IA funciona para você.</p>
+      <div class="cfg-lista" id="cfgLista">
+        <div class="cfg-card">
+          <div class="conn-ico">🔌</div>
+          <div class="conn-info"><strong>Conectores</strong><small>Conecte a inteligência artificial em serviços diferentes.</small></div>
+          <button class="btn" id="btnCfgConectores">Abrir</button>
+        </div>
+        <div class="cfg-card">
+          <div class="conn-ico">🕐</div>
+          <div class="conn-info"><strong>Fuso horário</strong><small>A hora que a IA usa para agendar tarefas e avisos.</small></div>
+        </div>
+        <div class="cfg-relogio">
+          <div class="cfg-hora" id="cfgHora">--:--</div>
+          <div class="cfg-data" id="cfgData"></div>
+          <div class="cfg-zona" id="cfgZona"></div>
+        </div>
+        <label class="cfg-rotulo" for="selFuso">Fuso horário</label>
+        <select class="cfg-select" id="selFuso"></select>
+        <p class="cfg-estado" id="cfgEstado"></p>
+        <p class="conn-erro hidden" id="cfgErro"></p>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Menu hambúrguer sem esperar o app.js nem a API: abre e fecha na hora -->
@@ -183,6 +217,20 @@
   })();
 </script>
 
+<!-- Configurações como página no mesmo HTML: abre e fecha na hora, sem esperar o app.js nem a API -->
+<script>
+  (function () {
+    var pagina = document.getElementById("paginaConfig");
+    var abrir = document.getElementById("btnConfig");
+    var voltar = document.getElementById("btnVoltarConfig");
+    var irConn = document.getElementById("btnCfgConectores");
+    var pgConn = document.getElementById("paginaConectores");
+    if (abrir && pagina) abrir.onclick = function () { pagina.classList.remove("hidden"); };
+    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); };
+    if (irConn && pagina && pgConn) irConn.onclick = function () { pagina.classList.add("hidden"); pgConn.classList.remove("hidden"); };
+  })();
+</script>
+
 <!-- Shell: se a URL já tem o ID de um chat, mostra "carregando o chat" em vez da tela de conversa nova -->
 <script>
   (function () {
@@ -205,6 +253,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=10"></script>
+<script type="module" src="/workspace/ia/app.js?v=11"></script>
 </body>
 </html>
