@@ -5,7 +5,7 @@
     const CONFIG = {
         firebaseConfig: {
             apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
-            authDomain: "html-15e80.firebaseapp.com",
+            authDomain: "auth.kloewa.ooguy.com",
             databaseURL: "https://html-15e80-default-rtdb.firebaseio.com",
             projectId: "html-15e80"
         },
