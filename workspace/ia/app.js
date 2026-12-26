@@ -1974,7 +1974,7 @@ async function enviarMensagem() {
   // conexão (fetch() pode ficar pendurado para sempre nesse caso), isto
   // garante que o envio sempre acaba se destravando e liberando a tela.
   const travaMs = setTimeout(() => { try { controle.abort(); } catch {} }, TEMPO_MAX_TRAVADO);
-  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false; $("stepsTxt").textContent = "";
+  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false; $("stepsTxt").textContent = ""; S.statusFixo = false;
 
   let fileId;
   if (file) {
@@ -2080,6 +2080,12 @@ async function enviarMensagem() {
             $("stepsTxt").textContent = obj.text || "";
             mostrarDigitando();
           }
+          else if (ev === "status") {
+            // Confirmação do agendamento: fica na linha embaixo do campo
+            // até a próxima mensagem (não some no fim da resposta).
+            S.statusFixo = true;
+            $("stepsTxt").textContent = obj.text || "";
+          }
           else if (ev === "arte") { removerDigitando(); atualizarArte(obj); }
           else if (ev === "delta") {
             if (emSegundoPlano) continue;
@@ -2096,7 +2102,7 @@ async function enviarMensagem() {
           }
           else if (ev === "done") {
             esconderArte();
-            $("stepsTxt").textContent = "";
+            if (!S.statusFixo) $("stepsTxt").textContent = "";
             concluiu = true;
             // Via trabalhador, nada chegou ao vivo: busca a resposta pronta.
             if (emSegundoPlano && !full) precisaRecarregar = true;
@@ -2135,7 +2141,7 @@ async function enviarMensagem() {
     clearTimeout(travaMs);
     removerDigitando();
     esconderArte();
-    S.sending = false; travaDesde = 0; modoParar(false); $("stepsTxt").textContent = "";
+    S.sending = false; travaDesde = 0; modoParar(false); if (!S.statusFixo) $("stepsTxt").textContent = "";
     if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();
     cacheSalvarChatAtual();
