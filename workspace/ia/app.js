@@ -58,7 +58,20 @@ function fecharConectores() { const p = $("paginaConectores"); if (p) p.classLis
 // por cima da página se ficar aberto).
 function abrirConectoresDoMenu() { fecharMenu(); abrirConectores(); }
 function abrirConfigDoMenu() { fecharMenu(); abrirConfig(); }
-const CONN_ICONES = { workspace: "📁", youtube: "▶️", pesquisa: "🔍" };
+const CONN_ICONES = {
+  workspace: `<svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+  youtube: `<svg class="ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>`,
+  pesquisa: `<svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>`,
+  padrao: `<svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>`
+};
+// Ícone do conector em SVG (nunca emoji): usado quando a API não devolve
+// imagem ou ela falha ao carregar.
+function iconeConector(nome) {
+  const d = document.createElement("div");
+  d.className = "conn-ico";
+  d.innerHTML = CONN_ICONES[nome] || CONN_ICONES.padrao;
+  return d;
+}
 function renderConectores(lista) {
   const wrap = $("connLista");
   if (!wrap) return;
@@ -79,10 +92,10 @@ function renderConectores(lista) {
       img.className = "conn-ico-img";
       img.src = c.icone;
       img.alt = c.label || c.nome;
-      img.onerror = () => { img.replaceWith(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌")); };
+      img.onerror = () => { img.replaceWith(iconeConector(c.nome)); };
       topo.appendChild(img);
     } else {
-      topo.appendChild(el("div", "conn-ico", CONN_ICONES[c.nome] || "🔌"));
+      topo.appendChild(iconeConector(c.nome));
     }
     const info = el("div", "conn-info");
     info.appendChild(el("strong", null, c.label || c.nome));

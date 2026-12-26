@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=12">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=13">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -71,8 +71,8 @@
       <button class="icon-btn" id="btnCloseMenu" title="Fechar">✕</button>
     </div>
     <button class="btn pri new-chat" id="btnNewChat">＋ Nova conversa</button>
-    <button class="btn pri new-chat" id="btnMenuConectores">🔌 Conectores</button>
-    <button class="btn pri new-chat" id="btnMenuConfig">⚙️ Configurações</button>
+    <button class="btn pri new-chat" id="btnMenuConectores"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg> Conectores</button>
+    <button class="btn pri new-chat" id="btnMenuConfig"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Configurações</button>
     <!-- Chat principal: em destaque, fora da lista de conversas -->
     <button class="chat-principal" id="btnChatPrincipal" type="button">
       <span class="chat-principal-ico">✦</span>
@@ -168,12 +168,12 @@
       <p class="modal-sub">Ajuste como a IA funciona para você.</p>
       <div class="cfg-lista" id="cfgLista">
         <div class="cfg-card">
-          <div class="conn-ico">🔌</div>
+          <div class="conn-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg></div>
           <div class="conn-info"><strong>Conectores</strong><small>Conecte a inteligência artificial em serviços diferentes.</small></div>
           <button class="btn" id="btnCfgConectores">Abrir</button>
         </div>
         <div class="cfg-card">
-          <div class="conn-ico">🕐</div>
+          <div class="conn-ico"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
           <div class="conn-info"><strong>Fuso horário</strong><small>A hora que a IA usa para agendar tarefas e avisos.</small></div>
         </div>
         <div class="cfg-relogio">
@@ -254,6 +254,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=12"></script>
+<script type="module" src="/workspace/ia/app.js?v=13"></script>
 </body>
 </html>
