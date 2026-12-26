@@ -876,6 +876,6 @@ button { font:inherit; color:inherit; }
 .clima-erro { color:#ff8f8f; font-size:.85rem; margin-top:8px; }
 
 /* Página de conectores (mesmo HTML, ocupa a tela toda, não é modal) */
-.pagina-conectores { position:fixed; inset:0; z-index:60; background:var(--bg-2); overflow-y:auto; }
+.pagina-conectores { position:fixed; left:0; top:0; right:0; bottom:0; width:100%; height:100%; height:100dvh; z-index:60; background:var(--bg-2); overflow-y:auto; }
 .conn-pagina { max-width:640px; margin:0 auto; padding:16px; }
 .conn-erro { color:#f87171; font-size:.85rem; margin:12px 0; }
