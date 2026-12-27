@@ -9,6 +9,18 @@
   --col:760px;
 }
 
+/* Tema claro (Aparência): sobrescreve as variáveis do tema escuro. */
+body.tema-claro {
+  --bg-1:#eef2f8; --bg-2:#dfe6f0;
+  --surface:#ffffff; --surface-2:#f0f4fa;
+  --border:#c9d4e4;
+  --text:#16202e; --text-2:#5a6b84;
+  --accent:#2f6fe0; --accent-2:#1f5fd0;
+}
+/* Tamanho da letra (Aparência). O base é o padrão do navegador (16px). */
+body.fonte-pequena { font-size:14px; }
+body.fonte-grande { font-size:18px; }
+
 * { margin:0; padding:0; box-sizing:border-box; }
 html, body { height:100%; }
 body {
@@ -950,6 +962,7 @@ button { font:inherit; color:inherit; }
 .cfg-zona { opacity:.6; font-size:.85rem; margin-top:2px; }
 .cfg-rotulo { font-size:.85rem; opacity:.8; }
 .cfg-select { width:100%; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:1rem; }
+.cfg-textarea { width:100%; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:1rem; resize:vertical; min-height:64px; }
 .cfg-estado { font-size:.85rem; opacity:.75; min-height:1.2em; margin:0; }
 .conn-ico-img { width:32px; height:32px; object-fit:contain; border-radius:8px; flex:none; }
 

@@ -453,6 +453,87 @@ function iniciarRelogioConfig(fuso) {
   relogioConfig(fuso);
   cfgRelogioTimer = setInterval(() => relogioConfig(fuso), 1000);
 }
+
+// Personalização: instruções, sobre mim e modo de resposta — guardados no
+// servidor (como o fuso horário), então valem em todos os aparelhos.
+// persSalva guarda os últimos valores carregados/salvos: se o salvamento
+// falhar, os campos voltam para eles.
+let persSalva = { instrucoes: "", sobreMim: "", modo: "normal" };
+async function carregarPersonalizacao() {
+  const sobre = $("txtSobreMim"), inst = $("txtInstrucoes"), modo = $("selModo");
+  const estado = $("persEstado"), erro = $("persErro");
+  if (erro) erro.classList.add("hidden");
+  if (estado) estado.textContent = "Carregando…";
+  try {
+    const d = await apiGet("/api/ia/personalizacao");
+    persSalva = { instrucoes: d.instrucoes || "", sobreMim: d.sobreMim || "", modo: ["rapido", "normal", "pensar"].includes(d.modo) ? d.modo : "normal" };
+    if (sobre) sobre.value = persSalva.sobreMim;
+    if (inst) inst.value = persSalva.instrucoes;
+    if (modo) modo.value = persSalva.modo;
+    if (estado) estado.textContent = "";
+  } catch (e) {
+    if (erro) { erro.textContent = "Não consegui carregar a personalização: " + erroAmigavel(e); erro.classList.remove("hidden"); }
+    if (estado) estado.textContent = "";
+  }
+}
+function abrirPersonalizacao() { $("paginaPersonalizacao").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarPersonalizacao(); }
+function fecharPersonalizacao() {
+  const p = $("paginaPersonalizacao");
+  if (p) p.classList.add("hidden");
+  document.body.classList.remove("pagina-aberta");
+}
+async function salvarPersonalizacao() {
+  const sobre = $("txtSobreMim"), inst = $("txtInstrucoes"), modo = $("selModo");
+  const estado = $("persEstado"), erro = $("persErro"), btn = $("btnSalvarPersonalizacao");
+  if (erro) erro.classList.add("hidden");
+  if (estado) estado.textContent = "Salvando…";
+  if (btn) btn.disabled = true;
+  try {
+    const d = await apiPost("/api/ia/personalizacao", { instrucoes: inst ? inst.value : "", sobreMim: sobre ? sobre.value : "", modo: modo ? modo.value : "normal" });
+    persSalva = { instrucoes: d.instrucoes || "", sobreMim: d.sobreMim || "", modo: d.modo || "normal" };
+    if (sobre) sobre.value = persSalva.sobreMim;
+    if (inst) inst.value = persSalva.instrucoes;
+    if (modo) modo.value = persSalva.modo;
+    if (estado) estado.textContent = "Salvo ✓";
+    mostrarToast("Personalização salva.", "sucesso");
+  } catch (e) {
+    if (sobre) sobre.value = persSalva.sobreMim;
+    if (inst) inst.value = persSalva.instrucoes;
+    if (modo) modo.value = persSalva.modo;
+    if (erro) { erro.textContent = "Não consegui salvar: " + erroAmigavel(e); erro.classList.remove("hidden"); }
+    if (estado) estado.textContent = "";
+  } finally { if (btn) btn.disabled = false; }
+}
+
+// Aparência: tema e tamanho da letra — guardados no aparelho (localStorage),
+// então cada aparelho tem o seu.
+function lerAparencia() {
+  try {
+    const d = JSON.parse(localStorage.getItem("kloewa-aparencia") || "{}") || {};
+    return { tema: d.tema === "claro" ? "claro" : "escuro", fonte: ["pequena", "normal", "grande"].includes(d.fonte) ? d.fonte : "normal" };
+  } catch { return { tema: "escuro", fonte: "normal" }; }
+}
+function aplicarAparencia() {
+  const a = lerAparencia();
+  document.body.classList.toggle("tema-claro", a.tema === "claro");
+  document.body.classList.toggle("fonte-pequena", a.fonte === "pequena");
+  document.body.classList.toggle("fonte-grande", a.fonte === "grande");
+  const t = $("selTema"), f = $("selFonte");
+  if (t) t.value = a.tema;
+  if (f) f.value = a.fonte;
+}
+function salvarAparencia() {
+  const t = $("selTema"), f = $("selFonte");
+  const a = { tema: t ? t.value : "escuro", fonte: f ? f.value : "normal" };
+  try { localStorage.setItem("kloewa-aparencia", JSON.stringify(a)); } catch {}
+  aplicarAparencia();
+}
+function abrirAparencia() { $("paginaAparencia").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); aplicarAparencia(); }
+function fecharAparencia() {
+  const p = $("paginaAparencia");
+  if (p) p.classList.add("hidden");
+  document.body.classList.remove("pagina-aberta");
+}
 async function carregarConfig() {
   const sel = $("selFuso");
   const estado = $("cfgEstado");
@@ -2594,11 +2675,24 @@ ligar("btnVoltarConfig", fecharConfig);
 ligar("btnCfgConectores", () => { fecharConfig(); abrirConectores(); });
 ligar("btnCfgFuso", () => { fecharConfig(); abrirFuso(); });
 ligar("btnVoltarFuso", fecharFuso);
+ligar("btnCfgPersonalizacao", () => { fecharConfig(); abrirPersonalizacao(); });
+ligar("btnVoltarPersonalizacao", fecharPersonalizacao);
+ligar("btnSalvarPersonalizacao", salvarPersonalizacao);
+ligar("btnCfgAparencia", () => { fecharConfig(); abrirAparencia(); });
+ligar("btnVoltarAparencia", fecharAparencia);
+const _selTema = $("selTema");
+if (_selTema) _selTema.onchange = salvarAparencia;
+const _selFonte = $("selFonte");
+if (_selFonte) _selFonte.onchange = salvarAparencia;
+// A aparência é do aparelho: aplica na inicialização, antes de tudo.
+aplicarAparencia();
 // A página foi aberta pelo shell antes do app.js carregar (o menu abre
 // sem esperar a API): carrega os dados agora, senão ela fica vazia.
 if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) carregarConectores();
 if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) carregarConfig();
 if ($("paginaFuso") && !$("paginaFuso").classList.contains("hidden")) carregarConfig();
+if ($("paginaPersonalizacao") && !$("paginaPersonalizacao").classList.contains("hidden")) carregarPersonalizacao();
+if ($("paginaAparencia") && !$("paginaAparencia").classList.contains("hidden")) aplicarAparencia();
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
 ligar("btnConfirmCancelar", cancelarConfirmacao);
@@ -2618,6 +2712,8 @@ document.addEventListener("keydown", e => {
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
+    else if ($("paginaPersonalizacao") && !$("paginaPersonalizacao").classList.contains("hidden")) fecharPersonalizacao();
+    else if ($("paginaAparencia") && !$("paginaAparencia").classList.contains("hidden")) fecharAparencia();
     else if ($("paginaFuso") && !$("paginaFuso").classList.contains("hidden")) fecharFuso();
     else if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) fecharConfig();
     else if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) fecharConectores();
