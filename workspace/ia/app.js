@@ -614,16 +614,19 @@ const CACHE_CHAVE = "kloewa_ia_cache_v1";
 
 // Identifica este aparelho (um id só dele, guardado no aparelho): serve
 // para o aparelho ignorar as próprias mensagens que voltam pelo SSE.
-const CLIENTE_CHAVE = "kloewa_cliente";
-function clientId() {
+// (O nome é deviceId de propósito: o servidor já usa "clientId" como
+// chave anti-duplicata da tarefa, e um id igual em toda mensagem faria
+// a segunda mensagem em diante ser tratada como duplicata da primeira.)
+const DISPOSITIVO_CHAVE = "kloewa_dispositivo";
+function deviceId() {
   try {
-    let id = localStorage.getItem(CLIENTE_CHAVE);
+    let id = localStorage.getItem(DISPOSITIVO_CHAVE);
     if (!id) {
-      id = "c-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem(CLIENTE_CHAVE, id);
+      id = "d-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(DISPOSITIVO_CHAVE, id);
     }
     return id;
-  } catch { return "c-sessao"; }
+  } catch { return "d-sessao"; }
 }
 
 // Resposta da IA que veio de outro aparelho na mesma conta: mostra na
@@ -747,7 +750,7 @@ async function abrirStreamChat(chatId, tokenid) {
             // evento chega antes do POST voltar com o taskId.
             if (ev === "user") {
               if (obj && obj.text && S.chatId === streamChatId) {
-                const minha = (obj.clientId && obj.clientId === clientId()) || (tid && tid === streamChatTaskId);
+                const minha = (obj.deviceId && obj.deviceId === deviceId()) || (tid && tid === streamChatTaskId);
                 if (!minha) addMensagem("user", obj.text);
               }
               continue;
@@ -806,7 +809,7 @@ async function enviarChat(tokenid, body, signal) {
   }
   const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
     method: "POST", headers: JSON_H,
-    body: JSON.stringify({ ...body, streamChat: true, clientId: clientId() }),
+    body: JSON.stringify({ ...body, streamChat: true, deviceId: deviceId() }),
     signal
   });
   if (!resp.ok) {
