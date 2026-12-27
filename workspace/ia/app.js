@@ -774,7 +774,12 @@ function conectarFlash(signal) {
     };
     ws.onclose = () => {
       if (wsFlashPromessa) falhou(new Error("WebSocket fechou antes de conectar"));
-      else { wsFlash = null; if (flashAtual) flashAtual.fechar(); }
+      else {
+        wsFlash = null;
+        // Fechou no meio de uma resposta: dá erro no stream para o envio
+        // mostrar "não consegui falar com o servidor" em vez de sumir.
+        if (flashAtual) { const r = flashAtual; flashAtual = null; r.erroTransporte(); }
+      }
     };
     ws.onmessage = (ev) => {
       let msg;
@@ -2449,12 +2454,13 @@ async function enviarMensagem() {
       });
     };
     const appendDelta = (text) => {
-      // Os pontinhos somem no primeiro texto e não voltam: a resposta
-      // aparece aos poucos, sem esperar o texto inteiro.
+      // Os pontinhos e o texto do passo somem no primeiro texto e não
+      // voltam: a resposta aparece aos poucos, sem esperar o texto inteiro.
       removerDigitando();
       if (!msgDiv) {
         msgDiv = el("div", "ia-msg assistant");
         $("messages").appendChild(msgDiv);
+        $("stepsTxt").textContent = "";
       }
       full += text;
       agendarPintura();
@@ -2491,8 +2497,10 @@ async function enviarMensagem() {
           }
           else if (ev === "step") {
             if (emSegundoPlano) continue;
-            $("stepsTxt").textContent = obj.text || "";
-            if (!msgDiv) mostrarDigitando();
+            if (!msgDiv) {
+              $("stepsTxt").textContent = obj.text || "";
+              mostrarDigitando();
+            }
           }
           else if (ev === "status") {
             // Confirmação do agendamento: fica na linha embaixo do campo
