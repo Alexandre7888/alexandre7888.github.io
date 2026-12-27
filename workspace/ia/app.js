@@ -115,7 +115,7 @@ function renderConectores(lista) {
     const btn = el("button", "btn" + (c.ativo ? " pri" : ""), c.ativo ? "Ativo ✓" : "Ativar");
     btn.onclick = async () => {
       if (c.nome === "youtube" && !c.ativo) { await ativarYoutube(btn, c); return; }
-      if (["gmail", "agenda", "home"].includes(c.nome) && !c.ativo) { await ativarGoogle(btn, c); return; }
+      if (["gmail", "agenda", "home", "drive"].includes(c.nome) && !c.ativo) { await ativarGoogle(btn, c); return; }
       if (c.nome === "portos" && !c.ativo) { await ativarPortOS(btn, c); return; }
       if (c.nome === "tuya" && !c.ativo) { await ativarTuya(btn, c); return; }
       btn.disabled = true;
@@ -249,7 +249,7 @@ async function concluirOAuthYoutube() {
     mostrarToast("Não consegui ativar o YouTube: " + erroAmigavel(e), "erro");
   }
 }
-// Gmail, Agenda e Home: mesmo login do Google do YouTube (mesmo cliente,
+// Gmail, Agenda, Home e Drive: mesmo login do Google do YouTube (mesmo cliente,
 // mesmo endereço de retorno), só mudam os escopos. O serviço que está
 // sendo ativado fica guardado junto com o state; a volta do Google cai
 // aqui com ?code= e ?state=.
@@ -283,7 +283,7 @@ async function concluirOAuthGoogle() {
   if (!state || !guardado || !guardado.servico || state !== guardado.state) return;
   try { localStorage.removeItem(GOOGLE_OAUTH_CHAVE); } catch {}
   const servico = guardado.servico;
-  const rotulo = servico === "gmail" ? "Gmail" : servico === "agenda" ? "Google Agenda" : servico === "home" ? "Google Home" : servico;
+  const rotulo = servico === "gmail" ? "Gmail" : servico === "agenda" ? "Google Agenda" : servico === "home" ? "Google Home" : servico === "drive" ? "Google Drive" : servico;
   // Limpa o código da URL (uso único) antes de qualquer coisa.
   history.replaceState(null, "", location.pathname + (location.hash || ""));
   if (erro) {
