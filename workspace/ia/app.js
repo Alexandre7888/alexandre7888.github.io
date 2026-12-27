@@ -2347,21 +2347,10 @@ async function enviarMensagem() {
     const dec = new TextDecoder();
     let buf = "";
 
-    let pendente = false;
-    const agendarPintura = () => {
-      if (pendente) return;
-      pendente = true;
-      requestAnimationFrame(() => {
-        pendente = false;
-        if (msgDiv) {
-          renderConteudoIA(msgDiv, full);
-          $("messages").scrollTop = $("messages").scrollHeight;
-        }
-      });
-    };
     const appendDelta = (text) => {
-      // Cada texto que chega tira os pontinhos e o texto do passo: a
-      // resposta está vindo aos poucos, sem esperar o texto inteiro.
+      // Cada texto que chega tira os pontinhos e o texto do passo, e
+      // pinta na hora: a resposta aparece palavra por palavra, sem
+      // esperar o texto inteiro nem o próximo quadro da tela.
       removerDigitando();
       $("stepsTxt").textContent = "";
       if (!msgDiv) {
@@ -2369,7 +2358,8 @@ async function enviarMensagem() {
         $("messages").appendChild(msgDiv);
       }
       full += text;
-      agendarPintura();
+      renderConteudoIA(msgDiv, full);
+      $("messages").scrollTop = $("messages").scrollHeight;
     };
 
     while (true) {
