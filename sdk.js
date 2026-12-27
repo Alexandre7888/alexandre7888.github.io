@@ -1,4 +1,4 @@
-// v1.10
+// v1.11
 const DEF={worker:"https://proud-flower-677b.braatzjunioralexandre5.workers.dev",baseLogin:"https://kloewa.ooguy.com/API/v3/continuar-conta",storageKey:"ch_authid",cookie:"ch_user",appToken:"",icon:"https://api.kloewa.ooguy.com/assets/icon.png"},FB={apiKey:"AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",authDomain:"auth.kloewa.ooguy.com",databaseURL:"https://html-15e80-default-rtdb.firebaseio.com",projectId:"html-15e80",storageBucket:"html-15e80.firebasestorage.app",messagingSenderId:"1068148640439",appId:"1:1068148640439:web:1ac651348e624f6be41b32",measurementId:"G-7E1VWN07GM"};
 const $=i=>document.getElementById(i),_s=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},_r=k=>{try{return localStorage.getItem(k)}catch(e){return null}},_d=k=>{try{localStorage.removeItem(k)}catch(e){}},_ck=n=>{const m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null},_ckSet=(n,v)=>{document.cookie=`${n}=${encodeURIComponent(v)};max-age=31536000;path=/;SameSite=Lax${location.protocol==="https:"?";Secure":""}`},_ckDel=n=>{document.cookie=n+"=;max-age=0;path=/"},_bc=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("kloewa"):null;
 let _inst=null,_mergeBusy=false;
@@ -9,47 +9,60 @@ function _ui(){if(!document.body)return;const u=_user(),bs=document.querySelecto
 function _setUser(u,bc=true){const c=_clean(u),v=JSON.stringify(c),mudou=_ck(DEF.cookie)!==v;if(mudou)_ckSet(DEF.cookie,v);_ui();if(bc&&mudou&&_bc)_bc.postMessage({t:"u",d:c})}
 function _clearUser(bc=true){_ckDel(DEF.cookie);_ui();if(bc&&_bc)_bc.postMessage({t:"x"})}
 if(_bc){_bc.onmessage=e=>{const m=e.data||{};if(m.t==="u"&&m.d)_setUser({name:m.d.n,email:m.d.e,photo:m.d.p},false);else if(m.t==="x")_clearUser(false);}}
+async function _hmac(chave,msg){if(typeof crypto==="undefined"||!crypto.subtle)throw new Error("crypto.subtle indisponível (precisa de HTTPS)");const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(chave),{name:"HMAC",hash:"SHA-256"},false,["sign"]);const s=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(msg));return[...new Uint8Array(s)].map(b=>b.toString(16).padStart(2,"0")).join("")}
 
 if(typeof document!=="undefined")document.readyState==="loading"?document.addEventListener("DOMContentLoaded",_ui):_ui();
 export async function kloewaFirebase(){if(location.hostname!=="kloewa.ooguy.com")return null;const B="https://www.gstatic.com/firebasejs/10.12.2/";const[a,t]=await Promise.all([import(B+"firebase-app.js"),import(B+"firebase-auth.js")]);const auth=t.getAuth(a.getApps()[0]||a.initializeApp(FB));t.onAuthStateChanged(auth,u=>u?_setUser({name:u.displayName,email:u.email,photo:u.photoURL}):_clearUser());return auth}
 if(typeof location!=="undefined"&&location.hostname==="kloewa.ooguy.com")kloewaFirebase().catch(()=>{});
 export function kloewaEnviar(allowed=[]){if(location.hostname!=="kloewa.ooguy.com"||!window.opener)return false;const u=_user();if(!u)return false;let o;try{const r=new URL(new URLSearchParams(location.search).get("redirecturl"));if(r.protocol!=="https:")return false;o=r.origin}catch(e){return false}if(!allowed.includes(o))return false;window.opener.postMessage({type:"KLOEWA_USER",user:u},o);return true}
 export class kloewa{
-constructor(o={}){const c={...DEF,...o};this.worker=c.worker;this.baseLogin=c.baseLogin;this.appToken=c.appToken;this.storageKey=c.storageKey;for(const k of["onPending","onConfirmed","onError","onReloaded"])this[k]=c[k]||(()=>{});this.es=null;this.popup=null;this._ls={};_inst=this;
+constructor(o={}){const c={...DEF,...o};this.worker=c.worker;this.baseLogin=c.baseLogin;this.appToken=c.appToken;this.storageKey=c.storageKey;this.refreshKey=c.storageKey+"_refresh";this.expiraKey=c.storageKey+"_expira";this.assinaturaKey=c.storageKey+"_assinatura";for(const k of["onPending","onConfirmed","onError","onReloaded"])this[k]=c[k]||(()=>{});this.es=null;this.popup=null;this._ls={};_inst=this;
 window.addEventListener("message",e=>{const m=e.data;let o;try{o=new URL(this.baseLogin).origin}catch(x){return}if(!m||e.origin!==o)return;if(m.type==="AUTH_DONE"){try{const u=new URL(m.url);if(u.protocol!=="https:"||m.url===location.href)return;location.href=m.url}catch(err){}}else if(m.type==="KLOEWA_USER"&&m.user&&e.source===this.popup)_setUser({name:m.user.n,email:m.user.e,photo:m.user.p})});
 if(c.autoSync!==false)this.autoReload().catch(()=>{})}
-get version(){return "1.10"}
+get version(){return "1.11"}
 _emit(k,d){(this._ls[k]||[]).forEach(f=>{try{f(d)}catch(e){console.warn(e)}})}
 on(k,f){(this._ls[k]=this._ls[k]||[]).push(f);return()=>this.off(k,f)}
 off(k,f){if(this._ls[k])this._ls[k]=this._ls[k].filter(x=>x!==f)}
 saveSession(id){_s(this.storageKey,id)}
 readSession(){return _r(this.storageKey)}
-clearSession(){_d(this.storageKey)}
+clearSession(){_d(this.storageKey);_d(this.refreshKey);_d(this.expiraKey);_d(this.assinaturaKey)}
 hasSession(){return!!this.readSession()}
+saveRefresh(v){v?_s(this.refreshKey,v):_d(this.refreshKey)}
+readRefresh(){return _r(this.refreshKey)}
+saveAssinatura(v){v?_s(this.assinaturaKey,v):_d(this.assinaturaKey)}
+readAssinatura(){return _r(this.assinaturaKey)}
+_chave(){return this.readAssinatura()||this.appToken||null}
+saveExpira(d,a,r){_s(this.expiraKey,JSON.stringify({validoDe:d||null,validoAte:a||null,refreshExpiraEm:r||null}))}
+readExpira(){try{return JSON.parse(_r(this.expiraKey))||{}}catch(e){return{}}}
+getSessao(){const e=this.readExpira();return{authId:this.readSession(),temRefresh:!!this.readRefresh(),temAssinatura:!!this.readAssinatura(),validoDe:e.validoDe||null,validoAte:e.validoAte||null,refreshExpiraEm:e.refreshExpiraEm||null}}
+async _assinatura(acao,id){const chave=this._chave();if(!chave)return null;const ts=Math.floor(Date.now()/1000);const msg=acao?`${acao}|${id}|${ts}`:`${id}|${ts}`;return{ts,sig:await _hmac(chave,msg)}}
+async _perfil(id){const chamar=async a=>{const s=await this._assinatura("",a);if(s)return this._get("/GetProfileByAuthId",{authId:a,ts:s.ts,sig:s.sig});return this._get("/GetProfileByAuthId",{authId:a})};let d=await chamar(id);if(!d.ok&&d.codigo==="expirado"&&id===this.readSession()){await this.refreshAuth();d=await chamar(this.readSession())}return d}
+async refreshAuth(){const id=this.readSession(),ref=this.readRefresh();if(!id||!ref)throw new Error("sem sessão para renovar (faça login de novo)");const q={authId:id,refreshId:ref};const s=await this._assinatura("refresh",id);if(s){q.ts=s.ts;q.sig=s.sig}const d=await this._get("/RefreshAuthId",q);if(!d.ok)throw new Error(d.erro||"refresh failed");this.saveSession(d.authId);if(d.assinatura)this.saveAssinatura(d.assinatura);this.saveRefresh(d.refreshId);this.saveExpira(d.validoDe,d.validoAte,d.refreshExpiraEm);return d}
+async revogarAuth(){const id=this._id();const q={authId:id};const s=await this._assinatura("revogar",id);if(s){q.ts=s.ts;q.sig=s.sig}const d=await this._get("/RevogarAuthId",q);if(d.ok){this.clearSession();_clearUser()}return d}
 async _x(p,o){return(await fetch(this.worker+p,o)).json()}
 async _get(p,q={}){const s=new URLSearchParams(q)+"";return this._x(p+(s?"?"+s:""))}
 async _post(p,b={}){return this._x(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
 _id(a){const id=a||this.readSession();if(!id)throw new Error("authId is required");return id}
-async createAuthId(){const d=await this._get("/CreateAuthId");if(!d.ok)throw new Error(d.erro||"createAuthId failed");return d.authId}
+async createAuthId(op){const q={};if(op){if(op.duracaoSegundos)q.duracaoSegundos=op.duracaoSegundos;if(op.validoDe)q.validoDe=op.validoDe;if(op.validoAte)q.validoAte=op.validoAte}const d=await this._get("/CreateAuthId",q);if(!d.ok)throw new Error(d.erro||"createAuthId failed");return d.authId}
 openPopup(id,r){const dest=r||location.href;if(!dest.toLowerCase().startsWith("https://"))throw new Error("Page must be HTTPS.");this.popup=window.open(`${this.baseLogin}?${new URLSearchParams({token:this.appToken,authid:id,redirecturl:dest})}`,"loginPopup","width=500,height=680,scrollbars=yes");return this.popup}
 listenSSE(id){if(this.es)this.es.close();this.es=new EventSource(`${this.worker}/LoginAuthId?id=${id}`);
 this.es.addEventListener("status",e=>{let d;try{d=JSON.parse(e.data)}catch(err){return}
 if(d.status==="pending"){this.onPending(d);this._emit("pending",d)}
-else if(d.status==="confirmed"){this.es.close();this.es=null;try{if(this.popup&&!this.popup.closed)this.popup.close()}catch(err){}this.saveSession(id);_identityMerge();this._sync(id).catch(()=>{});this.onConfirmed(d);this._emit("confirmed",d)}
+else if(d.status==="confirmed"){this.es.close();this.es=null;try{if(this.popup&&!this.popup.closed)this.popup.close()}catch(err){}this.saveSession(id);if(d.assinatura)this.saveAssinatura(d.assinatura);if(d.refreshId)this.saveRefresh(d.refreshId);if(d.validoAte)this.saveExpira(d.validoDe,d.validoAte,d.refreshExpiraEm);_identityMerge();this._sync(id).catch(()=>{});this.onConfirmed(d);this._emit("confirmed",d)}
 else if(d.status==="not_found"){this.es.close();this.es=null;const er=new Error("authId not found");this.onError(er);this._emit("error",er)}});
 this.es.addEventListener("error",e=>{this.onError(e);this._emit("error",e)})}
-async login(r){this.clearSession();try{const id=await this.createAuthId();this.saveSession(id);this.openPopup(id,r);this.listenSSE(id);this._emit("started",{authId:id});return id}catch(e){throw e}}
-async getProfile(a){const q={authId:this._id(a)};if(this.appToken)q.token=this.appToken;const d=await this._get("/GetProfileByAuthId",q);if(!d.ok)throw new Error(d.erro||"getProfile failed");return d.user||{}}
+async login(r,op){this.clearSession();try{const id=await this.createAuthId(op);this.saveSession(id);this.openPopup(id,r);this.listenSSE(id);this._emit("started",{authId:id});return id}catch(e){throw e}}
+async getProfile(a){const d=await this._perfil(this._id(a));if(!d.ok)throw new Error(d.erro||"getProfile failed");return d.user||{}}
 async getAccount(a){const u=await this.getProfile(a);return{uid:u.uid||null,name:u.displayName||u.username||null,email:u.email||null,emailVerified:u.emailVerified===true,photoUrl:u.photoURL||null,city:u.city||null,state:u.state||null,status:u.status||null,raw:u}}
 async _sync(id){const c=await this.getAccount(id);_setUser({name:c.name,email:c.email,photo:c.photoUrl});return c}
 async getTokenStatus(t){return(await this._get("/AuthStatus",{token:t})).data||{}}
 async getAppData(token){const t=token||this.appToken;if(!t)throw new Error("appToken is required");const d=await this._get("/TokenData",{token:t});if(!d.ok)throw new Error(d.erro||"getAppData failed");return d.data}
 async getAuthStatus(a){return this._get("/StatusAuthId",{id:this._id(a)})}
-async createAuthToken(a){const q={authId:this._id(a)};if(this.appToken)q.token=this.appToken;return this._get("/GetProfileByAuthId",q)}
-async authByApp(token){const t=token||this.appToken;if(!t)throw new Error("appToken is required");const d=await this._get("/AuthCreateAuthIdByApp",{token:t});if(!d.ok)throw new Error(d.erro||"authByApp failed");this.saveSession(d.authId);return d}
+async createAuthToken(a){return this._perfil(this._id(a))}
+async authByApp(token,op){const t=token||this.appToken;if(!t)throw new Error("appToken is required");const q={token:t};if(op){if(op.duracaoSegundos)q.duracaoSegundos=op.duracaoSegundos;if(op.validoDe)q.validoDe=op.validoDe;if(op.validoAte)q.validoAte=op.validoAte}const d=await this._get("/AuthCreateAuthIdByApp",q);if(!d.ok)throw new Error(d.erro||"authByApp failed");this.saveSession(d.authId);if(d.assinatura)this.saveAssinatura(d.assinatura);if(d.refreshId)this.saveRefresh(d.refreshId);if(d.validoAte)this.saveExpira(d.validoDe,d.validoAte,d.refreshExpiraEm);return d}
 async logout(confirmar=true){const id=this.readSession();if(!id){this.clearSession();_clearUser();return{ok:true,msg:"nothing to delete"}}if(confirmar&&!confirm("Delete authid from server and browser?"))return{ok:false,msg:"cancelled"};let ok=false;try{ok=!!(await this._get("/DeleteAuthId",{id})).ok}catch(e){console.warn(e)}this.clearSession();_clearUser();return{ok,msg:ok?"deleted":"server failed"}}
 async deleteAuthId(id){if(!id)throw new Error("authId is required");return this._get("/DeleteAuthId",{id})}
-async reloadAccount(a){const id=this._id(a),st=await this._get("/StatusAuthId",{id});if(!st||st.status!=="confirmed")return{ok:false,status:(st&&st.status)||"pending",conta:null,raw:st};const conta=await this._sync(id);this.onReloaded({authId:id,conta,raw:st});this._emit("reloaded",{authId:id,conta,raw:st});return{ok:true,status:"confirmed",conta,raw:st}}
+async reloadAccount(a,_t){const id=this._id(a),st=await this._get("/StatusAuthId",{id});if(st&&st.status==="expirado"&&id===this.readSession()&&!_t){try{await this.refreshAuth()}catch(e){return{ok:false,status:"expirado",conta:null,raw:st}}return this.reloadAccount(a,true)}if(!st||st.status!=="confirmed")return{ok:false,status:(st&&st.status)||"pending",conta:null,raw:st};const conta=await this._sync(id);this.onReloaded({authId:id,conta,raw:st});this._emit("reloaded",{authId:id,conta,raw:st});return{ok:true,status:"confirmed",conta,raw:st}}
 watchSession(){const id=this.readSession();if(!id)return null;this.listenSSE(id);return id}
 async autoReload(){const id=this.readSession();return id?this.reloadAccount(id):{ok:false,status:"no_session"}}
 close(){if(this.es){this.es.close();this.es=null}if(this.popup&&!this.popup.closed){try{this.popup.close()}catch(e){}}}
