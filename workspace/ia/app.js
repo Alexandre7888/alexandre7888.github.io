@@ -650,7 +650,6 @@ function mostrarRespostaRemota(ev, obj, tid) {
     if (r) {
       if (r.full) S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
       delete remoto[tid];
-      cacheSalvarChatAtual();
     }
     if (!S.sending) { removerDigitando(); if (!S.statusFixo) $("stepsTxt").textContent = ""; }
   } else if (ev === "error") {
@@ -658,7 +657,6 @@ function mostrarRespostaRemota(ev, obj, tid) {
     if (r) {
       if (r.full) S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
       delete remoto[tid];
-      cacheSalvarChatAtual();
     }
     if (!S.sending) addMensagem("assistant", "Erro: " + (obj.erro || "falhou"));
   }
@@ -738,11 +736,9 @@ async function abrirStreamChat(chatId, tokenid) {
                 try { obj = JSON.parse(l.slice(6)); if (obj && obj.taskId) tid = obj.taskId; } catch {}
               }
             }
-            // O servidor avisou que o chat mudou: atualiza a lista (e o
-            // cache do outro chat, se for o caso).
+            // O servidor avisou que o chat mudou: atualiza a lista.
             if (ev === "chatAtualizado") {
               carregarChats();
-              if (obj && obj.chatId && obj.chatId !== S.chatId) atualizarCacheChat(obj.chatId);
               continue;
             }
             // Mensagem enviada por outro aparelho na mesma conta: aparece
@@ -752,7 +748,7 @@ async function abrirStreamChat(chatId, tokenid) {
             if (ev === "user") {
               if (obj && obj.text && S.chatId === streamChatId) {
                 const minha = (obj.clientId && obj.clientId === clientId()) || (tid && tid === streamChatTaskId);
-                if (!minha) { addMensagem("user", obj.text); cacheSalvarChatAtual(); }
+                if (!minha) addMensagem("user", obj.text);
               }
               continue;
             }
@@ -840,25 +836,6 @@ function cacheAtualizar(patch) {
   const c = lerCache();
   Object.assign(c, patch);
   salvarCache(c);
-}
-function cacheGuardarChat(chatId, messages) {
-  if (!chatId || !Array.isArray(messages)) return;
-  const c = lerCache();
-  c.chatsMsgs = c.chatsMsgs || {};
-  c.chatsMsgs[chatId] = { messages: messages.slice(-50), salvoEm: Date.now() };
-  const ids = Object.keys(c.chatsMsgs);
-  if (ids.length > 5) {
-    ids.sort((a, b) => (c.chatsMsgs[a].salvoEm || 0) - (c.chatsMsgs[b].salvoEm || 0));
-    for (const id of ids.slice(0, ids.length - 5)) delete c.chatsMsgs[id];
-  }
-  salvarCache(c);
-}
-function cacheSalvarChatAtual() { if (S.chatId) cacheGuardarChat(S.chatId, S.messages); }
-async function atualizarCacheChat(chatId) {
-  try {
-    const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
-    if (d && Array.isArray(d.messages)) cacheGuardarChat(chatId, d.messages);
-  } catch {}
 }
 
 /* ---------- Aviso ao pai (widget) ---------- */
@@ -2228,10 +2205,9 @@ async function abrirChat(chatId, forcar) {
   // real — resposta da IA e mensagens de outros aparelhos na mesma
   // conta — mesmo só olhando, sem enviar nada.
   abrirStreamChatComTentativas(chatId, 3);
-  // Mantém na tela o que já tem em cache enquanto busca as mensagens
-  // novas; só mostra o "carregando" se não houver nada salvo.
-  const salvo = lerCache().chatsMsgs?.[chatId];
-  S.messages = (salvo && Array.isArray(salvo.messages)) ? salvo.messages : [];
+  // Sem cache de mensagens: elas vêm só do servidor, sempre. (O cache
+  // local brigava com o servidor e duplicava as mensagens.)
+  S.messages = [];
   setHash(chatId);
   S.carregandoChat = true;
   renderMensagens();
@@ -2246,7 +2222,6 @@ async function abrirChat(chatId, forcar) {
       S.messages = d.messages || [];
       S.carregandoChat = false;
       renderMensagens();
-      cacheGuardarChat(chatId, S.messages);
       carregarChats();
       return;
     } catch (e) {
@@ -2474,10 +2449,8 @@ async function enviarMensagem() {
             mostrarDigitando();
           }
           else if (ev === "chatAtualizado") {
-            // O servidor avisou que o chat mudou: atualiza o cache local
-            // (a lista e, se for outro chat, as mensagens dele também).
+            // O servidor avisou que o chat mudou: atualiza a lista.
             carregarChats();
-            if (obj.chatId && obj.chatId !== S.chatId) atualizarCacheChat(obj.chatId);
           }
           else if (ev === "step") {
             if (emSegundoPlano) continue;
@@ -2550,7 +2523,6 @@ async function enviarMensagem() {
     S.sending = false; travaDesde = 0; modoParar(false); if (!S.statusFixo) $("stepsTxt").textContent = "";
     if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();
-    cacheSalvarChatAtual();
     // A conversa estava carregando quando o envio começou e o carregamento
     // foi pulado para não apagar a tela: busca a conversa completa agora.
     if (S.chatPendenteRecarga && S.chatId) { S.chatPendenteRecarga = false; abrirChat(S.chatId, true); }
@@ -2721,18 +2693,20 @@ ligar("fileChipRemove", limparArquivo);
 })();
 // Mostra a tela na hora que o módulo carrega, sem esperar o Firebase
 // responder — se a checagem de login travar, a tela não fica vazia.
-// Primeiro o cache local (lista, uso, sugestões e a conversa da URL,
-// se já estiver salva); a API atualiza tudo em segundo plano.
+// Primeiro o cache local (lista, uso e sugestões); a API atualiza tudo
+// em segundo plano. As mensagens não usam mais cache: vêm só do
+// servidor (o cache brigava com o servidor e duplicava as mensagens).
 (function aplicarCacheAbertura() {
   const c = lerCache();
+  // Limpa o cache velho de mensagens, para nenhum dado duplicado dele
+  // voltar a aparecer.
+  if (c.chatsMsgs) { delete c.chatsMsgs; salvarCache(c); }
   if (Array.isArray(c.chats) && c.chats.length) { S.chats = c.chats; renderLista(); }
   if (typeof c.uso === "string" && c.uso) $("usageTxt").textContent = c.uso;
   if (Array.isArray(c.sugestoes) && c.sugestoes.length) S.sugestoes = c.sugestoes;
   const h = chatIdDaUrl();
   if (h) {
     S.chatId = h; S.carregandoChat = true; atualizarTopo();
-    const salvo = c.chatsMsgs && c.chatsMsgs[h];
-    if (salvo && Array.isArray(salvo.messages) && salvo.messages.length) S.messages = salvo.messages;
   }
 })();
 renderMensagens();
