@@ -2548,6 +2548,7 @@ async function abrirVoz() {
   const url = API + "/api/ia/voz?tokenid=" + encodeURIComponent(tk) + (S.chatId ? "&chatId=" + encodeURIComponent(S.chatId) : "");
   frame.src = url;
   overlay.classList.remove("hidden");
+  document.body.classList.add("pagina-aberta");
   vozAtiva = true;
 }
 function tocarSomSaida() {
@@ -2579,6 +2580,7 @@ function fecharVoz() {
   if (vozAtiva) tocarSomSaida();
   if (frame) frame.src = "about:blank";
   if (overlay) overlay.classList.add("hidden");
+  document.body.classList.remove("pagina-aberta");
   vozAtiva = false;
 }
 
