@@ -2454,13 +2454,13 @@ async function enviarMensagem() {
       });
     };
     const appendDelta = (text) => {
-      // Os pontinhos e o texto do passo somem no primeiro texto e não
-      // voltam: a resposta aparece aos poucos, sem esperar o texto inteiro.
+      // Cada texto que chega tira os pontinhos e o texto do passo: a
+      // resposta está vindo aos poucos, sem esperar o texto inteiro.
       removerDigitando();
+      $("stepsTxt").textContent = "";
       if (!msgDiv) {
         msgDiv = el("div", "ia-msg assistant");
         $("messages").appendChild(msgDiv);
-        $("stepsTxt").textContent = "";
       }
       full += text;
       agendarPintura();
@@ -2497,10 +2497,10 @@ async function enviarMensagem() {
           }
           else if (ev === "step") {
             if (emSegundoPlano) continue;
-            if (!msgDiv) {
-              $("stepsTxt").textContent = obj.text || "";
-              mostrarDigitando();
-            }
+            // A IA parou o texto para trabalhar (ex.: um plugin): mostra
+            // "digitando" de novo até o próximo texto chegar.
+            $("stepsTxt").textContent = obj.text || "";
+            mostrarDigitando();
           }
           else if (ev === "status") {
             // Confirmação do agendamento: fica na linha embaixo do campo
