@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=23">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=24">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -99,6 +99,9 @@
         <span id="chatTitle">Nova conversa</span>
         <span class="chat-id hidden" id="chatIdTag"></span>
       </div>
+      <button class="icon-btn" id="btnVoz" title="Ligação de voz">
+        <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </button>
     </header>
 
     <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
@@ -122,6 +125,11 @@
       </div>
       <div class="ia-compose-foot"><small id="stepsTxt"></small></div>
     </div>
+  </div>
+
+  <!-- Ligação de voz (modo ao vivo): página branca do Worker incorporada -->
+  <div class="voz-overlay hidden" id="vozOverlay">
+    <iframe id="vozFrame" title="Ligação de voz" allow="microphone"></iframe>
   </div>
 
   <!-- Confirmar antes de apagar conversa(s) -->
@@ -287,6 +295,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=33"></script>
+<script type="module" src="/workspace/ia/app.js?v=34"></script>
 </body>
 </html>

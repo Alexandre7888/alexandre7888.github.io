@@ -952,3 +952,9 @@ button { font:inherit; color:inherit; }
 .cfg-select { width:100%; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:1rem; }
 .cfg-estado { font-size:.85rem; opacity:.75; min-height:1.2em; margin:0; }
 .conn-ico-img { width:32px; height:32px; object-fit:contain; border-radius:8px; flex:none; }
+
+/* ---------- Ligação de voz (modo ao vivo) ---------- */
+.voz-overlay { position: fixed; inset: 0; z-index: 60; background: #fff; }
+.voz-overlay iframe { width: 100%; height: 100%; border: none; display: block; }
+.ia-msg.user.voz-ao-vivo { opacity: .85; }
+.ia-msg.user.voz-ao-vivo::after { content: " ●"; font-size: .7em; }

@@ -2532,6 +2532,188 @@ async function enviarMensagem() {
   }
 }
 
+/* ---------- Ligação de voz (modo ao vivo, GPT Live) ---------- */
+// A página de voz (branca, no Worker) fica incorporada num iframe. Ela
+// ouve o microfone, mostra as palavras em tempo real e manda o texto
+// quando o usuário para de falar por 4 segundos. O envio para a IA vai
+// via WebSocket (/api/ia/ws) e a resposta volta pelo mesmo WebSocket, em
+// tempo real; no fim, a página de voz fala a resposta (TTS).
+let vozWs = null;
+let vozBolhaEl = null;
+let vozAtiva = false;
+
+function abrirVoz() {
+  const overlay = $("vozOverlay");
+  const frame = $("vozFrame");
+  if (!overlay || !frame) return;
+  if (!frame.src) frame.src = API + "/api/ia/voz";
+  overlay.classList.remove("hidden");
+  vozAtiva = true;
+}
+function fecharVoz() {
+  const overlay = $("vozOverlay");
+  const frame = $("vozFrame");
+  if (frame && frame.contentWindow) {
+    try { frame.contentWindow.postMessage({ type: "fechar" }, "*"); } catch {}
+  }
+  if (overlay) overlay.classList.add("hidden");
+  vozAtiva = false;
+  removerBolhaVoz();
+  pararFalaVoz();
+  if (vozWs) { try { vozWs.close(); } catch {} vozWs = null; }
+}
+function enviarTokenVoz() {
+  token().then((t) => {
+    const frame = $("vozFrame");
+    if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: "token", tokenid: t }, "*");
+  }).catch(() => {});
+}
+function falarResposta(texto) {
+  const frame = $("vozFrame");
+  if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: "falar", texto }, "*");
+}
+function pararFalaVoz() {
+  const frame = $("vozFrame");
+  if (frame && frame.contentWindow) {
+    try { frame.contentWindow.postMessage({ type: "parar" }, "*"); } catch {}
+  }
+}
+// Bolha azul ao vivo: a fala aparece no chat palavra por palavra, enquanto
+// o usuário fala (não no campo — direto no chat).
+function mostrarBolhaVoz(texto) {
+  const box = $("messages");
+  if (!vozBolhaEl || !vozBolhaEl.isConnected) {
+    vozBolhaEl = el("div", "ia-msg user voz-ao-vivo");
+    box.appendChild(vozBolhaEl);
+  }
+  vozBolhaEl.textContent = texto;
+  box.scrollTop = box.scrollHeight;
+}
+function removerBolhaVoz() {
+  if (vozBolhaEl) { vozBolhaEl.remove(); vozBolhaEl = null; }
+}
+
+window.addEventListener("message", (ev) => {
+  const m = ev.data || {};
+  if (m.type === "voz-pronto") { enviarTokenVoz(); return; }
+  if (m.type === "voz-pedir-token") { enviarTokenVoz(); return; }
+  if (m.type === "voz-interim") {
+    if (typeof m.texto === "string" && m.texto.trim()) mostrarBolhaVoz(m.texto);
+    return;
+  }
+  if (m.type === "voz-final") {
+    removerBolhaVoz();
+    const texto = (m.texto || "").trim();
+    if (texto) enviarMensagemVoz(texto);
+    return;
+  }
+  if (m.type === "voz-fechar") { fecharVoz(); return; }
+  if (m.type === "voz-parou") { removerBolhaVoz(); return; }
+});
+
+// Envia a fala por WebSocket e recebe a resposta em tempo real pelo mesmo
+// WebSocket (os pedaços chegam como texto SSE dentro de { chunk }).
+async function enviarMensagemVoz(texto) {
+  destravarSeTravado();
+  if (S.sending) return;
+  if (!auth.currentUser) { addAviso("Sessão expirada. Faça login novamente."); return; }
+  S.sending = true; travaDesde = Date.now(); fecharMenu();
+  addMensagem("user", texto);
+  mostrarDigitando();
+  let msgDiv = null, full = "", concluiu = false, falhou = false;
+  const appendDeltaVoz = (t) => {
+    removerDigitando();
+    $("stepsTxt").textContent = "";
+    if (!msgDiv) { msgDiv = el("div", "ia-msg assistant"); $("messages").appendChild(msgDiv); }
+    full += t;
+    renderConteudoIA(msgDiv, full);
+    $("messages").scrollTop = $("messages").scrollHeight;
+  };
+  // Processa o texto SSE que chega dentro dos { chunk } do WebSocket.
+  let buf = "";
+  const processarSSE = (trecho) => {
+    buf += trecho;
+    const partes = buf.split("\n\n"); buf = partes.pop() || "";
+    for (const p of partes) {
+      let ev = "message", data = "";
+      for (const l of p.split("\n")) {
+        if (l.startsWith("event: ")) ev = l.slice(7).trim();
+        else if (l.startsWith("data: ")) data += (data ? "\n" : "") + l.slice(6);
+      }
+      if (!data) continue;
+      try {
+        const obj = JSON.parse(data);
+        if (ev === "chatId") { S.chatId = obj.chatId; setHash(obj.chatId); garantirChatNaLista(); }
+        else if (ev === "fundo") { $("stepsTxt").textContent = "Rodando em segundo plano…"; mostrarDigitando(); }
+        else if (ev === "chatAtualizado") { carregarChats(); }
+        else if (ev === "step") { $("stepsTxt").textContent = obj.text || ""; mostrarDigitando(); }
+        else if (ev === "status") { S.statusFixo = true; $("stepsTxt").textContent = obj.text || ""; }
+        else if (ev === "arte") { removerDigitando(); atualizarArte(obj); }
+        else if (ev === "delta") { appendDeltaVoz(obj.text); }
+        else if (ev === "warn") addAviso(obj.erro);
+        else if (ev === "error") {
+          falhou = true;
+          if (full) { S.messages.push({ role: "assistant", content: full, ts: Date.now() }); full = ""; }
+          msgDiv = null;
+          addMensagem("assistant", "Erro: " + obj.erro);
+        }
+        else if (ev === "done") {
+          esconderArte();
+          if (!S.statusFixo) $("stepsTxt").textContent = "";
+          concluiu = true;
+        }
+      } catch {}
+    }
+  };
+  try {
+    const tokenid = await token();
+    const wsUrl = API.replace(/^http/, "ws") + "/api/ia/ws";
+    const ws = new WebSocket(wsUrl);
+    vozWs = ws;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Tempo esgotado ao conectar")), 15000);
+      ws.onopen = () => { clearTimeout(timer); resolve(); };
+      ws.onerror = () => { clearTimeout(timer); reject(new Error("Não consegui falar com o servidor agora")); };
+    });
+    ws.send(JSON.stringify({ tokenid, body: { chatId: S.chatId || undefined, message: texto, deviceId: deviceId() } }));
+    await new Promise((resolve) => {
+      ws.onmessage = (ev) => {
+        let m;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.erro) {
+          falhou = true;
+          if (full) { S.messages.push({ role: "assistant", content: full, ts: Date.now() }); full = ""; }
+          msgDiv = null;
+          addMensagem("assistant", "Erro: " + m.erro);
+          resolve();
+          return;
+        }
+        if (typeof m.chunk === "string") processarSSE(m.chunk);
+        if (m.fim) resolve();
+      };
+      ws.onerror = () => resolve();
+      ws.onclose = () => resolve();
+    });
+    try { ws.close(); } catch {}
+    vozWs = null;
+    if (msgDiv) renderConteudoIA(msgDiv, limparTextoIA(full));
+    if (full) S.messages.push({ role: "assistant", content: limparTextoIA(full), ts: Date.now() });
+    // A IA respondeu: fala a resposta em voz alta (TTS na página de voz).
+    if (full && vozAtiva) falarResposta(limparTextoIA(full));
+  } catch (e) {
+    if (full) S.messages.push({ role: "assistant", content: full, ts: Date.now() });
+    addMensagem("assistant", "A resposta foi interrompida (" + (e && e.message ? e.message : "erro desconhecido") + ").");
+  } finally {
+    removerDigitando();
+    esconderArte();
+    S.sending = false; travaDesde = 0; modoParar(false);
+    if (!S.statusFixo) $("stepsTxt").textContent = "";
+    if (!concluiu || falhou) mostrarContinuar();
+    carregarChats(); carregarUso();
+    if (S.chatPendenteRecarga && S.chatId) { S.chatPendenteRecarga = false; abrirChat(S.chatId, true); }
+  }
+}
+
 /* ---------- Inicialização ---------- */
 montarBarraSelecao();
 barraSelecaoEl.style.display = "none";
@@ -2628,6 +2810,7 @@ document.addEventListener("keydown", e => {
 ligar("btnNewChat", novoChat);
 ligar("btnChatPrincipal", () => abrirChat(CHAT_PRINCIPAL_ID));
 ligar("btnSend", () => S.sending ? controle?.abort() : enviarMensagem());
+ligar("btnVoz", () => { if (vozAtiva) fecharVoz(); else abrirVoz(); });
 ligar("btnAttach", () => { const f = $("fileInput"); if (f) f.click(); });
 const _fileInput = $("fileInput");
 if (_fileInput) _fileInput.addEventListener("change", e => selecionarArquivo(e.target.files[0]));
