@@ -1,4 +1,4 @@
-// v1.11
+// v1.12
 const DEF={worker:"https://proud-flower-677b.braatzjunioralexandre5.workers.dev",baseLogin:"https://kloewa.ooguy.com/API/v3/continuar-conta",storageKey:"ch_authid",cookie:"ch_user",appToken:"",icon:"https://api.kloewa.ooguy.com/assets/icon.png"},FB={apiKey:"AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",authDomain:"auth.kloewa.ooguy.com",databaseURL:"https://html-15e80-default-rtdb.firebaseio.com",projectId:"html-15e80",storageBucket:"html-15e80.firebasestorage.app",messagingSenderId:"1068148640439",appId:"1:1068148640439:web:1ac651348e624f6be41b32",measurementId:"G-7E1VWN07GM"};
 const $=i=>document.getElementById(i),_s=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},_r=k=>{try{return localStorage.getItem(k)}catch(e){return null}},_d=k=>{try{localStorage.removeItem(k)}catch(e){}},_ck=n=>{const m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null},_ckSet=(n,v)=>{document.cookie=`${n}=${encodeURIComponent(v)};max-age=31536000;path=/;SameSite=Lax${location.protocol==="https:"?";Secure":""}`},_ckDel=n=>{document.cookie=n+"=;max-age=0;path=/"},_bc=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("kloewa"):null;
 let _inst=null,_mergeBusy=false;
@@ -19,7 +19,7 @@ export class kloewa{
 constructor(o={}){const c={...DEF,...o};this.worker=c.worker;this.baseLogin=c.baseLogin;this.appToken=c.appToken;this.storageKey=c.storageKey;this.refreshKey=c.storageKey+"_refresh";this.expiraKey=c.storageKey+"_expira";this.assinaturaKey=c.storageKey+"_assinatura";for(const k of["onPending","onConfirmed","onError","onReloaded"])this[k]=c[k]||(()=>{});this.es=null;this.popup=null;this._ls={};_inst=this;
 window.addEventListener("message",e=>{const m=e.data;let o;try{o=new URL(this.baseLogin).origin}catch(x){return}if(!m||e.origin!==o)return;if(m.type==="AUTH_DONE"){try{const u=new URL(m.url);if(u.protocol!=="https:"||m.url===location.href)return;location.href=m.url}catch(err){}}else if(m.type==="KLOEWA_USER"&&m.user&&e.source===this.popup)_setUser({name:m.user.n,email:m.user.e,photo:m.user.p})});
 if(c.autoSync!==false)this.autoReload().catch(()=>{})}
-get version(){return "1.11"}
+get version(){return "1.12"}
 _emit(k,d){(this._ls[k]||[]).forEach(f=>{try{f(d)}catch(e){console.warn(e)}})}
 on(k,f){(this._ls[k]=this._ls[k]||[]).push(f);return()=>this.off(k,f)}
 off(k,f){if(this._ls[k])this._ls[k]=this._ls[k].filter(x=>x!==f)}
@@ -38,6 +38,7 @@ getSessao(){const e=this.readExpira();return{authId:this.readSession(),temRefres
 async _assinatura(acao,id){const chave=this._chave();if(!chave)return null;const ts=Math.floor(Date.now()/1000);const msg=acao?`${acao}|${id}|${ts}`:`${id}|${ts}`;return{ts,sig:await _hmac(chave,msg)}}
 async _perfil(id){const chamar=async a=>{const s=await this._assinatura("",a);if(s)return this._get("/GetProfileByAuthId",{authId:a,ts:s.ts,sig:s.sig});return this._get("/GetProfileByAuthId",{authId:a})};let d=await chamar(id);if(!d.ok&&d.codigo==="expirado"&&id===this.readSession()){await this.refreshAuth();d=await chamar(this.readSession())}return d}
 async refreshAuth(){const id=this.readSession(),ref=this.readRefresh();if(!id||!ref)throw new Error("sem sessão para renovar (faça login de novo)");const q={authId:id,refreshId:ref};const s=await this._assinatura("refresh",ref);if(s){q.ts=s.ts;q.sig=s.sig}const d=await this._get("/RefreshAuthId",q);if(!d.ok)throw new Error(d.erro||"refresh failed");this.saveSession(d.authId);if(d.assinatura)this.saveAssinatura(d.assinatura);this.saveRefresh(d.refreshId);this.saveExpira(d.validoDe,d.validoAte,d.refreshExpiraEm);return d}
+async renovar(){const d=await this.refreshAuth();return d.authId}
 async revogarAuth(){const id=this._id(),ref=this.readRefresh();const q={authId:id};if(ref)q.refreshId=ref;const s=await this._assinatura("revogar",ref||id);if(s){q.ts=s.ts;q.sig=s.sig}const d=await this._get("/RevogarAuthId",q);if(d.ok){this.clearSession();_clearUser()}return d}
 async _x(p,o){return(await fetch(this.worker+p,o)).json()}
 async _get(p,q={}){const s=new URLSearchParams(q)+"";return this._x(p+(s?"?"+s:""))}
