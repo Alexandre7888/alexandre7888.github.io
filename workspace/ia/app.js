@@ -611,13 +611,75 @@ function mostrarErroConfirm(texto) {
 const CACHE_CHAVE = "kloewa_ia_cache_v1";
 // Super Flash: modo rápido da IA (resposta quase instantânea). Guardado
 // no aparelho, vale para todas as conversas até desligar.
-const SUPERFLASH_CHAVE = "kloewa_superflash";
-function superFlashAtivo() { try { return localStorage.getItem(SUPERFLASH_CHAVE) === "1"; } catch { return false; } }
-function aplicarSuperFlash() { const b = $("btnSuperFlash"); if (b) b.classList.toggle("ativo", superFlashAtivo()); }
-function alternarSuperFlash() {
-  const ligando = !superFlashAtivo();
-  try { localStorage.setItem(SUPERFLASH_CHAVE, ligando ? "1" : "0"); } catch {}
-  aplicarSuperFlash();
+
+// Identifica este aparelho (um id só dele, guardado no aparelho): serve
+// para o aparelho ignorar as próprias mensagens que voltam pelo SSE.
+const CLIENTE_CHAVE = "kloewa_cliente";
+function clientId() {
+  try {
+    let id = localStorage.getItem(CLIENTE_CHAVE);
+    if (!id) {
+      id = "c-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(CLIENTE_CHAVE, id);
+    }
+    return id;
+  } catch { return "c-sessao"; }
+}
+
+// Resposta da IA que veio de outro aparelho na mesma conta: mostra na
+// tela em tempo real, como uma resposta normal (um balão por tarefa).
+// É assim que a mensagem continua no outro aparelho mesmo que o aparelho
+// que enviou saia do ar — a tarefa roda no servidor, não no aparelho.
+const remoto = {};
+function mostrarRespostaRemota(ev, obj, tid) {
+  if (!obj || !tid) return;
+  if (ev === "delta") {
+    let r = remoto[tid];
+    if (!r) {
+      const msgDiv = el("div", "ia-msg assistant");
+      $("messages").appendChild(msgDiv);
+      r = remoto[tid] = { msgDiv, full: "" };
+    }
+    r.full += obj.text || "";
+    renderConteudoIA(r.msgDiv, r.full);
+    $("messages").scrollTop = $("messages").scrollHeight;
+  } else if (ev === "step") {
+    if (!S.sending) { $("stepsTxt").textContent = obj.text || ""; mostrarDigitando(); }
+  } else if (ev === "done") {
+    const r = remoto[tid];
+    if (r) {
+      if (r.full) S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
+      delete remoto[tid];
+      cacheSalvarChatAtual();
+    }
+    if (!S.sending) { removerDigitando(); if (!S.statusFixo) $("stepsTxt").textContent = ""; }
+  } else if (ev === "error") {
+    const r = remoto[tid];
+    if (r) {
+      if (r.full) S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
+      delete remoto[tid];
+      cacheSalvarChatAtual();
+    }
+    if (!S.sending) addMensagem("assistant", "Erro: " + (obj.erro || "falhou"));
+  }
+}
+
+// Abre o SSE do chat com tentativas: na abertura pela URL o token pode
+// demorar ou a rede falhar, e sem isso a página fica no "carregando"
+// sem conectar de verdade.
+async function abrirStreamChatComTentativas(chatId, tentativas) {
+  for (let i = 0; i < (tentativas || 3); i++) {
+    if (S.chatId !== chatId) return;
+    try {
+      const tk = await token();
+      if (tk && S.chatId === chatId) {
+        await abrirStreamChat(chatId, tk);
+        if (streamChatId === chatId && streamChatLeitor) return;
+      }
+    } catch {}
+    if (S.chatId !== chatId) return;
+    await new Promise(r => setTimeout(r, 1500));
+  }
 }
 
 // ---------- SSE único do chat ----------
@@ -676,28 +738,54 @@ async function abrirStreamChat(chatId, tokenid) {
                 try { obj = JSON.parse(l.slice(6)); if (obj && obj.taskId) tid = obj.taskId; } catch {}
               }
             }
+            // O servidor avisou que o chat mudou: atualiza a lista (e o
+            // cache do outro chat, se for o caso).
+            if (ev === "chatAtualizado") {
+              carregarChats();
+              if (obj && obj.chatId && obj.chatId !== S.chatId) atualizarCacheChat(obj.chatId);
+              continue;
+            }
             // Mensagem enviada por outro aparelho na mesma conta: aparece
-            // na tela na hora. A própria mensagem é ignorada (já está).
+            // na tela na hora. A do próprio aparelho é ignorada (já está
+            // na tela) — pelo id do aparelho, não pelo taskId, porque o
+            // evento chega antes do POST voltar com o taskId.
             if (ev === "user") {
-              if ((!tid || tid !== streamChatTaskId) && obj && obj.text && S.chatId === streamChatId) {
-                addMensagem("user", obj.text);
-                cacheSalvarChatAtual();
+              if (obj && obj.text && S.chatId === streamChatId) {
+                const minha = (obj.clientId && obj.clientId === clientId()) || (tid && tid === streamChatTaskId);
+                if (!minha) { addMensagem("user", obj.text); cacheSalvarChatAtual(); }
               }
               continue;
             }
-            if (tid && streamChatTaskId && tid !== streamChatTaskId) continue;
-            const atual = streamChatAtual;
-            if (!atual) continue;
-            try { atual.enqueue(enc.encode(bl + "\n\n")); } catch {}
-            // "done" fecha a resposta atual (o SSE do chat fica aberto).
-            if (ev === "done") {
-              try { atual.close(); } catch {}
-              streamChatAtual = null; streamChatTaskId = null;
+            // Evento da resposta que este aparelho está esperando: vai para
+            // o stream da resposta (o bloco de envio lê dele).
+            const ehMinha = !tid || !streamChatTaskId || tid === streamChatTaskId;
+            if (ehMinha) {
+              const atual = streamChatAtual;
+              if (atual) {
+                try { atual.enqueue(enc.encode(bl + "\n\n")); } catch {}
+                // "done" fecha a resposta atual (o SSE do chat fica aberto).
+                if (ev === "done") {
+                  try { atual.close(); } catch {}
+                  streamChatAtual = null; streamChatTaskId = null;
+                }
+                continue;
+              }
+              if (!tid) continue;
             }
+            // Evento de outra tarefa no mesmo chat (outro aparelho): mostra
+            // a resposta dele na tela, em tempo real.
+            if (S.chatId === streamChatId) mostrarRespostaRemota(ev, obj, tid);
           }
         }
       } catch {}
-      if (streamChatLeitor === leitor) { streamChatLeitor = null; streamChatId = null; }
+      const eraAtual = streamChatLeitor === leitor;
+      if (eraAtual) { streamChatLeitor = null; streamChatId = null; }
+      // O SSE caiu sozinho (não foi um fechar de propósito): reabre para
+      // o tempo real não morrer no meio da conversa.
+      if (eraAtual && S.chatId) {
+        const cid = S.chatId;
+        setTimeout(() => { if (S.chatId === cid && !streamChatLeitor) abrirStreamChatComTentativas(cid, 3); }, 2000);
+      }
     })();
   })();
   return streamChatAbrindo;
@@ -722,7 +810,7 @@ async function enviarChat(tokenid, body, signal) {
   }
   const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
     method: "POST", headers: JSON_H,
-    body: JSON.stringify({ ...body, streamChat: true }),
+    body: JSON.stringify({ ...body, streamChat: true, clientId: clientId() }),
     signal
   });
   if (!resp.ok) {
@@ -2136,9 +2224,10 @@ async function abrirChat(chatId, forcar) {
   // URL carrega de verdade, em paralelo com a lista do menu.
   if (chatId === S.chatId && S.messages.length && !forcar && !S.carregandoChat) { setHash(chatId); return; }
   S.chatId = chatId; S.localTitle = "";
-  // Abre o SSE único do chat para receber em tempo real (resposta da IA
-  // e mensagens de outros aparelhos na mesma conta), mesmo só olhando.
-  token().then(tk => { if (tk && S.chatId === chatId) abrirStreamChat(chatId, tk); }).catch(() => {});
+  // Abre o SSE único do chat (com tentativas) para receber em tempo
+  // real — resposta da IA e mensagens de outros aparelhos na mesma
+  // conta — mesmo só olhando, sem enviar nada.
+  abrirStreamChatComTentativas(chatId, 3);
   // Mantém na tela o que já tem em cache enquanto busca as mensagens
   // novas; só mostra o "carregando" se não houver nada salvo.
   const salvo = lerCache().chatsMsgs?.[chatId];
@@ -2325,7 +2414,6 @@ async function enviarMensagem() {
   const body = {
     chatId: S.chatId || undefined,
     message: msg,
-    ...(superFlashAtivo() ? { superFlash: true } : {}),
     fileId: fileId || undefined,
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
     ...(window.__workspaceContext ? {
@@ -2522,8 +2610,6 @@ window.addEventListener("online", aoVoltarAFicarVisivel);
 function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 
 ligar("btnMenu", abrirMenu);
-ligar("btnSuperFlash", alternarSuperFlash);
-aplicarSuperFlash();
 
 ligar("btnMenuConectores", abrirConectoresDoMenu);
 ligar("btnMenuConfig", abrirConfigDoMenu);
