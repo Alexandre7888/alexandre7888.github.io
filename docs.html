@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Documentação API kloewa — SDK v1.10</title>
+<title>Documentação API kloewa — SDK v1.12</title>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -220,11 +220,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 
 <div class="container">
 
-  <h1>📚 Documentação API<span class="ver">v1.10</span></h1>
+  <h1>📚 Documentação API<span class="ver">v1.12</span></h1>
   <p class="subtitle">SDK oficial — autenticação, perfil e App Token</p>
 
   <div class="success">
-    <strong>✨ NOVIDADE!</strong> O SDK v1.10 traz o AuthID com 64 caracteres e vinculado ao App Token: o AuthID só funciona com o token do aplicativo em que ele foi confirmado.
+    <strong>✨ NOVIDADE!</strong> O SDK v1.12 traz assinatura e validade na sessão: cada pedido leva uma assinatura (HMAC) que só vale com a sessão confirmada, o AuthID dura 1 hora por padrão (o app pode configurar o início e o fim) e o refresh cria um AuthID novo sem precisar logar de novo.
   </div>
 
   <div class="feature-grid">
@@ -262,7 +262,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
     Teste ao vivo
   </h2>
-  <p>O iframe abaixo carrega o site de teste com o SDK v1.10. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
+  <p>O iframe abaixo carrega o site de teste com o SDK v1.12. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
 
   <div class="token-box">
     <svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
@@ -278,7 +278,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-top-navigation-by-user-activation allow-downloads"
       referrerpolicy="no-referrer-when-downgrade"
       loading="lazy"
-      title="Teste do SDK v1.10"
+      title="Teste do SDK v1.12"
     ></iframe>
   </div>
 
@@ -290,11 +290,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
     Código completo do site de teste
   </h2>
-  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.10 integrado, usando a constante <code>APP_TOKEN</code>.</p>
+  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.12 integrado e pega o App Token da URL (<code>?token=...</code>).</p>
 
   <div class="exemplo-box">
     <div class="box-header">
-      <h3>📋 teste.html — SDK v1.10 com constante APP_TOKEN</h3>
+      <h3>📋 teste.html — SDK v1.12 com token na URL</h3>
       <button class="btn-copiar" onclick="copiarCodigo('codigoTeste', this)">
         <svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
         Copiar HTML
@@ -305,88 +305,198 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 &lt;head&gt;
 &lt;meta charset="UTF-8"&gt;
 &lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;
-&lt;title&gt;kloewa SDK v1.10 — Teste&lt;/title&gt;
+&lt;title&gt;Kloewa SDK v1.12 — Teste&lt;/title&gt;
+
 &lt;style&gt;
 *{margin:0;padding:0;box-sizing:border-box}
-:root,html[data-theme="dark"]{--bg-1:#0a0e1a;--bg-2:#05070f;--surface:#101626;--surface-2:#151c30;--border:#1f2a44;--text:#e8eef8;--text-2:#8fa0bd;--accent:#4f8cff;--accent-2:#7aa8ff;--accent-glow:rgba(79,140,255,.35);--accent-soft:rgba(79,140,255,.1);--shadow:rgba(0,0,0,.55);--toggle-bg:#151c30}
-html[data-theme="light"]{--bg-1:#f7f9fc;--bg-2:#eef2f8;--surface:#fff;--surface-2:#f5f8fd;--border:#e2e8f2;--text:#0f172a;--text-2:#5b6b85;--accent:#2563eb;--accent-2:#3b82f6;--accent-glow:rgba(37,99,235,.25);--accent-soft:rgba(37,99,235,.07);--shadow:rgba(15,23,42,.08);--toggle-bg:#f1f5fb}
-body{background:radial-gradient(circle at 30% 20%,var(--bg-1),var(--bg-2));font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;transition:background .4s,color .3s}
-.card{width:100%;max-width:480px;background:var(--surface);border-radius:32px;padding:28px 26px;box-shadow:0 20px 45px -10px var(--shadow),0 0 0 1px var(--border) inset;position:relative;overflow:hidden}
-.card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+
+:root,html[data-theme="dark"]{
+  --bg-1:#0a0e1a;--bg-2:#05070f;
+  --surface:#101626;--surface-2:#151c30;
+  --border:#1f2a44;--text:#e8eef8;--text-2:#8fa0bd;
+  --accent:#4f8cff;--accent-2:#7aa8ff;
+  --accent-glow:rgba(79,140,255,.35);
+  --accent-soft:rgba(79,140,255,.1);
+  --shadow:rgba(0,0,0,.55);--toggle-bg:#151c30;
+}
+
+html[data-theme="light"]{
+  --bg-1:#f7f9fc;--bg-2:#eef2f8;
+  --surface:#fff;--surface-2:#f5f8fd;
+  --border:#e2e8f2;--text:#0f172a;--text-2:#5b6b85;
+  --accent:#2563eb;--accent-2:#3b82f6;
+  --accent-glow:rgba(37,99,235,.25);
+  --accent-soft:rgba(37,99,235,.07);
+  --shadow:rgba(15,23,42,.08);--toggle-bg:#f1f5fb;
+}
+
+body{
+  background:radial-gradient(circle at 30% 20%,var(--bg-1),var(--bg-2));
+  font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;
+  color:var(--text);min-height:100vh;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:20px;transition:background .4s,color .3s;
+}
+
+.card{
+  width:100%;max-width:480px;
+  background:var(--surface);
+  border-radius:32px;padding:28px 26px;
+  box-shadow:0 20px 45px -10px var(--shadow),0 0 0 1px var(--border) inset;
+  position:relative;overflow:hidden;
+}
+.card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+}
+
 .header{text-align:center;margin-bottom:22px}
 .header h1{font-size:1.35rem;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px}
-.header .ver{display:inline-block;background:var(--accent-soft);color:var(--accent);font-size:.7rem;padding:3px 9px;border-radius:6px;font-family:monospace;font-weight:700}
+.header .ver{
+  display:inline-block;background:var(--accent-soft);color:var(--accent);
+  font-size:.7rem;padding:3px 9px;border-radius:6px;font-family:monospace;font-weight:700;
+}
 .header .sub{color:var(--text-2);font-size:.85rem}
-.btn{width:100%;padding:13px;border:none;border-radius:12px;font-weight:600;font-size:.95rem;cursor:pointer;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit;transition:.2s}
+
+.btn{
+  width:100%;padding:13px;border:none;border-radius:12px;
+  font-weight:600;font-size:.95rem;cursor:pointer;
+  margin-top:8px;display:flex;align-items:center;justify-content:center;gap:8px;
+  font-family:inherit;transition:.2s;
+}
 .btn:not(:disabled):hover{transform:translateY(-1px)}
 .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
 .primary{background:var(--accent);color:#fff;box-shadow:0 6px 16px var(--accent-glow)}
 .success{background:#22c55e;color:#fff}
 .secondary{background:var(--toggle-bg);color:var(--text);border:1px solid var(--border)}
 .danger{background:transparent;color:#ef4444;border:1px solid var(--border)}
-#status{margin-top:18px;text-align:center;font-size:.9rem;color:var(--text-2);overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;gap:8px;min-height:24px;padding:10px;background:var(--surface-2);border-radius:12px;border:1px solid var(--border)}
+
+#status{
+  margin-top:18px;text-align:center;font-size:.9rem;color:var(--text-2);
+  overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;
+  gap:8px;min-height:24px;padding:10px;
+  background:var(--surface-2);border-radius:12px;border:1px solid var(--border);
+}
 .ok{color:#22c55e!important;border-color:#22c55e!important}
 .err{color:#ef4444!important;border-color:#ef4444!important}
 .pend{color:#f59e0b!important;border-color:#f59e0b!important}
-.spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.25);border-top-color:currentColor;border-radius:50%;animation:spin .8s linear infinite}
+.spinner{
+  width:14px;height:14px;border:2px solid rgba(255,255,255,.25);
+  border-top-color:currentColor;border-radius:50%;
+  animation:spin .8s linear infinite;
+}
 @keyframes spin{to{transform:rotate(360deg)}}
-.profile{display:none;margin-top:20px;padding:18px;background:var(--surface-2);border:1px solid var(--border);border-radius:20px}
+
+.profile{
+  display:none;margin-top:20px;padding:18px;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:20px;
+}
 .profile.show{display:block}
-.avatar{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));margin:0 auto 14px;display:flex;align-items:center;justify-content:center;overflow:hidden;border:3px solid var(--border);box-shadow:0 6px 18px var(--accent-glow)}
+
+.avatar{
+  width:72px;height:72px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  margin:0 auto 14px;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;border:3px solid var(--border);
+  box-shadow:0 6px 18px var(--accent-glow);
+}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .avatar .fallback{font-size:1.8rem;color:#fff;font-weight:700}
+
 h3.name{text-align:center;margin-bottom:4px;font-size:1.1rem}
 p.email{text-align:center;color:var(--text-2);font-size:.82rem;margin-bottom:16px;overflow-wrap:anywhere}
-.line{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border);font-size:.82rem}
+
+.line{
+  display:flex;justify-content:space-between;gap:12px;
+  padding:10px 0;border-top:1px solid var(--border);font-size:.82rem;
+}
 .line:first-of-type{border-top:none}
 .key{color:var(--text-2)}
-.value{max-width:68%;overflow-wrap:anywhere;text-align:right;font-family:monospace;font-size:.76rem;color:var(--text)}
+.value{
+  max-width:68%;overflow-wrap:anywhere;text-align:right;
+  font-family:monospace;font-size:.76rem;color:var(--text);
+}
+
 .token-title{font-size:.8rem;color:var(--text-2);margin-top:16px;margin-bottom:6px}
-.token{margin-top:6px;background:var(--bg-2);padding:12px;border-radius:10px;border:1px solid var(--border);overflow-wrap:anywhere;font:12px monospace;max-height:180px;overflow:auto;user-select:text;white-space:pre-wrap;color:var(--text)}
+.token{
+  margin-top:6px;background:var(--bg-2);
+  padding:12px;border-radius:10px;border:1px solid var(--border);
+  overflow-wrap:anywhere;font:12px monospace;
+  max-height:180px;overflow:auto;user-select:text;white-space:pre-wrap;color:var(--text);
+}
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
+
 &lt;div class="card"&gt;
   &lt;div class="header"&gt;
-    &lt;h1&gt;kloewa SDK &lt;span class="ver"&gt;v1.10&lt;/span&gt;&lt;/h1&gt;
+    &lt;h1&gt;Kloewa SDK &lt;span class="ver"&gt;v1.12&lt;/span&gt;&lt;/h1&gt;
     &lt;p class="sub"&gt;Autenticação + AuthID + App Token&lt;/p&gt;
   &lt;/div&gt;
+
   &lt;button class="btn primary" id="btnLogin"&gt;
     &lt;svg viewBox="0 0 24 24"&gt;&lt;path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/&gt;&lt;polyline points="10 17 15 12 10 7"/&gt;&lt;line x1="15" y1="12" x2="3" y2="12"/&gt;&lt;/svg&gt;
     Abrir login (popup)
   &lt;/button&gt;
+
   &lt;button class="btn success" id="btnAuthByApp"&gt;
     &lt;svg viewBox="0 0 24 24"&gt;&lt;circle cx="12" cy="12" r="10"/&gt;&lt;path d="M12 2v20M2 12h20"/&gt;&lt;/svg&gt;
     Autenticar via App Token
   &lt;/button&gt;
+
   &lt;button class="btn secondary" id="btnRefresh"&gt;
     &lt;svg viewBox="0 0 24 24"&gt;&lt;path d="M21 12a9 9 0 1 1-3-6.7L21 8"/&gt;&lt;path d="M21 3v5h-5"/&gt;&lt;/svg&gt;
     Atualizar conta
   &lt;/button&gt;
+
+  &lt;button class="btn secondary" id="btnRenovar"&gt;
+    &lt;svg viewBox="0 0 24 24"&gt;&lt;circle cx="12" cy="12" r="10"/&gt;&lt;path d="M12 8v8M8 12h8"/&gt;&lt;/svg&gt;
+    Renovar AuthID (refresh)
+  &lt;/button&gt;
+
   &lt;button class="btn danger" id="btnLogout"&gt;
     &lt;svg viewBox="0 0 24 24"&gt;&lt;path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/&gt;&lt;polyline points="16 17 21 12 16 7"/&gt;&lt;line x1="21" y1="12" x2="9" y2="12"/&gt;&lt;/svg&gt;
     Sair da conta
   &lt;/button&gt;
+
   &lt;div id="status"&gt;&lt;span class="spinner"&gt;&lt;/span&gt; Verificando sessão...&lt;/div&gt;
+
   &lt;div class="profile" id="profile"&gt;
     &lt;div class="avatar" id="avatar"&gt;&lt;span class="fallback"&gt;?&lt;/span&gt;&lt;/div&gt;
     &lt;h3 class="name" id="name"&gt;—&lt;/h3&gt;
     &lt;p class="email" id="email"&gt;—&lt;/p&gt;
+
     &lt;div class="line"&gt;&lt;span class="key"&gt;UID&lt;/span&gt;&lt;span class="value" id="uid"&gt;—&lt;/span&gt;&lt;/div&gt;
     &lt;div class="line"&gt;&lt;span class="key"&gt;E-mail verificado&lt;/span&gt;&lt;span class="value" id="verified"&gt;—&lt;/span&gt;&lt;/div&gt;
     &lt;div class="line"&gt;&lt;span class="key"&gt;Auth ID&lt;/span&gt;&lt;span class="value" id="authid"&gt;—&lt;/span&gt;&lt;/div&gt;
     &lt;div class="line"&gt;&lt;span class="key"&gt;Cidade / Estado&lt;/span&gt;&lt;span class="value" id="loc"&gt;—&lt;/span&gt;&lt;/div&gt;
+
     &lt;div class="token-title"&gt;Status da sessão&lt;/div&gt;
     &lt;div class="token" id="token"&gt;Nenhum status carregado.&lt;/div&gt;
-    &lt;button class="btn secondary" id="btnCopy" style="margin-top:10px;font-size:.85rem"&gt;Copiar status&lt;/button&gt;
+
+    &lt;button class="btn secondary" id="btnCopy" style="margin-top:10px;font-size:.85rem"&gt;
+      &lt;svg viewBox="0 0 24 24"&gt;&lt;rect width="14" height="14" x="8" y="8" rx="2" ry="2"/&gt;&lt;path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/&gt;&lt;/svg&gt;
+      Copiar status
+    &lt;/button&gt;
   &lt;/div&gt;
 &lt;/div&gt;
+
 &lt;script type="module"&gt;
 import { kloewa } from "https://api.kloewa.ooguy.com/sdk.js";
 
-const APP_TOKEN = "TESTE";
 const $ = id =&gt; document.getElementById(id);
+
+const params = new URLSearchParams(location.search);
+const APP_TOKEN = params.get("token") || "";
+
+if (!APP_TOKEN) {
+  $("status").innerHTML = "❌ appToken não informado na URL (?token=...)";
+  $("status").className = "err";
+  throw new Error("appToken obrigatório");
+}
+
 const sdk = new kloewa({ appToken: APP_TOKEN });
 
 function status(msg, cls = "", spinner = false) {
@@ -399,7 +509,7 @@ function setAvatar(photoUrl, name) {
   const el = $("avatar");
   const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
   if (photoUrl) {
-    el.innerHTML = `&lt;img src="${photoUrl}" alt="avatar" onerror="this.style.display='none';this.parentElement.innerHTML='&lt;span class=&quot;fallback&quot;&gt;${initial}&lt;/span&gt;'"&gt;`;
+    el.innerHTML = `&lt;img src="${photoUrl}" alt="avatar" onerror="this.style.display='none';this.parentElement.innerHTML='&lt;span class=&amp;quot;fallback&amp;quot;&gt;${initial}&lt;/span&gt;'"&gt;`;
   } else {
     el.innerHTML = `&lt;span class="fallback"&gt;${initial}&lt;/span&gt;`;
   }
@@ -424,14 +534,36 @@ function hideAccount() {
 async function recarregarConta(silencioso = false) {
   if (!silencioso) status("Carregando sessão...", "pend", true);
   try {
-    const authId = sdk.readSession();
-    if (!authId) { status("Nenhuma sessão salva. Faça login primeiro."); hideAccount(); return null; }
-    const st = await sdk.getAuthStatus(authId);
+    let authId = sdk.readSession();
+    if (!authId) {
+      status("Nenhuma sessão salva. Faça login primeiro.");
+      hideAccount();
+      return null;
+    }
+
+    let st = await sdk.getAuthStatus(authId);
     $("token").textContent = JSON.stringify(st, null, 2);
+
+    // Expirou (ou o authId foi apagado por expirar): renova com o refresh.
+    if (st &amp;&amp; (st.status === "expirado" || (st.status === "not_found" &amp;&amp; sdk.readRefresh()))) {
+      if (!silencioso) status("Sessão expirou, renovando...", "pend", true);
+      try {
+        await sdk.refreshAuth();
+        authId = sdk.readSession();
+        st = await sdk.getAuthStatus(authId);
+        $("token").textContent = JSON.stringify(st, null, 2);
+      } catch (e) {
+        if (!silencioso) status("Não deu para renovar: " + (e.message || e) + ". Faça login de novo.", "err");
+        hideAccount();
+        return null;
+      }
+    }
+
     if (!st || st.status !== "confirmed") {
       status("Sessão não confirmada: " + ((st &amp;&amp; st.status) || "desconhecido"), "err");
       return null;
     }
+
     const conta = await sdk.getAccount(authId);
     showAccount(conta, authId);
     if (!silencioso) status("Conta carregada com sucesso.", "ok");
@@ -444,12 +576,23 @@ async function recarregarConta(silencioso = false) {
 }
 
 sdk.on("pending", () =&gt; status("Aguardando autenticação...", "pend", true));
-sdk.on("confirmed", async () =&gt; { status("Login confirmado! Carregando perfil...", "ok"); await recarregarConta(true); });
-sdk.on("error", e =&gt; status("Erro: " + (e.message || e), "err"));
+
+sdk.on("confirmed", async () =&gt; {
+  status("Login confirmado! Carregando perfil...", "ok");
+  await recarregarConta(true);
+});
+
+sdk.on("error", e =&gt; {
+  status("Erro: " + (e.message || e), "err");
+});
 
 $("btnLogin").addEventListener("click", async () =&gt; {
-  try { status("Abrindo login...", "pend", true); await sdk.login(undefined, true); }
-  catch (e) { status("Erro: " + (e.message || e), "err"); }
+  try {
+    status("Abrindo login...", "pend", true);
+    await sdk.login();
+  } catch (e) {
+    status("Erro: " + (e.message || e), "err");
+  }
 });
 
 $("btnAuthByApp").addEventListener("click", async () =&gt; {
@@ -459,23 +602,48 @@ $("btnAuthByApp").addEventListener("click", async () =&gt; {
     if (!d.ok) throw new Error(d.erro || "Falha");
     status("AuthID criado via App Token!", "ok");
     await recarregarConta(true);
-  } catch (e) { status("Erro: " + (e.message || e), "err"); console.error(e); }
+  } catch (e) {
+    status("Erro: " + (e.message || e), "err");
+    console.error(e);
+  }
 });
 
 $("btnRefresh").addEventListener("click", () =&gt; recarregarConta(false));
 
+$("btnRenovar").addEventListener("click", async () =&gt; {
+  try {
+    status("Renovando com o refresh...", "pend", true);
+    const novoId = await sdk.renovar();
+    status("Novo AuthID criado!", "ok");
+    await recarregarConta(true);
+  } catch (e) {
+    status("Erro: " + (e.message || e), "err");
+    console.error(e);
+  }
+});
+
 $("btnLogout").addEventListener("click", async () =&gt; {
   try {
     const r = await sdk.logout();
-    if (r.ok) { hideAccount(); status("Sessão removida.", "ok"); }
-    else { status("Cancelado ou falhou: " + r.msg, "err"); }
-  } catch (e) { status("Erro: " + (e.message || e), "err"); }
+    if (r.ok) {
+      hideAccount();
+      status("Sessão removida.", "ok");
+    } else {
+      status("Cancelado ou falhou: " + r.msg, "err");
+    }
+  } catch (e) {
+    status("Erro: " + (e.message || e), "err");
+  }
 });
 
 $("btnCopy").addEventListener("click", async () =&gt; {
   const valor = $("token").textContent;
-  try { await navigator.clipboard.writeText(valor); status("Status copiado.", "ok"); }
-  catch { status("Não foi possível copiar.", "err"); }
+  try {
+    await navigator.clipboard.writeText(valor);
+    status("Status copiado.", "ok");
+  } catch {
+    status("Não foi possível copiar.", "err");
+  }
 });
 
 (async () =&gt; {
@@ -488,13 +656,15 @@ $("btnCopy").addEventListener("click", async () =&gt; {
   await recarregarConta(false);
 })();
 &lt;/script&gt;
+
 &lt;/body&gt;
-&lt;/html&gt;</pre>
+&lt;/html&gt;
+</pre>
   </div>
 
   <h2>
     <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-    Métodos do SDK v1.10
+    Métodos do SDK v1.12
   </h2>
   <ul>
     <li><code>sdk.login()</code> — abre popup e aguarda login</li>
@@ -503,12 +673,21 @@ $("btnCopy").addEventListener("click", async () =&gt; {
     <li><code>sdk.getProfile(authId)</code> — pega foto, nome, e-mail</li>
     <li><code>sdk.getAccount(authId)</code> — perfil formatado (uid, name, photoUrl, etc)</li>
     <li><code>sdk.reloadAccount()</code> — recarrega o perfil inteiro</li>
+    <li><code>sdk.refreshAuth()</code> — usa o refresh e cria um AuthID novo (com assinatura e validade novas)</li>
+    <li><code>sdk.renovar()</code> — renova com o refresh e devolve o AuthID novo</li>
+    <li><code>sdk.revogarAuth()</code> — revoga a sessão (status "revogado", não funciona mais)</li>
+    <li><code>sdk.getSessao()</code> — lê a sessão salva (authId, refresh, assinatura e validade)</li>
+    <li><code>sdk.createAuthId({duracaoSegundos, validoDe, validoAte})</code> — cria um AuthID com validade configurável</li>
     <li><code>sdk.logout()</code> — apaga o authId do banco e da memória</li>
-    <li><code>sdk.version</code> — retorna "1.10"</li>
+    <li><code>sdk.version</code> — retorna "1.12"</li>
   </ul>
 
   <div class="note">
     <strong>🔒 AuthID vinculado ao App Token (v1.10).</strong> Na confirmação do login, o token do aplicativo fica gravado dentro do AuthID. Depois disso, o perfil só volta com o mesmo token: o <code>/GetProfileByAuthId</code> exige <code>?token=</code> igual ao vinculado e responde 403 sem ele. O SDK já manda o token sozinho em <code>getProfile</code> e <code>createAuthToken</code>. AuthIDs antigos, sem token vinculado, continuam funcionando como antes. O AuthID agora tem 64 caracteres.
+  </div>
+
+  <div class="note">
+    <strong>🔒 Assinatura, validade e refresh (v1.11–v1.12).</strong> Na confirmação do login nasce a assinatura da sessão (uma chave de 64 caracteres) e o refresh, que vive separado do AuthID. Todo pedido de perfil, refresh e revogação leva uma assinatura HMAC com essa chave — só o AuthID não basta mais. O AuthID dura 1 hora por padrão e o app pode configurar o início e o fim (<code>validoDe</code> / <code>validoAte</code> ou <code>duracaoSegundos</code>). Quando expira, ele é apagado sozinho e o refresh cria um novo (<code>sdk.renovar()</code>). O refresh dura 30 dias e gira a cada uso. Dá para revogar a sessão (<code>sdk.revogarAuth()</code>) — o status passa a "revogado" e não funciona mais.
   </div>
 
   <div class="warning">
