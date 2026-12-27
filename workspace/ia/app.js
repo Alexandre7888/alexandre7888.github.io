@@ -2449,8 +2449,10 @@ async function enviarMensagem() {
       });
     };
     const appendDelta = (text) => {
+      // Os pontinhos somem no primeiro texto e não voltam: a resposta
+      // aparece aos poucos, sem esperar o texto inteiro.
+      removerDigitando();
       if (!msgDiv) {
-        removerDigitando();
         msgDiv = el("div", "ia-msg assistant");
         $("messages").appendChild(msgDiv);
       }
@@ -2490,7 +2492,7 @@ async function enviarMensagem() {
           else if (ev === "step") {
             if (emSegundoPlano) continue;
             $("stepsTxt").textContent = obj.text || "";
-            mostrarDigitando();
+            if (!msgDiv) mostrarDigitando();
           }
           else if (ev === "status") {
             // Confirmação do agendamento: fica na linha embaixo do campo
