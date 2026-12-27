@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=27">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=28">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -212,7 +212,10 @@
           <div class="cfg-zona" id="cfgZona"></div>
         </div>
         <label class="cfg-rotulo" for="selFuso">Fuso horário</label>
-        <select class="cfg-select" id="selFuso"></select>
+        <div class="sel" id="selFuso">
+          <button type="button" class="sel-botao"><span class="sel-texto">America/Sao_Paulo</span><svg class="sel-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="sel-opcoes" hidden></div>
+        </div>
         <p class="cfg-estado" id="cfgEstado"></p>
         <p class="conn-erro hidden" id="cfgErro"></p>
       </div>
@@ -236,11 +239,10 @@
         <label class="cfg-rotulo" for="txtInstrucoes">Instruções (como a IA deve responder)</label>
         <textarea class="cfg-textarea" id="txtInstrucoes" rows="3" placeholder="Como a IA deve responder? Ex.: respostas curtas, sem emoji, sempre em tópicos..."></textarea>
         <label class="cfg-rotulo" for="selModo">Modo de resposta</label>
-        <select class="cfg-select" id="selModo">
-          <option value="normal">Normal (padrão)</option>
-          <option value="rapido">Rápido (respostas curtas e diretas)</option>
-          <option value="pensar">Pensar mais (respostas mais completas, modelo mais forte)</option>
-        </select>
+        <div class="sel" id="selModo">
+          <button type="button" class="sel-botao"><span class="sel-texto">Normal (padrão)</span><svg class="sel-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="sel-opcoes" hidden></div>
+        </div>
         <button class="btn pri" id="btnSalvarPersonalizacao">Salvar</button>
         <p class="cfg-estado" id="persEstado"></p>
         <p class="conn-erro hidden" id="persErro"></p>
@@ -261,16 +263,15 @@
       <p class="modal-sub">Tema claro ou escuro e tamanho da letra.</p>
       <div class="cfg-lista">
         <label class="cfg-rotulo" for="selTema">Tema</label>
-        <select class="cfg-select" id="selTema">
-          <option value="escuro">Escuro</option>
-          <option value="claro">Claro</option>
-        </select>
+        <div class="sel" id="selTema">
+          <button type="button" class="sel-botao"><span class="sel-texto">Escuro</span><svg class="sel-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="sel-opcoes" hidden></div>
+        </div>
         <label class="cfg-rotulo" for="selFonte">Tamanho da letra</label>
-        <select class="cfg-select" id="selFonte">
-          <option value="pequena">Pequena</option>
-          <option value="normal">Normal</option>
-          <option value="grande">Grande</option>
-        </select>
+        <div class="sel" id="selFonte">
+          <button type="button" class="sel-botao"><span class="sel-texto">Normal</span><svg class="sel-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="sel-opcoes" hidden></div>
+        </div>
       </div>
     </div>
   </div>
@@ -353,6 +354,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=38"></script>
+<script type="module" src="/workspace/ia/app.js?v=39"></script>
 </body>
 </html>

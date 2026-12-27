@@ -534,6 +534,94 @@ function fecharAparencia() {
   if (p) p.classList.add("hidden");
   document.body.classList.remove("pagina-aberta");
 }
+/* ---------- Seletor próprio (dropdown do app, não o nativo) ---------- */
+// Substitui o <select> nativo: o botão mostra o valor atual e o painel
+// abre com as opções no visual do app. Expõe .value (getter/setter),
+// .onchange, .setOpcoes(lista) e .setValor(v) para o código existente
+// continuar funcionando como se fosse um <select>. O valor mudado pelo
+// código NÃO dispara onchange (igual ao <select> nativo); só a escolha
+// do usuário dispara.
+let seletorAberto = null;
+function fecharSeletores() {
+  if (seletorAberto) {
+    seletorAberto.classList.remove("aberto");
+    const p = seletorAberto.querySelector(".sel-opcoes");
+    if (p) p.hidden = true;
+    seletorAberto = null;
+  }
+}
+document.addEventListener("click", (e) => {
+  if (seletorAberto && !seletorAberto.contains(e.target)) fecharSeletores();
+});
+function criarSeletor(el, opcoes, valorInicial, aoMudar) {
+  if (!el || el._seletor) return el;
+  const botao = el.querySelector(".sel-botao");
+  const texto = el.querySelector(".sel-texto");
+  const painel = el.querySelector(".sel-opcoes");
+  if (!botao || !texto || !painel) return el;
+  let lista = Array.isArray(opcoes) ? opcoes : [];
+  let valor = valorInicial !== undefined && valorInicial !== null ? String(valorInicial) : (lista.length ? String(lista[0].value) : "");
+  let mudar = typeof aoMudar === "function" ? aoMudar : null;
+  function rotulo(v) {
+    const o = lista.find(x => String(x.value) === String(v));
+    return o ? o.label : String(v);
+  }
+  function atualizar() {
+    texto.textContent = rotulo(valor);
+    painel.querySelectorAll(".sel-opcao").forEach(b => b.classList.toggle("ativa", String(b.dataset.value) === String(valor)));
+  }
+  function montarOpcoes() {
+    painel.replaceChildren();
+    for (const o of lista) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sel-opcao";
+      b.dataset.value = String(o.value);
+      b.textContent = o.label;
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const novo = String(o.value);
+        const mudou = novo !== String(valor);
+        valor = novo;
+        atualizar();
+        fecharSeletores();
+        if (mudou && mudar) mudar.call(el);
+      };
+      painel.appendChild(b);
+    }
+    atualizar();
+  }
+  botao.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (botao.disabled) return;
+    if (seletorAberto === el) { fecharSeletores(); return; }
+    fecharSeletores();
+    painel.hidden = false;
+    el.classList.add("aberto");
+    // Abre para cima se não couber embaixo.
+    const r = botao.getBoundingClientRect();
+    const altura = Math.min(220, painel.scrollHeight || 220);
+    painel.classList.toggle("para-cima", (window.innerHeight - r.bottom) < altura + 8 && r.top > altura);
+    seletorAberto = el;
+  });
+  Object.defineProperty(el, "value", {
+    get: () => valor,
+    set: (v) => { valor = v == null ? "" : String(v); atualizar(); }
+  });
+  Object.defineProperty(el, "onchange", {
+    get: () => mudar,
+    set: (fn) => { mudar = typeof fn === "function" ? fn : null; }
+  });
+  Object.defineProperty(el, "disabled", {
+    get: () => botao.disabled,
+    set: (d) => { botao.disabled = !!d; }
+  });
+  el.setOpcoes = (novas) => { lista = Array.isArray(novas) ? novas : []; montarOpcoes(); };
+  el.setValor = (v) => { valor = v == null ? "" : String(v); atualizar(); };
+  el._seletor = true;
+  montarOpcoes();
+  return el;
+}
 async function carregarConfig() {
   const sel = $("selFuso");
   const estado = $("cfgEstado");
@@ -550,12 +638,7 @@ async function carregarConfig() {
     try { fusos = Intl.supportedValuesOf("timeZone"); } catch { fusos = ["America/Sao_Paulo"]; }
   }
   if (sel) {
-    sel.replaceChildren();
-    for (const f of fusos) {
-      const opt = document.createElement("option");
-      opt.value = f; opt.textContent = f;
-      sel.appendChild(opt);
-    }
+    if (typeof sel.setOpcoes === "function") sel.setOpcoes(fusos.map(f => ({ value: f, label: f })));
     sel.value = salvo || "America/Sao_Paulo";
   }
   const atual = (sel && sel.value) || salvo || "America/Sao_Paulo";
@@ -1686,6 +1769,27 @@ function renderMensagens() {
   }
   for (let i = 0; i < S.messages.length; i++) {
     const m = S.messages[i];
+    if (i === editandoIdx && m.role === "user") {
+      // Editando esta mensagem: o balão vira uma caixa de edição.
+      const ed = el("div", "ia-msg user ia-editando");
+      ed.dataset.idx = String(i);
+      const ta = el("textarea", "ia-editar-texto");
+      ta.value = editarRascunho !== null ? editarRascunho : (m.content || "");
+      ta.rows = 3;
+      ta.oninput = () => { editarRascunho = ta.value; };
+      const botoes = el("div", "ia-editar-botoes");
+      const salvar = el("button", "btn pri", "Salvar");
+      salvar.type = "button";
+      salvar.onclick = () => salvarEdicaoMensagem();
+      const cancelar = el("button", "btn", "Cancelar");
+      cancelar.type = "button";
+      cancelar.onclick = () => { editandoIdx = -1; editarRascunho = null; renderMensagens(); };
+      botoes.append(salvar, cancelar);
+      ed.append(ta, botoes);
+      box.appendChild(ed);
+      setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch {} }, 0);
+      continue;
+    }
     const div = el("div", "ia-msg " + (m.role === "user" ? "user" : "assistant"));
     if (m.role === "user") div.textContent = (m.anexo?.fileName ? "📎 " + m.anexo.fileName + "\n" : "") + (m.content || "");
     else renderConteudoIA(div, m.content || "");
@@ -1745,6 +1849,14 @@ function addAviso(text) {
 /* ---------- Seleção de mensagem (funçõezinhas) ---------- */
 let pressMsgTimer = null;
 let barraMsgEl = null;
+// Edição de mensagem: qual índice está sendo editado e o rascunho digitado
+// (o rascunho sobrevive a um render no meio da edição).
+let editandoIdx = -1;
+let editarRascunho = null;
+// Corte pendente para o próximo envio: { id, indice } da mensagem editada
+// (ou da pergunta anterior, no "Gerar de novo"). O Worker corta o
+// histórico guardado no mesmo ponto antes de responder.
+let editarPendente = null;
 function iniciarPressMsg(e, i) {
   if (e.button !== undefined && e.button !== 0) return;
   cancelarPressMsg();
@@ -1778,6 +1890,11 @@ function montarBarraMsg() {
   copiar.type = "button";
   copiar.textContent = "⧉ Copiar";
   copiar.onclick = copiarMensagem;
+  const editar = el("button", "msg-bar-btn");
+  editar.type = "button";
+  editar.id = "btnMsgEditar";
+  editar.textContent = "✎ Editar";
+  editar.onclick = iniciarEdicaoMensagem;
   const reenviar = el("button", "msg-bar-btn");
   reenviar.type = "button";
   reenviar.id = "btnMsgReenviar";
@@ -1786,7 +1903,7 @@ function montarBarraMsg() {
   fechar.type = "button";
   fechar.textContent = "✕";
   fechar.onclick = fecharSelecaoMsg;
-  barraMsgEl.append(copiar, reenviar, fechar);
+  barraMsgEl.append(copiar, editar, reenviar, fechar);
   document.querySelector(".composer-wrap").insertBefore(barraMsgEl, document.querySelector(".ia-compose"));
 }
 function renderBarraMsg() {
@@ -1794,6 +1911,8 @@ function renderBarraMsg() {
   const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
   if (!sel) { barraMsgEl.style.display = "none"; return; }
   barraMsgEl.querySelector("#btnMsgReenviar").textContent = sel.role === "user" ? "↺ Enviar de novo" : "↺ Gerar de novo";
+  const btnEditar = barraMsgEl.querySelector("#btnMsgEditar");
+  if (btnEditar) btnEditar.style.display = sel.role === "user" ? "" : "none";
   barraMsgEl.style.display = "flex";
 }
 async function copiarMensagem() {
@@ -1813,22 +1932,57 @@ async function copiarMensagem() {
   $("stepsTxt").textContent = "Copiado.";
   setTimeout(() => { if ($("stepsTxt").textContent === "Copiado.") $("stepsTxt").textContent = ""; }, 1500);
 }
-function reenviarMensagem() {
-  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
-  if (!sel) return;
-  let texto = "";
-  if (sel.role === "user") texto = sel.content || "";
-  else {
-    for (let i = S.msgSel - 1; i >= 0; i--) {
-      if (S.messages[i].role === "user") { texto = S.messages[i].content || ""; break; }
-    }
-    if (!texto) { $("stepsTxt").textContent = "Não há mensagem anterior para gerar de novo."; return; }
-  }
-  if (!texto.trim()) return;
+// Corta a conversa no índice (a mensagem e tudo depois somem) e reenvia
+// o texto como mensagem nova, dizendo ao Worker qual era a mensagem
+// (id ou índice) para ele cortar o histórico guardado no mesmo ponto.
+function cortarEEnviar(indice, texto, id) {
+  if (indice < 0 || indice >= S.messages.length) return;
+  if (!texto || !texto.trim()) return;
   fecharSelecaoMsg();
+  S.messages = S.messages.slice(0, indice);
+  renderMensagens();
+  editarPendente = { id: id || null, indice };
   $("inputMsg").value = texto;
   $("inputMsg").focus();
   enviarMensagem();
+}
+function iniciarEdicaoMensagem() {
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel || sel.role !== "user") return;
+  editandoIdx = S.msgSel;
+  editarRascunho = null;
+  fecharSelecaoMsg();
+  renderMensagens();
+}
+function salvarEdicaoMensagem() {
+  if (editandoIdx < 0 || editandoIdx >= S.messages.length) { editandoIdx = -1; editarRascunho = null; return; }
+  const ed = document.querySelector("#messages .ia-editando .ia-editar-texto");
+  const texto = (ed ? ed.value : S.messages[editandoIdx].content || "").trim();
+  if (!texto) { editandoIdx = -1; editarRascunho = null; renderMensagens(); return; }
+  const alvo = S.messages[editandoIdx];
+  const id = alvo && alvo.id ? String(alvo.id) : null;
+  const indice = editandoIdx;
+  editandoIdx = -1;
+  editarRascunho = null;
+  cortarEEnviar(indice, texto, id);
+}
+function reenviarMensagem() {
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel) return;
+  if (sel.role === "user") {
+    // Enviar de novo: corta na mensagem e reenvia o mesmo texto, sem duplicar.
+    cortarEEnviar(S.msgSel, sel.content || "", sel.id ? String(sel.id) : null);
+  } else {
+    // Gerar de novo: corta na pergunta anterior e reenvia ela; a resposta
+    // antiga some e uma nova aparece no lugar.
+    let idx = -1;
+    for (let i = S.msgSel - 1; i >= 0; i--) {
+      if (S.messages[i].role === "user") { idx = i; break; }
+    }
+    if (idx < 0) { $("stepsTxt").textContent = "Não há mensagem anterior para gerar de novo."; return; }
+    const pergunta = S.messages[idx];
+    cortarEEnviar(idx, pergunta.content || "", pergunta.id ? String(pergunta.id) : null);
+  }
 }
 
 /* ---------- Chats ---------- */
@@ -2470,10 +2624,16 @@ async function enviarMensagem() {
   limparArquivo();
   mostrarDigitando();
 
+  // Edição / gerar de novo: diz ao Worker qual mensagem foi cortada para
+  // ele cortar o histórico guardado no mesmo ponto (id quando tem, senão o índice).
+  const editar = editarPendente;
+  editarPendente = null;
   const body = {
     chatId: S.chatId || undefined,
     message: msg,
     fileId: fileId || undefined,
+    ...(editar && editar.id ? { editarId: editar.id } : {}),
+    ...(editar && Number.isInteger(editar.indice) ? { editarIndice: editar.indice } : {}),
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
     ...(window.__workspaceContext ? {
       context: window.__workspaceContext.context,
@@ -2680,6 +2840,23 @@ ligar("btnVoltarPersonalizacao", fecharPersonalizacao);
 ligar("btnSalvarPersonalizacao", salvarPersonalizacao);
 ligar("btnCfgAparencia", () => { fecharConfig(); abrirAparencia(); });
 ligar("btnVoltarAparencia", fecharAparencia);
+// Seletores próprios (não o dropdown nativo): criados antes do wiring,
+// porque o onchange é uma propriedade do componente.
+criarSeletor($("selFuso"), [], "America/Sao_Paulo");
+criarSeletor($("selModo"), [
+  { value: "normal", label: "Normal (padrão)" },
+  { value: "rapido", label: "Rápido (respostas curtas e diretas)" },
+  { value: "pensar", label: "Pensar mais (respostas mais completas, modelo mais forte)" }
+], "normal");
+criarSeletor($("selTema"), [
+  { value: "escuro", label: "Escuro" },
+  { value: "claro", label: "Claro" }
+], "escuro");
+criarSeletor($("selFonte"), [
+  { value: "pequena", label: "Pequena" },
+  { value: "normal", label: "Normal" },
+  { value: "grande", label: "Grande" }
+], "normal");
 const _selTema = $("selTema");
 if (_selTema) _selTema.onchange = salvarAparencia;
 const _selFonte = $("selFonte");
@@ -2709,6 +2886,8 @@ document.addEventListener("keydown", e => {
       return;
     }
     if (S.renomeandoId) { cancelarRenomear(); return; }
+    if (seletorAberto) { fecharSeletores(); return; }
+    if (editandoIdx >= 0) { editandoIdx = -1; editarRascunho = null; renderMensagens(); return; }
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();

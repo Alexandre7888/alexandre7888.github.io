@@ -963,6 +963,24 @@ button { font:inherit; color:inherit; }
 .cfg-rotulo { font-size:.85rem; opacity:.8; }
 .cfg-select { width:100%; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:1rem; }
 .cfg-textarea { width:100%; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:1rem; resize:vertical; min-height:64px; }
+
+/* ---------- Seletor próprio (dropdown do app, não o nativo) ---------- */
+.sel { position:relative; width:100%; }
+.sel-botao { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:1rem; cursor:pointer; text-align:left; }
+.sel-botao:disabled { opacity:.6; cursor:default; }
+.sel-texto { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sel-seta { width:18px; height:18px; flex:none; color:var(--text-2); transition:transform .15s; }
+.sel.aberto .sel-seta { transform:rotate(180deg); }
+.sel-opcoes { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:80; max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; background:var(--surface); box-shadow:0 8px 24px rgba(0,0,0,.35); padding:4px; }
+.sel-opcoes.para-cima { top:auto; bottom:calc(100% + 4px); }
+.sel-opcao { display:block; width:100%; padding:9px 10px; border:none; border-radius:8px; background:transparent; color:var(--text); font:inherit; font-size:.95rem; text-align:left; cursor:pointer; }
+.sel-opcao:hover { background:var(--surface-2); }
+.sel-opcao.ativa { color:var(--accent-2); font-weight:600; }
+
+/* ---------- Edição de mensagem ---------- */
+.ia-msg.ia-editando { display:block; }
+.ia-editar-texto { width:100%; min-height:64px; padding:8px; border-radius:8px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font:inherit; font-size:1rem; resize:vertical; }
+.ia-editar-botoes { display:flex; gap:8px; margin-top:8px; justify-content:flex-end; }
 .cfg-estado { font-size:.85rem; opacity:.75; min-height:1.2em; margin:0; }
 .conn-ico-img { width:32px; height:32px; object-fit:contain; border-radius:8px; flex:none; }
 
