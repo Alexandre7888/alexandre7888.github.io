@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Documentação API kloewa — SDK v1.14</title>
+<title>Documentação API kloewa — SDK v1.15</title>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -220,11 +220,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 
 <div class="container">
 
-  <h1>📚 Documentação API<span class="ver">v1.14</span></h1>
+  <h1>📚 Documentação API<span class="ver">v1.15</span></h1>
   <p class="subtitle">SDK oficial — autenticação, perfil e App Token</p>
 
   <div class="success">
-    <strong>✨ NOVIDADE!</strong> O SDK v1.14 traz o client ID: <code>login</code>, <code>createAuthId</code> e <code>authByApp</code> aceitam <code>op.clientId</code> e o <code>getSessao()</code> devolve o client ID guardado. O cliente <code>kloewa-api.js</code> (v1.1) manda o client ID junto em cada chamada e a API confere se ele bate com o client token. O client ID é público — o que nunca vai para o navegador é o client secret.
+    <strong>✨ NOVIDADE!</strong> O SDK v1.15 prende o AuthID ao app: o SDK manda o App Token em todo pedido (perfil, refresh, revogar, status, delete) e o servidor só responde com o mesmo token da confirmação — trocar o token não faz o AuthID funcionar em outro app (403 <code>app_token_invalido</code>). E o SDK v1.14 trouxe o client ID: <code>login</code>, <code>createAuthId</code> e <code>authByApp</code> aceitam <code>op.clientId</code> e o <code>getSessao()</code> devolve o client ID guardado. O cliente <code>kloewa-api.js</code> (v1.1) manda o client ID junto em cada chamada e a API confere se ele bate com o client token. O client ID é público — o que nunca vai para o navegador é o client secret.
   </div>
 
   <div class="feature-grid">
@@ -262,7 +262,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
     Teste ao vivo
   </h2>
-  <p>O iframe abaixo carrega o site de teste com o SDK v1.14. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
+  <p>O iframe abaixo carrega o site de teste com o SDK v1.15. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
 
   <div class="token-box">
     <svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
@@ -278,7 +278,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-top-navigation-by-user-activation allow-downloads"
       referrerpolicy="no-referrer-when-downgrade"
       loading="lazy"
-      title="Teste do SDK v1.14"
+      title="Teste do SDK v1.15"
     ></iframe>
   </div>
 
@@ -290,11 +290,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
     Código completo do site de teste
   </h2>
-  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.14 integrado e pega o App Token da URL (<code>?token=...</code>).</p>
+  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.15 integrado e pega o App Token da URL (<code>?token=...</code>).</p>
 
   <div class="exemplo-box">
     <div class="box-header">
-      <h3>📋 teste.html — SDK v1.14 com token na URL</h3>
+      <h3>📋 teste.html — SDK v1.15 com token na URL</h3>
       <button class="btn-copiar" onclick="copiarCodigo('codigoTeste', this)">
         <svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
         Copiar HTML
@@ -305,7 +305,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 &lt;head&gt;
 &lt;meta charset="UTF-8"&gt;
 &lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;
-&lt;title&gt;Kloewa SDK v1.14 — Teste&lt;/title&gt;
+&lt;title&gt;Kloewa SDK v1.15 — Teste&lt;/title&gt;
 
 &lt;style&gt;
 *{margin:0;padding:0;box-sizing:border-box}
@@ -432,7 +432,7 @@ p.email{text-align:center;color:var(--text-2);font-size:.82rem;margin-bottom:16p
 
 &lt;div class="card"&gt;
   &lt;div class="header"&gt;
-    &lt;h1&gt;Kloewa SDK &lt;span class="ver"&gt;v1.14&lt;/span&gt;&lt;/h1&gt;
+    &lt;h1&gt;Kloewa SDK &lt;span class="ver"&gt;v1.15&lt;/span&gt;&lt;/h1&gt;
     &lt;p class="sub"&gt;Autenticação + AuthID + App Token&lt;/p&gt;
   &lt;/div&gt;
 
@@ -664,7 +664,7 @@ $("btnCopy").addEventListener("click", async () =&gt; {
 
   <h2>
     <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-    Métodos do SDK v1.14
+    Métodos do SDK v1.15
   </h2>
   <ul>
     <li><code>sdk.login(redirectUrl, {scope, clientId})</code> — abre popup e aguarda login; <code>scope</code> aceita "workspace;ia" ou array e vai na URL de login (<code>&amp;scope=</code>); <code>clientId</code> é guardado na sessão para o cliente da API usar</li>
@@ -679,12 +679,15 @@ $("btnCopy").addEventListener("click", async () =&gt; {
     <li><code>sdk.getSessao()</code> — lê a sessão salva (authId, refresh, assinatura, validade, scopes e clientId)</li>
     <li><code>sdk.createAuthId({duracaoSegundos, validoDe, validoAte, scope, clientId})</code> — cria um AuthID com validade, scope e clientId configuráveis</li>
     <li><code>sdk.logout()</code> — apaga o authId do banco e da memória</li>
-    <li><code>sdk.version</code> — retorna "1.14"</li>
+    <li><code>sdk.version</code> — retorna "1.15"</li>
   </ul>
 
   <div class="note">
     <strong>🔒 AuthID vinculado ao App Token (v1.10).</strong> Na confirmação do login, o token do aplicativo fica gravado dentro do AuthID. Depois disso, o perfil só volta com o mesmo token: o <code>/GetProfileByAuthId</code> exige <code>?token=</code> igual ao vinculado e responde 403 sem ele. O SDK já manda o token sozinho em <code>getProfile</code> e <code>createAuthToken</code>. AuthIDs antigos, sem token vinculado, continuam funcionando como antes. O AuthID agora tem 64 caracteres.
   </div>
+
+  <div class="note">
+    <strong>🔒 AuthID preso ao app (v1.15).</strong> O AuthID só funciona no aplicativo que confirmou o login: o SDK manda o App Token em todo pedido e o servidor confere com o token gravado no AuthID — com outro token, ou sem token, o pedido volta 403 (<code>app_token_invalido</code>). AuthIDs antigos, sem token gravado, continuam funcionando como antes.</div>
 
   <div class="note">
     <strong>🔒 Assinatura, validade e refresh (v1.11–v1.12).</strong> Na confirmação do login nasce a assinatura da sessão (uma chave de 64 caracteres) e o refresh, que vive separado do AuthID. Todo pedido de perfil, refresh e revogação leva uma assinatura HMAC com essa chave — só o AuthID não basta mais. O AuthID dura 1 hora por padrão e o app pode configurar o início e o fim (<code>validoDe</code> / <code>validoAte</code> ou <code>duracaoSegundos</code>). Quando expira, ele é apagado sozinho e o refresh cria um novo (<code>sdk.renovar()</code>). O refresh dura 30 dias e gira a cada uso. Dá para revogar a sessão (<code>sdk.revogarAuth()</code>) — o status passa a "revogado" e não funciona mais.
