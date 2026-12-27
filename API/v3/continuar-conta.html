@@ -361,11 +361,11 @@
       }
     }
 
-    async function confirmarNoWorker(authIdVal, firebaseIdToken, uid) {
+    async function confirmarNoWorker(authIdVal, firebaseIdToken, uid, appTokenVal) {
       const r = await fetch(`${WORKER}/ConfirmarAuth`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ authId: authIdVal, firebaseIdToken, uid })
+        body: JSON.stringify({ authId: authIdVal, firebaseIdToken, uid, appToken: appTokenVal || null })
       });
       const txt = await r.text();
       let body;
@@ -570,7 +570,7 @@
       }
 
       try {
-        await confirmarNoWorker(authId, firebaseIdToken, uid);
+        await confirmarNoWorker(authId, firebaseIdToken, uid, appToken);
       } catch (e) {
         console.warn("Falha ao confirmar no Worker:", e);
       }

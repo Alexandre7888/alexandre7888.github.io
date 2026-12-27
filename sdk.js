@@ -1,4 +1,4 @@
-// v1.9
+// v1.10
 const DEF={worker:"https://proud-flower-677b.braatzjunioralexandre5.workers.dev",baseLogin:"https://kloewa.ooguy.com/API/v3/continuar-conta",storageKey:"ch_authid",cookie:"ch_user",appToken:"",icon:"https://api.kloewa.ooguy.com/assets/icon.png"},FB={apiKey:"AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",authDomain:"auth.kloewa.ooguy.com",databaseURL:"https://html-15e80-default-rtdb.firebaseio.com",projectId:"html-15e80",storageBucket:"html-15e80.firebasestorage.app",messagingSenderId:"1068148640439",appId:"1:1068148640439:web:1ac651348e624f6be41b32",measurementId:"G-7E1VWN07GM"};
 const $=i=>document.getElementById(i),_s=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},_r=k=>{try{return localStorage.getItem(k)}catch(e){return null}},_d=k=>{try{localStorage.removeItem(k)}catch(e){}},_ck=n=>{const m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null},_ckSet=(n,v)=>{document.cookie=`${n}=${encodeURIComponent(v)};max-age=31536000;path=/;SameSite=Lax${location.protocol==="https:"?";Secure":""}`},_ckDel=n=>{document.cookie=n+"=;max-age=0;path=/"},_bc=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("kloewa"):null;
 let _inst=null,_mergeBusy=false,_rtcPC=null,_rtcDC=null;
@@ -20,7 +20,7 @@ export class kloewa{
 constructor(o={}){const c={...DEF,...o};this.worker=c.worker;this.baseLogin=c.baseLogin;this.appToken=c.appToken;this.storageKey=c.storageKey;for(const k of["onPending","onConfirmed","onError","onReloaded"])this[k]=c[k]||(()=>{});this.es=null;this.popup=null;this._ls={};_inst=this;
 window.addEventListener("message",e=>{const m=e.data;let o;try{o=new URL(this.baseLogin).origin}catch(x){return}if(!m||e.origin!==o)return;if(m.type==="AUTH_DONE"){try{const u=new URL(m.url);if(u.protocol!=="https:"||m.url===location.href)return;location.href=m.url}catch(err){}}else if(m.type==="KLOEWA_USER"&&m.user&&e.source===this.popup)_setUser({name:m.user.n,email:m.user.e,photo:m.user.p})});
 if(c.autoSync!==false)this.autoReload().catch(()=>{})}
-get version(){return "1.9"}
+get version(){return "1.10"}
 _emit(k,d){(this._ls[k]||[]).forEach(f=>{try{f(d)}catch(e){console.warn(e)}})}
 on(k,f){(this._ls[k]=this._ls[k]||[]).push(f);return()=>this.off(k,f)}
 off(k,f){if(this._ls[k])this._ls[k]=this._ls[k].filter(x=>x!==f)}
@@ -41,13 +41,13 @@ else if(d.status==="confirmed"){this.es.close();this.es=null;try{if(this.popup&&
 else if(d.status==="not_found"){this.es.close();this.es=null;const er=new Error("authId not found");this.onError(er);this._emit("error",er)}});
 this.es.addEventListener("error",e=>{this.onError(e);this._emit("error",e)})}
 async login(r){this.clearSession();try{const id=await this.createAuthId();this.saveSession(id);this.openPopup(id,r);this.listenSSE(id);this._emit("started",{authId:id});return id}catch(e){throw e}}
-async getProfile(a){const d=await this._get("/GetProfileByAuthId",{authId:this._id(a)});if(!d.ok)throw new Error(d.erro||"getProfile failed");return d.user||{}}
+async getProfile(a){const q={authId:this._id(a)};if(this.appToken)q.token=this.appToken;const d=await this._get("/GetProfileByAuthId",q);if(!d.ok)throw new Error(d.erro||"getProfile failed");return d.user||{}}
 async getAccount(a){const u=await this.getProfile(a);return{uid:u.uid||null,name:u.displayName||u.username||null,email:u.email||null,emailVerified:u.emailVerified===true,photoUrl:u.photoURL||null,city:u.city||null,state:u.state||null,status:u.status||null,raw:u}}
 async _sync(id){const c=await this.getAccount(id);_setUser({name:c.name,email:c.email,photo:c.photoUrl});return c}
 async getTokenStatus(t){return(await this._get("/AuthStatus",{token:t})).data||{}}
 async getAppData(token){const t=token||this.appToken;if(!t)throw new Error("appToken is required");const d=await this._get("/TokenData",{token:t});if(!d.ok)throw new Error(d.erro||"getAppData failed");return d.data}
 async getAuthStatus(a){return this._get("/StatusAuthId",{id:this._id(a)})}
-async createAuthToken(a){return this._get("/GetProfileByAuthId",{authId:this._id(a)})}
+async createAuthToken(a){const q={authId:this._id(a)};if(this.appToken)q.token=this.appToken;return this._get("/GetProfileByAuthId",q)}
 async authByApp(token){const t=token||this.appToken;if(!t)throw new Error("appToken is required");const d=await this._get("/AuthCreateAuthIdByApp",{token:t});if(!d.ok)throw new Error(d.erro||"authByApp failed");this.saveSession(d.authId);return d}
 async logout(confirmar=true){const id=this.readSession();if(!id){this.clearSession();_clearUser();return{ok:true,msg:"nothing to delete"}}if(confirmar&&!confirm("Delete authid from server and browser?"))return{ok:false,msg:"cancelled"};let ok=false;try{ok=!!(await this._get("/DeleteAuthId",{id})).ok}catch(e){console.warn(e)}this.clearSession();_clearUser();return{ok,msg:ok?"deleted":"server failed"}}
 async deleteAuthId(id){if(!id)throw new Error("authId is required");return this._get("/DeleteAuthId",{id})}
