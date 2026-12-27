@@ -918,7 +918,16 @@ function reenviarUltimaPergunta() {
 function cardPermissao(payload) {
   const p = payload || {};
   const card = el("div", "ia-embed perm-card");
-  card.appendChild(el("div", "perm-titulo", "🔐 Permissão necessária"));
+  const titulo = el("div", "perm-titulo");
+  if (p.icone) {
+    const img = el("img", "perm-icone");
+    img.src = p.icone;
+    img.alt = "";
+    titulo.appendChild(img);
+  }
+  titulo.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>');
+  titulo.appendChild(document.createTextNode(" Permissão necessária"));
+  card.appendChild(titulo);
   card.appendChild(el("div", "perm-texto", "A IA quer " + (p.acao || ("usar " + (p.label || "esta permissão"))) + "."));
   const botoes = el("div", "perm-botoes");
   const estado = el("div", "perm-estado hidden");

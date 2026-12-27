@@ -643,6 +643,8 @@ button { font:inherit; color:inherit; }
 /* Widget de permissão (pede Permitir/Recusar dentro do chat) */
 .perm-card { border:1px solid var(--accent); }
 .perm-titulo { font-weight:700; margin-bottom:4px; }
+.perm-titulo svg { width:18px; height:18px; vertical-align:-3px; margin-right:6px; }
+.perm-icone { width:28px; height:28px; border-radius:8px; vertical-align:middle; margin-right:8px; }
 .perm-texto { color:var(--text-2); font-size:.9rem; margin-bottom:10px; }
 .perm-botoes { display:flex; flex-wrap:wrap; gap:8px; }
 .perm-estado { margin-top:8px; color:var(--text-2); font-size:.88rem; }
