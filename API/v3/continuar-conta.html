@@ -125,6 +125,18 @@
     }
     .login-link:hover{background:var(--accent-2);transform:scale(1.03)}
 
+    .scope-box{
+      background:var(--surface-2);
+      border:1px solid var(--border);
+      border-left:4px solid var(--accent);
+      border-radius:16px;padding:14px 16px;
+      margin-bottom:14px;text-align:left;font-size:.88rem;
+    }
+    .scope-box p{color:var(--text);margin-bottom:6px}
+    .scope-box ul{list-style:none}
+    .scope-box li{color:var(--text-2);padding:3px 0;display:flex;align-items:center;gap:8px}
+    .scope-box li::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
+
     .account-list{margin-top:6px;text-align:left}
 
     .account-item{
@@ -215,6 +227,10 @@
       <div id="status">Verificando...</div>
 
       <div id="account-selection" style="display:none;">
+        <div id="scopeBox" class="scope-box" style="display:none;">
+          <p><strong>Este app vai poder:</strong></p>
+          <ul id="scopeList"></ul>
+        </div>
         <div id="account-list-container" class="account-list"></div>
         <button id="confirmAccountBtn" class="btn btn-primary">Continuar</button>
       </div>
@@ -262,6 +278,11 @@
     const appToken         = urlParams.get('token');
     const authId           = urlParams.get('authid');
     const redirectUrlParam = urlParams.get('redirecturl');
+    const scopeParam       = urlParams.get('scope');
+
+    const SCOPE_LABELS = { workspace: 'Workspace', ia: 'Inteligência artificial' };
+    const scopesPedidos = (scopeParam || '').split(/[;,]/).map(s => s.trim().toLowerCase()).filter(s => SCOPE_LABELS[s]);
+    const scopeNormalizado = [...new Set(scopesPedidos)].join(';');
 
     let currentUser = null;
     let clientIP = '';
@@ -305,6 +326,7 @@
       if (appToken) params.set('token', appToken);
       if (authId)   params.set('authid', authId);
       if (redirectUrlParam) params.set('redirecturl', redirectUrlParam);
+      if (scopeParam) params.set('scope', scopeParam);
       window.location.href = params.toString() ? `${base}?${params}` : base;
     }
 
@@ -365,7 +387,7 @@
       const r = await fetch(`${WORKER}/ConfirmarAuth`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ authId: authIdVal, firebaseIdToken, uid, appToken: appTokenVal || null })
+        body: JSON.stringify({ authId: authIdVal, firebaseIdToken, uid, appToken: appTokenVal || null, scope: scopeNormalizado || null })
       });
       const txt = await r.text();
       let body;
@@ -454,6 +476,15 @@
       }
     }
 
+    function renderScopes() {
+      const box = document.getElementById('scopeBox');
+      const list = document.getElementById('scopeList');
+      if (!box || !list) return;
+      if (scopesPedidos.length === 0) { box.style.display = 'none'; return; }
+      list.innerHTML = scopesPedidos.map(s => `<li>${SCOPE_LABELS[s]}</li>`).join('');
+      box.style.display = 'block';
+    }
+
     async function init() {
       clientIP = await getClientIP();
 
@@ -506,6 +537,7 @@
 
           document.getElementById('login-redirect').style.display = 'none';
           document.getElementById('account-selection').style.display = 'block';
+          renderScopes();
 
           const conta = buildContaFromUser(user);
           renderizarConta(conta);

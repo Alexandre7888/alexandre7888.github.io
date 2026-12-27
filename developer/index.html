@@ -110,6 +110,14 @@
 
     .btn-danger-solid { background: linear-gradient(135deg, #f72585, #b5179e); box-shadow: 0 4px 12px rgba(247,37,133,0.3); }
     .btn-danger-solid:hover { box-shadow: 0 4px 18px rgba(247,37,133,0.5); }
+
+    .cred-box { background: #0d1422; border: 1px solid rgba(76,201,240,0.3); border-radius: 12px; padding: 16px; margin-top: 16px; }
+    .cred-row { display: flex; gap: 8px; align-items: center; }
+    .cred-row input { flex: 1; min-width: 0; font-family: monospace; font-size: 0.85rem; }
+    .cred-row input[readonly] { color: #4cc9f0; }
+    .badge-banido { background: rgba(247,37,133,0.15); color: #f72585; border: 1px solid rgba(247,37,133,0.4); padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .user-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .users-empty { font-size: 12px; color: #4a5a7a; padding: 6px 0; }
   </style>
 </head>
 <body>
@@ -141,6 +149,27 @@
             <span id="textCreate">Gerar Token</span>
           </button>
         </form>
+
+        <div class="cred-box" id="createCredBox" style="display:none;">
+          <div class="warn-box">
+            <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Guarde o <b>Client Secret</b> agora — ele só aparece <b>uma vez</b>.</span>
+          </div>
+          <div class="form-group">
+            <label>Client ID</label>
+            <div class="cred-row">
+              <input type="text" id="createClientId" readonly />
+              <button type="button" class="btn btn-info btn-sm" onclick="copiarCampo('createClientId')">Copiar</button>
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Client Secret</label>
+            <div class="cred-row">
+              <input type="text" id="createClientSecret" readonly />
+              <button type="button" class="btn btn-info btn-sm" onclick="copiarCampo('createClientSecret')">Copiar</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="card">
@@ -179,6 +208,14 @@
         <button class="tab" data-tab="scopes" type="button">
           <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
           Scopes
+        </button>
+        <button class="tab" data-tab="credentials" type="button">
+          <svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          Credenciais
+        </button>
+        <button class="tab" data-tab="users" type="button">
+          <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+          Usuários
         </button>
       </div>
 
@@ -237,6 +274,79 @@
               <small>Permite gerar um token novo a partir do token do dono do app.</small>
             </span>
           </label>
+
+          <label class="scope-item">
+            <input type="checkbox" id="scopeWorkspace" />
+            <span>
+              <b>workspace</b>
+              <small>Permite ler e escrever arquivos no Workspace do usuário.</small>
+            </span>
+          </label>
+
+          <label class="scope-item">
+            <input type="checkbox" id="scopeIa" />
+            <span>
+              <b>ia</b>
+              <small>Permite enviar mensagens pela inteligência artificial.</small>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="tab-content" data-content="credentials">
+        <div class="form-group">
+          <label>Client ID</label>
+          <div class="cred-row">
+            <input type="text" id="editClientId" readonly />
+            <button type="button" class="btn btn-info btn-sm" onclick="copiarCampo('editClientId')">Copiar</button>
+          </div>
+          <small>Identifica o app no back-end. Não é segredo.</small>
+        </div>
+        <div class="form-group">
+          <label>Client Secret</label>
+          <div class="cred-row">
+            <input type="text" id="editClientSecretMask" value="••••••••••••••••" readonly />
+            <button type="button" class="btn btn-warning btn-sm" id="btnNovoSecret" onclick="gerarNovoSecret()">Gerar novo secret</button>
+          </div>
+          <small>O secret antigo para de funcionar quando um novo é gerado.</small>
+        </div>
+        <div class="cred-box" id="novoSecretBox" style="display:none;">
+          <div class="warn-box">
+            <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Anote o novo secret agora — ele só aparece <b>uma vez</b>.</span>
+          </div>
+          <div class="cred-row">
+            <input type="text" id="novoSecretValor" readonly />
+            <button type="button" class="btn btn-info btn-sm" onclick="copiarCampo('novoSecretValor')">Copiar</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Scopes do Client ID</label>
+          <small style="margin-bottom:12px;">O que esse Client ID pode usar. O scope só vale se o app também permitir.</small>
+
+          <label class="scope-item">
+            <input type="checkbox" id="clientScopeWorkspace" />
+            <span>
+              <b>workspace</b>
+              <small>Ler e escrever arquivos no Workspace do usuário.</small>
+            </span>
+          </label>
+
+          <label class="scope-item">
+            <input type="checkbox" id="clientScopeIa" />
+            <span>
+              <b>ia</b>
+              <small>Enviar mensagens pela inteligência artificial.</small>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="tab-content" data-content="users">
+        <div class="form-group">
+          <label>Usuários conectados</label>
+          <small style="margin-bottom:12px;">Quem logou com este app. Banir desativa o usuário: ele não consegue mais criar AuthID por este app. Remover apaga a conta e bane.</small>
+          <div id="usersList"></div>
         </div>
       </div>
 
@@ -281,6 +391,17 @@
     const editPhotoUrl = document.getElementById('editPhotoUrl');
     const modalTitle = document.getElementById('modalTitle');
     const scopeAppAuthCreateToken = document.getElementById('scopeAppAuthCreateToken');
+    const scopeWorkspace = document.getElementById('scopeWorkspace');
+    const scopeIa = document.getElementById('scopeIa');
+    const editClientId = document.getElementById('editClientId');
+    const clientScopeWorkspace = document.getElementById('clientScopeWorkspace');
+    const clientScopeIa = document.getElementById('clientScopeIa');
+    const novoSecretBox = document.getElementById('novoSecretBox');
+    const novoSecretValor = document.getElementById('novoSecretValor');
+    const usersList = document.getElementById('usersList');
+    const createCredBox = document.getElementById('createCredBox');
+    const createClientId = document.getElementById('createClientId');
+    const createClientSecret = document.getElementById('createClientSecret');
     const btnCreateToken = document.getElementById('btnCreateToken');
     const iconCreate = document.getElementById('iconCreate');
     const textCreate = document.getElementById('textCreate');
@@ -333,6 +454,16 @@
         showToast("Token copiado para a área de transferência!", "success");
       }).catch(() => {
         showToast("Erro ao copiar token", "error");
+      });
+    };
+
+    window.copiarCampo = function(id) {
+      const el = document.getElementById(id);
+      if (!el || !el.value) return showToast("Nada para copiar", "error");
+      navigator.clipboard.writeText(el.value).then(() => {
+        showToast("Copiado para a área de transferência!", "success");
+      }).catch(() => {
+        showToast("Erro ao copiar", "error");
       });
     };
 
@@ -466,6 +597,91 @@
       });
     });
 
+    function renderUsersTab() {
+      const item = allTokens.find(t => t.token === currentEditToken);
+      if (!item) { usersList.innerHTML = ''; return; }
+      const accounts = item.val.tokenAccounts || {};
+      const banidos = item.val.banidos || {};
+      const ids = Object.keys(accounts);
+      if (ids.length === 0) {
+        usersList.innerHTML = `<div class="users-empty">Ninguém logou com este app ainda.</div>`;
+        return;
+      }
+      usersList.innerHTML = ids.map(accId => {
+        const acc = accounts[accId] || {};
+        const uid = acc.uid || accId;
+        const banido = !!banidos[uid];
+        const initial = (acc.nome || acc.email || '?').charAt(0).toUpperCase();
+        const avatarHTML = acc.photoUrl ? `<img src="${escapeHtml(acc.photoUrl)}" alt="">` : `<div class="acc-avatar">${initial}</div>`;
+        return `
+          <div class="account-row">
+            ${avatarHTML}
+            <div class="acc-info">
+              <div class="acc-nome">${escapeHtml(acc.nome || 'Sem nome')} ${banido ? '<span class="badge-banido">Banido</span>' : ''}</div>
+              <div class="acc-email">${escapeHtml(acc.email || 'sem email')}</div>
+              <div class="acc-ip">${escapeHtml(uid)}</div>
+            </div>
+            <div class="user-actions">
+              <button class="btn ${banido ? 'btn-success' : 'btn-warning'} btn-sm" data-action="banir" data-banir="${banido ? 'false' : 'true'}" data-uid="${escapeHtml(uid)}">${banido ? 'Desbanir' : 'Banir'}</button>
+              <button class="btn btn-danger btn-sm" data-action="remover" data-uid="${escapeHtml(uid)}">Remover</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    usersList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-uid]');
+      if (!btn) return;
+      const uid = btn.dataset.uid;
+      if (btn.dataset.action === 'banir') window.banirUsuario(uid, btn.dataset.banir === 'true');
+      else if (btn.dataset.action === 'remover') window.removerUsuario(uid);
+    });
+
+    window.banirUsuario = async function(uid, banir) {
+      if (!currentEditToken || !uid) return;
+      try {
+        const data = await apiPost("/TokensBanir", { tokenid: userToken, tokenId: currentEditToken, uid, banir });
+        if (!data.ok) return showToast('Erro: ' + (data.erro || 'falha'), 'error');
+        showToast(banir ? 'Usuário banido' : 'Usuário desbanido', 'success');
+        await loadTokens();
+        renderUsersTab();
+      } catch (e) {
+        showToast('Erro: ' + e.message, 'error');
+      }
+    };
+
+    window.removerUsuario = async function(uid) {
+      if (!currentEditToken || !uid) return;
+      if (!confirm('Remover este usuário do app? Ele será banido e não consegue mais logar por este app.')) return;
+      try {
+        const data = await apiPost("/TokensRemoverUsuario", { tokenid: userToken, tokenId: currentEditToken, uid });
+        if (!data.ok) return showToast('Erro: ' + (data.erro || 'falha'), 'error');
+        showToast('Usuário removido', 'success');
+        await loadTokens();
+        renderUsersTab();
+      } catch (e) {
+        showToast('Erro: ' + e.message, 'error');
+      }
+    };
+
+    window.gerarNovoSecret = async function() {
+      if (!currentEditToken) return;
+      const btn = document.getElementById('btnNovoSecret');
+      if (btn) btn.disabled = true;
+      try {
+        const data = await apiPost("/TokensClientSecret", { tokenid: userToken, tokenId: currentEditToken });
+        if (!data.ok) throw new Error(data.erro || 'falha');
+        if (data.clientId) editClientId.value = data.clientId;
+        novoSecretValor.value = data.clientSecret || '';
+        novoSecretBox.style.display = 'block';
+        showToast('Novo secret gerado — anote agora, ele só aparece uma vez', 'success');
+      } catch (e) {
+        showToast('Erro: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
     window.openEdit = function(token) {
       currentEditToken = token;
       const item = allTokens.find(t => t.token === token);
@@ -490,6 +706,17 @@
 
       const scopes = item.val.scopes || {};
       scopeAppAuthCreateToken.checked = scopes.AppAuthCreateToken === true;
+      scopeWorkspace.checked = scopes.workspace === true;
+      scopeIa.checked = scopes.ia === true;
+
+      editClientId.value = item.val.clientId || '';
+      const clientScopes = item.val.clientScopes || {};
+      clientScopeWorkspace.checked = clientScopes.workspace === true;
+      clientScopeIa.checked = clientScopes.ia === true;
+      novoSecretBox.style.display = 'none';
+      novoSecretValor.value = '';
+
+      renderUsersTab();
 
       modalTitle.textContent = 'Configurar: ' + (item.val.appName || '');
       editModal.classList.add('active');
@@ -515,7 +742,15 @@
         } catch { return showToast('URL da foto inválida', 'error'); }
       }
 
-      const scopes = { AppAuthCreateToken: scopeAppAuthCreateToken.checked };
+      const scopes = {
+        AppAuthCreateToken: scopeAppAuthCreateToken.checked,
+        workspace: scopeWorkspace.checked,
+        ia: scopeIa.checked
+      };
+      const clientScopes = {
+        workspace: clientScopeWorkspace.checked,
+        ia: clientScopeIa.checked
+      };
 
       try {
         const data = await apiPost("/api/tokens/update", {
@@ -524,7 +759,8 @@
           appName, description, photoUrl,
           domainsInput,
           blockedIPs: ips,
-          scopes
+          scopes,
+          clientScopes
         });
 
         if (!data.ok) return showToast('Erro: ' + (data.erro || 'falha'), 'error');
@@ -585,6 +821,14 @@
         });
 
         if (!data.ok) throw new Error(data.erro || 'falha');
+
+        if (data.clientId || data.clientSecret) {
+          createClientId.value = data.clientId || '';
+          createClientSecret.value = data.clientSecret || '';
+          createCredBox.style.display = 'block';
+        } else {
+          createCredBox.style.display = 'none';
+        }
 
         showToast('Token criado com sucesso', 'success');
         document.getElementById('appName').value = '';
