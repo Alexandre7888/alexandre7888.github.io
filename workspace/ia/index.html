@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=24">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=25">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -129,6 +129,7 @@
 
   <!-- Ligação de voz (modo ao vivo): página branca do Worker incorporada -->
   <div class="voz-overlay hidden" id="vozOverlay">
+    <button class="voz-fechar" id="btnVozFechar" title="Fechar ligação">&times;</button>
     <iframe id="vozFrame" title="Ligação de voz" allow="microphone"></iframe>
   </div>
 
@@ -295,6 +296,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=34"></script>
+<script type="module" src="/workspace/ia/app.js?v=35"></script>
 </body>
 </html>
