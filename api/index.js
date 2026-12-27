@@ -1,7 +1,7 @@
 // Kloewa API — UM arquivo só, todas as rotas caem aqui.
-// Sem vercel.json: o arquivo api/[...rota].js (uma linha, só re-exporta
-// este) faz a Vercel mandar todo /api/* pra cá. A rota é lida do CAMINHO
-// da URL (/api/auth/criar, /api/ia/chat...), nunca de ?rota=.
+// Sem vercel.json: o arquivo api/[rota].js (uma linha, só re-exporta
+// este) faz a Vercel mandar todo /api/<rota> pra cá. A rota é lida do
+// CAMINHO da URL (/api/criar, /api/chat...), nunca de ?rota=.
 // O proxy repassa método/query/corpo ao Worker e devolve o status + o
 // corpo como veio, com CORS aberto. SSE (o chat) passa em streaming,
 // sem ficar guardando tudo antes de devolver.
@@ -31,7 +31,7 @@ async function readJson(req) {
   try { return JSON.parse(raw); } catch { return {}; }
 }
 
-// Rota a partir do caminho: /api/auth/criar -> "auth/criar".
+// Rota a partir do caminho: /api/criar -> "criar".
 // /api, /api/ e /api/index -> "" (health).
 function rotaDoCaminho(req) {
   let p = "/";
@@ -77,13 +77,13 @@ function send(res, status, data) {
 // soQuery: só a query, sem corpo (perfil, GET).
 // corpoJson: POST com corpo JSON (revogar, token, chat, workspace).
 const ROTAS = {
-  "auth/criar":   { worker: "/AuthCreateAuthIdByApp", metodo: "POST", corpoNaQuery: true },
-  "auth/perfil":  { worker: "/GetProfileByAuthId",    metodo: "GET",  soQuery: true },
-  "auth/refresh": { worker: "/RefreshAuthId",         metodo: "POST", corpoNaQuery: true },
-  "auth/revogar": { worker: "/RevogarAuthId",         metodo: "POST", corpoJson: true, comQuery: true },
-  "auth/token":   { worker: "/AuthClientToken",       metodo: "POST", corpoJson: true },
-  "ia/chat":      { worker: "/api/dev/chat",          metodo: "POST", corpoJson: true },
-  "workspace":    { worker: "/api/dev/workspace",     metodo: "POST", corpoJson: true },
+  "criar":     { worker: "/AuthCreateAuthIdByApp", metodo: "POST", corpoNaQuery: true },
+  "perfil":    { worker: "/GetProfileByAuthId",    metodo: "GET",  soQuery: true },
+  "refresh":   { worker: "/RefreshAuthId",         metodo: "POST", corpoNaQuery: true },
+  "revogar":   { worker: "/RevogarAuthId",         metodo: "POST", corpoJson: true, comQuery: true },
+  "token":     { worker: "/AuthClientToken",       metodo: "POST", corpoJson: true },
+  "chat":      { worker: "/api/dev/chat",          metodo: "POST", corpoJson: true },
+  "workspace": { worker: "/api/dev/workspace",     metodo: "POST", corpoJson: true },
 };
 
 module.exports = async (req, res) => {
