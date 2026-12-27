@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kloewa Pay – Minhas assinaturas</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root, html[data-theme="dark"] {
+      --bg-1: #0a0e1a;
+      --bg-2: #05070f;
+      --surface: #101626;
+      --surface-2: #151c30;
+      --border: #1f2a44;
+      --border-strong: #2d3b5c;
+      --text: #e8eef8;
+      --text-2: #8fa0bd;
+      --accent: #4f8cff;
+      --accent-2: #7aa8ff;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --shadow: rgba(0, 0, 0, 0.55);
+    }
+
+    html[data-theme="light"] {
+      --bg-1: #f7f9fc;
+      --bg-2: #eef2f8;
+      --surface: #ffffff;
+      --surface-2: #f5f8fd;
+      --border: #e2e8f2;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-2: #5b6b85;
+      --accent: #2563eb;
+      --accent-2: #3b82f6;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --shadow: rgba(15, 23, 42, 0.08);
+    }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 30% 20%, var(--bg-1), var(--bg-2));
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .wrap { width: 100%; max-width: 760px; padding-bottom: 100px; }
+
+    .header-page {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header-page h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .header-page h1 svg { width: 26px; height: 26px; stroke: var(--accent); fill: none; stroke-width: 2; }
+
+    .btn {
+      padding: 11px 18px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(79, 140, 255, 0.35);
+    }
+    .btn-primary:hover { transform: translateY(-1px); }
+    .btn-outline { background: transparent; border: 1.5px solid var(--border-strong); color: var(--text); }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent-2); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { filter: brightness(1.1); }
+    .btn-block { width: 100%; margin-top: 12px; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px var(--shadow);
+      transition: 0.2s;
+    }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+    .card-title { font-size: 1.1rem; font-weight: 700; }
+    .card-desc { font-size: 0.85rem; color: var(--text-2); margin-bottom: 12px; line-height: 1.4; }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge-active { background: rgba(34, 197, 94, 0.15); color: #6ee7a0; }
+    .badge-warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .badge-gray { background: rgba(143, 160, 189, 0.15); color: var(--text-2); }
+    .badge-danger { background: rgba(239, 68, 68, 0.15); color: #ff8a8a; }
+
+    .card-info {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-2);
+      margin-bottom: 8px;
+    }
+    .card-info strong { color: var(--text); display: block; font-size: 0.9rem; }
+    .card-price { font-size: 1.2rem; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner-sm { width: 16px; height: 16px; border-width: 2px; }
+
+    #loading { text-align: center; padding: 40px; }
+    #loading .spinner { margin: 0 auto; }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-2);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 10000;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      opacity: 0;
+      transform: translateY(20px);
+      transition: 0.3s;
+      max-width: 340px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { background: var(--surface); border-left: 4px solid var(--success); color: var(--text); }
+    .toast.error { background: var(--surface); border-left: 4px solid var(--danger); color: var(--text); }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 520px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    }
+    .modal-box h3 { font-size: 1.1rem; margin-bottom: 12px; }
+    .modal-box p { font-size: 0.9rem; color: var(--text-2); line-height: 1.5; margin-bottom: 20px; }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions .btn { flex: 1; }
+
+    /* ----- Painel Gerenciar assinatura ----- */
+    .manage-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+    .manage-head h3 { margin-bottom: 0; }
+    .manage-sub { font-size: 0.85rem; color: var(--text-2); margin-bottom: 16px; line-height: 1.4; }
+    .manage-total {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .manage-total small { display: block; font-size: 0.75rem; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+    .manage-total .valor { font-size: 1.8rem; font-weight: 800; color: var(--accent); }
+    .manage-total .valor span { font-size: 0.9rem; font-weight: 600; color: var(--text-2); }
+    .manage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .manage-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.75rem;
+      color: var(--text-2);
+    }
+    .manage-item strong { display: block; color: var(--text); font-size: 0.95rem; margin-top: 2px; }
+    .manage-section { font-size: 0.8rem; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin: 16px 0 8px; }
+    .fatura {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+    }
+    .fatura small { display: block; color: var(--text-2); font-size: 0.72rem; }
+    .fatura .v { font-weight: 700; white-space: nowrap; }
+    .manage-actions { margin-top: 18px; }
+    .confirm-box {
+      border: 1px solid var(--danger);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 4px;
+    }
+    .confirm-box p { margin-bottom: 14px; }
+    .manage-loading { text-align: center; padding: 30px 0; }
+    .manage-loading .spinner { margin: 0 auto; }
+
+    /* ----- Aviso de pagamento concluído (volta sozinho para onde estava) ----- */
+    .banner-sucesso {
+      background: var(--surface);
+      border: 1px solid var(--success);
+      border-left: 4px solid var(--success);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    .banner-sucesso b { color: var(--success); }
+    .banner-sucesso .contagem { color: var(--text-2); font-size: 0.8rem; display: block; margin-top: 6px; }
+    .banner-sucesso .btn { margin-top: 10px; }
+    .header-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header-page">
+      <h1>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+          <line x1="1" y1="10" x2="23" y2="10"></line>
+        </svg>
+        Minhas assinaturas
+      </h1>
+      <div class="header-botoes">
+        <button class="btn btn-outline hidden" id="btnVoltar">← Voltar</button>
+        <button class="btn btn-primary" id="btnNovaAssinatura">Nova assinatura</button>
+        <button class="btn btn-outline" id="btnRefresh">Atualizar</button>
+      </div>
+    </div>
+
+    <div id="sucessoBanner" class="banner-sucesso hidden">
+      <b>A assinatura foi paga com sucesso. Muito obrigado.</b>
+      <span class="contagem" id="sucessoContagem"></span>
+      <button class="btn btn-outline" id="btnFicarAqui" type="button">Ficar aqui</button>
+    </div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+    </div>
+
+    <div id="content"></div>
+  </div>
+
+  <!-- Painel de gerenciamento da assinatura -->
+  <div class="modal-overlay" id="manageOverlay">
+    <div class="modal-box" id="manageBox"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    // ---------- Configuração do Firebase ----------
+    const firebaseConfig = {
+      apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
+      authDomain: "auth.kloewa.ooguy.com",
+      databaseURL: "https://html-15e80-default-rtdb.firebaseio.com",
+      projectId: "html-15e80",
+      storageBucket: "html-15e80.firebasestorage.app",
+      messagingSenderId: "1068148640439",
+      appId: "1:1068148640439:web:1ac651348e624f6be41b32",
+      measurementId: "G-7E1VWN07GM"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    // ---------- API ----------
+    const BASE = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev/";
+
+    // ---------- Elementos ----------
+    const loadingEl = document.getElementById('loading');
+    const contentEl = document.getElementById('content');
+    const manageOverlay = document.getElementById('manageOverlay');
+    const manageBox = document.getElementById('manageBox');
+    const btnRefresh = document.getElementById('btnRefresh');
+
+    // ---------- Estado ----------
+    const emAndamento = new Set();   // trava por id (cancelar/reativar)
+    let gerenciandoId = null;        // id da assinatura aberta no painel
+    let confirmandoCancelar = false; // mostra a confirmação dentro do painel
+    let confirmandoReembolsar = false; // mostra a confirmação de reembolso no painel
+
+    // ---------- Voltar para onde o usuário estava ----------
+    // Só aceita voltar para dentro do próprio site (nunca para fora).
+    const paramsUrl = new URLSearchParams(location.search);
+    function voltarSeguro(v) {
+      if (!v) return '';
+      try {
+        const u = new URL(v, location.origin);
+        if (u.origin !== location.origin) return '';
+        return u.pathname + u.search + u.hash;
+      } catch (e) { return ''; }
+    }
+    const voltarUrl = voltarSeguro(paramsUrl.get('voltar'));
+    const veioDePagamento = paramsUrl.get('sucesso') === '1';
+    let voltarTimer = null;
+
+    const btnVoltar = document.getElementById('btnVoltar');
+    if (btnVoltar && voltarUrl) {
+      btnVoltar.classList.remove('hidden');
+      btnVoltar.addEventListener('click', () => { window.location.href = voltarUrl; });
+    }
+    const btnNovaAssinatura = document.getElementById('btnNovaAssinatura');
+    if (btnNovaAssinatura) {
+      btnNovaAssinatura.addEventListener('click', () => {
+        const v = voltarUrl || (location.pathname + location.search);
+        window.location.href = '/assinaturas/?voltar=' + encodeURIComponent(v);
+      });
+    }
+
+    // Depois de um pagamento: mostra o agradecimento e volta sozinho
+    function mostrarSucessoEVoltar() {
+      if (!veioDePagamento) return;
+      const banner = document.getElementById('sucessoBanner');
+      if (!banner) return;
+      banner.classList.remove('hidden');
+      if (!voltarUrl) return;
+      let segundos = 8;
+      const contagem = document.getElementById('sucessoContagem');
+      const tick = () => {
+        if (contagem) contagem.textContent = 'Voltando em ' + segundos + 's…';
+        if (segundos <= 0) { window.location.href = voltarUrl; return; }
+        segundos--;
+        voltarTimer = setTimeout(tick, 1000);
+      };
+      tick();
+      const ficar = document.getElementById('btnFicarAqui');
+      if (ficar) ficar.addEventListener('click', () => {
+        if (voltarTimer) clearTimeout(voltarTimer);
+        banner.classList.add('hidden');
+      });
+    }
+
+    // ---------- Utilitários ----------
+
+    // Token ID gerado a cada chamada (nunca guardado)
+    async function obterToken(forcar) {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Você precisa estar autenticado.');
+      return await user.getIdToken(!!forcar);
+    }
+
+    function formatarValor(centavos, moeda) {
+      const valor = (Number(centavos) || 0) / 100;
+      try {
+        return new Intl.NumberFormat('pt-BR', {
+          style: 'currency',
+          currency: String(moeda || 'BRL').toUpperCase()
+        }).format(valor);
+      } catch {
+        return `R$ ${valor.toFixed(2).replace('.', ',')}`;
+      }
+    }
+
+    function formatarData(ts) {
+      if (!ts) return '—';
+      const d = new Date(Number(ts));
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('pt-BR');
+    }
+
+    function rotuloIntervalo(intervalo) {
+      if (intervalo === 'month') return 'mês';
+      if (intervalo === 'year') return 'ano';
+      if (intervalo === 'week') return 'semana';
+      return intervalo || '';
+    }
+
+    function rotuloStatusFatura(st) {
+      if (st === 'paid') return 'Paga';
+      if (st === 'pending') return 'Pendente';
+      if (st === 'failed') return 'Recusada';
+      if (st === 'canceled') return 'Cancelada';
+      return st || '';
+    }
+
+    function rotuloTipo(t) {
+      if (t === 'initial_payment') return 'Pagamento inicial';
+      if (t === 'subscription_renewal') return 'Renovação';
+      if (t === 'one_time_payment') return 'Pagamento único';
+      return '';
+    }
+
+    function rotuloMetodo(m) {
+      if (m === 'pix') return 'PIX';
+      if (m === 'card') return 'Cartão';
+      return '';
+    }
+
+    function mostrarToast(mensagem, tipo) {
+      const toast = document.createElement('div');
+      toast.className = `toast ${tipo}`;
+      toast.textContent = mensagem;
+      document.body.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.add('show'));
+      setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 400);
+      }, 4000);
+    }
+
+    // Criação segura de elemento (nunca innerHTML com dados da API)
+    function el(tag, className, texto) {
+      const e = document.createElement(tag);
+      if (className) e.className = className;
+      if (texto !== undefined && texto !== null) e.textContent = String(texto);
+      return e;
+    }
+
+    function mostrarEstadoVazio(mensagem) {
+      contentEl.innerHTML = '';
+      contentEl.appendChild(el('div', 'empty-state', mensagem));
+    }
+
+    function botaoComSpinner(botao, texto) {
+      botao.innerHTML = '';
+      const sp = el('span', 'spinner spinner-sm');
+      sp.style.display = 'inline-block';
+      botao.appendChild(sp);
+      botao.appendChild(document.createTextNode(' ' + texto));
+    }
+
+    // Estado visual e ações possíveis, a partir do padrão novo da API:
+    // paid / active / pending / failed / canceled (método fica em payment_method)
+    function estadoDe(a) {
+      const agendado = a.cancelar_no_fim_do_periodo === true;
+      const base = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: false, reativar: false, naoPaga: false, reembolsar: false };
+
+      if (a.reembolsado === true) {
+        return Object.assign(base, { texto: 'Reembolsada' });
+      }
+      if (a.canceled === true) {
+        return Object.assign(base, { texto: 'Cancelada' });
+      }
+      if (a.active === true && agendado) {
+        return Object.assign(base, { classe: 'badge-warning', texto: 'Cancelamento agendado', reativar: true });
+      }
+      if (a.failed === true) {
+        // Cobrança recusada: se já houve assinatura no Stripe pode cancelar
+        return Object.assign(base, { classe: 'badge-danger', texto: 'Pagamento recusado', cancelar: a.status === 'past_due' });
+      }
+      if (a.active === true) {
+        return Object.assign(base, {
+          classe: 'badge-active',
+          texto: a.status === 'trialing' ? 'Período de teste' : 'Ativa',
+          cancelar: true,
+          reembolsar: true
+        });
+      }
+      if (a.paid === true) {
+        return Object.assign(base, { classe: 'badge-active', texto: 'Paga', reembolsar: true });
+      }
+      // Pendente: só dá para cancelar aqui se ainda não existe cobrança no Stripe
+      return Object.assign(base, { naoPaga: true, cancelar: a.status === 'aguardando_pagamento' });
+    }
+
+    // ---------- Comunicação com a API ----------
+
+    async function fetchComTimeout(url, timeoutMs = 30000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const resp = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        return resp;
+      } catch (err) {
+        clearTimeout(timer);
+        if (err.name === 'AbortError') throw new Error('Tempo limite excedido. Tente novamente.');
+        throw new Error('Falha de rede. Verifique sua conexão.');
+      }
+    }
+
+    async function lerJson(resp) {
+      const texto = await resp.text();
+      try { return JSON.parse(texto); }
+      catch { throw new Error('Resposta inválida do servidor.'); }
+    }
+
+    // Chama a API com o token na URL; se der 401, tenta uma vez com token novo
+    async function chamarApi(parametros, tentativa = 0) {
+      const token = await obterToken(tentativa > 0);
+      const query = Object.entries(parametros)
+        .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+        .join('&');
+      const url = `${BASE}?${query}&tokenid=${encodeURIComponent(token)}`;
+
+      const resp = await fetchComTimeout(url);
+
+      if (resp.status === 401 && tentativa === 0) return chamarApi(parametros, 1);
+      if (resp.status === 401) throw new Error('Sessão expirada. Faça login novamente.');
+
+      const dados = await lerJson(resp);
+      return { ok: resp.ok, status: resp.status, dados };
+    }
+
+    // ---------- Lista de assinaturas ----------
+
+    function renderizarAssinaturas(assinaturas) {
+      contentEl.innerHTML = '';
+
+      if (!Array.isArray(assinaturas) || assinaturas.length === 0) {
+        mostrarEstadoVazio('Você ainda não tem assinaturas.');
+        return;
+      }
+      assinaturas.forEach((a) => contentEl.appendChild(criarCard(a)));
+    }
+
+    function criarCard(a) {
+      const est = estadoDe(a);
+      const card = el('div', 'card');
+
+      const header = el('div', 'card-header');
+      header.appendChild(el('div', 'card-title', a.nome || 'Assinatura'));
+      header.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      card.appendChild(header);
+
+      if (a.descricao) card.appendChild(el('div', 'card-desc', a.descricao));
+
+      card.appendChild(el('div', 'card-price',
+        `${formatarValor(a.valor, a.moeda)} / ${rotuloIntervalo(a.intervalo)}`));
+
+      const info = el('div', 'card-info');
+      const colCriado = document.createElement('div');
+      colCriado.appendChild(el('strong', '', 'Criada em'));
+      colCriado.appendChild(document.createTextNode(formatarData(a.criado_em)));
+      const colFim = document.createElement('div');
+      colFim.appendChild(el('strong', '', a.cancelar_no_fim_do_periodo ? 'Acesso até' : 'Próxima renovação'));
+      colFim.appendChild(document.createTextNode(formatarData(a.periodo_fim)));
+      info.appendChild(colCriado);
+      info.appendChild(colFim);
+      card.appendChild(info);
+
+      const btn = el('button', 'btn btn-primary btn-block', 'Gerenciar assinatura');
+      btn.type = 'button';
+      btn.addEventListener('click', () => abrirGerenciar(a));
+      card.appendChild(btn);
+
+      return card;
+    }
+
+    async function carregarAssinaturas() {
+      loadingEl.style.display = 'block';
+      contentEl.innerHTML = '';
+      try {
+        const { ok, dados } = await chamarApi({ api: 'list-subscriptions' });
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível carregar suas assinaturas.');
+        }
+        renderizarAssinaturas(dados.assinaturas);
+      } catch (err) {
+        mostrarEstadoVazio(err.message);
+      } finally {
+        loadingEl.style.display = 'none';
+      }
+    }
+
+    // ---------- Painel Gerenciar assinatura ----------
+
+    function fecharGerenciar() {
+      if (gerenciandoId && emAndamento.has(gerenciandoId)) return; // não fecha durante a requisição
+      manageOverlay.classList.remove('active');
+      manageBox.innerHTML = '';
+      gerenciandoId = null;
+      confirmandoCancelar = false;
+      confirmandoReembolsar = false;
+    }
+
+    // Abre o painel e busca os detalhes completos no servidor
+    async function abrirGerenciar(resumo) {
+      gerenciandoId = resumo.id;
+      confirmandoCancelar = false;
+      confirmandoReembolsar = false;
+      manageOverlay.classList.add('active');
+      mostrarCarregandoPainel(resumo);
+      await carregarDetalhes(resumo.id, resumo);
+    }
+
+    function mostrarCarregandoPainel(resumo) {
+      manageBox.innerHTML = '';
+      const head = el('div', 'manage-head');
+      head.appendChild(el('h3', '', resumo.nome || 'Assinatura'));
+      manageBox.appendChild(head);
+      const load = el('div', 'manage-loading');
+      load.appendChild(el('div', 'spinner'));
+      manageBox.appendChild(load);
+    }
+
+    async function carregarDetalhes(id, resumo) {
+      try {
+        const { ok, dados } = await chamarApi({ api: 'subscription-details', id });
+        if (id !== gerenciandoId) return; // painel foi fechado/trocado
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível carregar os detalhes.');
+        }
+        renderizarPainel(dados.assinatura);
+      } catch (err) {
+        if (id !== gerenciandoId) return;
+        renderizarErroPainel(resumo, err.message);
+      }
+    }
+
+    function renderizarErroPainel(resumo, mensagem) {
+      manageBox.innerHTML = '';
+      manageBox.appendChild(el('h3', '', resumo.nome || 'Assinatura'));
+      manageBox.appendChild(el('p', '', mensagem));
+      const acoes = el('div', 'modal-actions');
+      const bFechar = el('button', 'btn btn-outline', 'Fechar');
+      bFechar.type = 'button';
+      bFechar.addEventListener('click', fecharGerenciar);
+      const bTentar = el('button', 'btn btn-primary', 'Tentar de novo');
+      bTentar.type = 'button';
+      bTentar.addEventListener('click', () => {
+        mostrarCarregandoPainel(resumo);
+        carregarDetalhes(resumo.id, resumo);
+      });
+      acoes.appendChild(bFechar);
+      acoes.appendChild(bTentar);
+      manageBox.appendChild(acoes);
+    }
+
+    function itemInfo(rotulo, valor) {
+      const d = el('div', 'manage-item', rotulo);
+      d.appendChild(el('strong', '', valor));
+      return d;
+    }
+
+    function renderizarPainel(a) {
+      const est = estadoDe(a);
+      const trava = emAndamento.has(a.id);
+      manageBox.innerHTML = '';
+
+      // Cabeçalho
+      const head = el('div', 'manage-head');
+      head.appendChild(el('h3', '', a.nome || 'Assinatura'));
+      head.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      manageBox.appendChild(head);
+      manageBox.appendChild(el('div', 'manage-sub', a.descricao || ' '));
+
+      // Valor completo cobrado por período (automático, vindo do Stripe)
+      const total = el('div', 'manage-total');
+      total.appendChild(el('small', '', `Valor completo por ${rotuloIntervalo(a.intervalo)}`));
+      const valor = el('div', 'valor', formatarValor(a.valor_cobrado, a.moeda));
+      valor.appendChild(el('span', '', ` / ${rotuloIntervalo(a.intervalo)}`));
+      total.appendChild(valor);
+      manageBox.appendChild(total);
+
+      // Informações
+      const grid = el('div', 'manage-grid');
+      grid.appendChild(itemInfo('Total já pago', formatarValor(a.total_pago, a.moeda)));
+      grid.appendChild(itemInfo(a.cancelar_no_fim_do_periodo ? 'Acesso até' : 'Próxima renovação', formatarData(a.periodo_fim)));
+      grid.appendChild(itemInfo('Criada em', formatarData(a.criado_em)));
+      grid.appendChild(itemInfo('Método de pagamento', a.cartao && a.cartao.final
+        ? `${String(a.cartao.marca || '').toUpperCase()} •••• ${a.cartao.final}`
+        : (rotuloMetodo(a.payment_method) || '—')));
+      manageBox.appendChild(grid);
+
+      // Histórico de pagamentos
+      if (Array.isArray(a.faturas) && a.faturas.length > 0) {
+        manageBox.appendChild(el('div', 'manage-section', 'Histórico de pagamentos'));
+        a.faturas.forEach((f) => {
+          const linha = el('div', 'fatura');
+          const esq = document.createElement('div');
+          esq.appendChild(document.createTextNode(formatarData(f.data)));
+          esq.appendChild(el('small', '', [rotuloStatusFatura(f.status), rotuloTipo(f.tipo)].filter(Boolean).join(' · ')));
+          linha.appendChild(esq);
+          linha.appendChild(el('div', 'v', formatarValor(f.valor, f.moeda || a.moeda)));
+          manageBox.appendChild(linha);
+        });
+      }
+
+      // Ações
+      const acoes = el('div', 'manage-actions');
+
+      if (est.reembolsar && confirmandoReembolsar) {
+        // Confirmação do reembolso dentro do próprio painel
+        const box = el('div', 'confirm-box');
+        box.appendChild(el('p', '', 'Reembolsar esta assinatura? O valor volta para o método usado no pagamento e a assinatura é cancelada.'));
+        const linhaAcoes = el('div', 'modal-actions');
+        const bVoltar = el('button', 'btn btn-outline', 'Voltar');
+        bVoltar.type = 'button';
+        bVoltar.disabled = trava;
+        bVoltar.addEventListener('click', () => { confirmandoReembolsar = false; renderizarPainel(a); });
+        const bSim = el('button', 'btn btn-danger', 'Sim, reembolsar');
+        bSim.type = 'button';
+        bSim.disabled = trava;
+        if (trava) botaoComSpinner(bSim, 'Reembolsando...');
+        bSim.addEventListener('click', () => executarAcao(a, 'refund-subscription', bSim, 'Reembolsando...'));
+        linhaAcoes.appendChild(bVoltar);
+        linhaAcoes.appendChild(bSim);
+        box.appendChild(linhaAcoes);
+        acoes.appendChild(box);
+      } else if (est.cancelar && confirmandoCancelar) {
+        // Confirmação dentro do próprio painel
+        const box = el('div', 'confirm-box');
+        box.appendChild(el('p', '', est.naoPaga
+          ? 'Esta assinatura ainda não foi paga. Ela será cancelada agora.'
+          : 'Cancelar esta assinatura? Você continua com acesso até o fim do período atual.'));
+        const linhaAcoes = el('div', 'modal-actions');
+        const bVoltar = el('button', 'btn btn-outline', 'Voltar');
+        bVoltar.type = 'button';
+        bVoltar.disabled = trava;
+        bVoltar.addEventListener('click', () => { confirmandoCancelar = false; renderizarPainel(a); });
+        const bSim = el('button', 'btn btn-danger', 'Sim, cancelar');
+        bSim.type = 'button';
+        bSim.disabled = trava;
+        if (trava) botaoComSpinner(bSim, 'Cancelando...');
+        bSim.addEventListener('click', () => executarAcao(a, 'cancel-subscription', bSim, 'Cancelando...'));
+        linhaAcoes.appendChild(bVoltar);
+        linhaAcoes.appendChild(bSim);
+        box.appendChild(linhaAcoes);
+        acoes.appendChild(box);
+      } else {
+        if (est.cancelar) {
+          const bCancelar = el('button', 'btn btn-danger btn-block', 'Cancelar assinatura');
+          bCancelar.type = 'button';
+          bCancelar.addEventListener('click', () => { confirmandoCancelar = true; renderizarPainel(a); });
+          acoes.appendChild(bCancelar);
+        }
+        if (est.reembolsar) {
+          const bReembolsar = el('button', 'btn btn-outline btn-block', 'Reembolsar');
+          bReembolsar.type = 'button';
+          bReembolsar.disabled = trava;
+          if (trava) botaoComSpinner(bReembolsar, 'Reembolsando...');
+          bReembolsar.addEventListener('click', () => { confirmandoReembolsar = true; renderizarPainel(a); });
+          acoes.appendChild(bReembolsar);
+        }
+        if (est.reativar) {
+          const bReativar = el('button', 'btn btn-primary btn-block', 'Reativar assinatura');
+          bReativar.type = 'button';
+          bReativar.disabled = trava;
+          if (trava) botaoComSpinner(bReativar, 'Reativando...');
+          bReativar.addEventListener('click', () => executarAcao(a, 'reactivate-subscription', bReativar, 'Reativando...'));
+          acoes.appendChild(bReativar);
+        }
+        const bFechar = el('button', 'btn btn-outline btn-block', 'Fechar');
+        bFechar.type = 'button';
+        bFechar.addEventListener('click', fecharGerenciar);
+        acoes.appendChild(bFechar);
+      }
+      manageBox.appendChild(acoes);
+    }
+
+    // Cancelar ou reativar: botão travado com spinner até a API responder
+    async function executarAcao(a, rota, botao, textoCarregando) {
+      const id = a.id;
+      if (emAndamento.has(id)) return; // trava contra duplo clique
+
+      emAndamento.add(id);
+      manageBox.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      botaoComSpinner(botao, textoCarregando);
+
+      try {
+        const { ok, dados } = await chamarApi({ api: rota, id });
+        if (!ok || dados.success !== true) {
+          throw new Error(dados.error || 'Não foi possível concluir a ação.');
+        }
+        mostrarToast(dados.mensagem || 'Pronto!', 'success');
+        confirmandoCancelar = false;
+        confirmandoReembolsar = false;
+        emAndamento.delete(id);
+        // Atualiza o painel com os dados novos e a lista ao fundo
+        if (gerenciandoId === id) {
+          mostrarCarregandoPainel(a);
+          await carregarDetalhes(id, a);
+        }
+        carregarAssinaturasSilencioso();
+      } catch (err) {
+        emAndamento.delete(id);
+        mostrarToast(err.message, 'error');
+        // Destrava e mostra o painel de novo para tentar outra vez
+        if (gerenciandoId === id) renderizarPainel(a);
+      }
+    }
+
+    // Recarrega a lista sem apagar a tela (atualiza ao fundo)
+    async function carregarAssinaturasSilencioso() {
+      try {
+        const { ok, dados } = await chamarApi({ api: 'list-subscriptions' });
+        if (ok && dados.success === true) renderizarAssinaturas(dados.assinaturas);
+      } catch (e) { /* mantém a lista atual */ }
+    }
+
+    // ---------- Eventos ----------
+
+    manageOverlay.addEventListener('click', (e) => {
+      if (e.target === manageOverlay) fecharGerenciar();
+    });
+
+    btnRefresh.addEventListener('click', () => {
+      btnRefresh.disabled = true;
+      carregarAssinaturas().finally(() => { btnRefresh.disabled = false; });
+    });
+
+    // ---------- Autenticação (obrigatória) ----------
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        mostrarSucessoEVoltar();
+        carregarAssinaturas();
+      } else {
+        loadingEl.style.display = 'none';
+        mostrarEstadoVazio('Você precisa estar autenticado para ver suas assinaturas.');
+      }
+    });
+  </script>
+
+  <!-- ⭐ App Shell (menu lateral desktop + barra mobile) -->
+  <script src="https://api.kloewa.ooguy.com/app-shell.js"></script>
+  <script>
+    // Inicializa o shell depois que o script carregar
+    // (o app-shell.js se registra como window.AppShell e cuida do resto)
+    (function () {
+      function boot() {
+        if (window.AppShell) {
+          new window.AppShell({ autoFirebase: false }).mount();
+          // autoFirebase: false porque esta página JÁ inicializa o Firebase no módulo acima
+          // (evita inicializar duas vezes e conflitar)
+        } else {
+          // fallback: tenta de novo em 100ms
+          setTimeout(boot, 100);
+        }
+      }
+      boot();
+    })();
+  </script>
+</body>
+</html>

@@ -77,6 +77,7 @@
     <button class="btn pri new-chat" id="btnMenuConectores"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg> Conectores</button>
     <button class="btn pri new-chat" id="btnMenuConfig"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Configurações</button>
     <button class="btn pri new-chat" id="btnMenuProjetos"><svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Projetos</button>
+    <button class="btn pri new-chat" id="btnMenuPlano"><svg class="ico" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg> Fazer o plano</button>
     <!-- Chat principal: em destaque, fora da lista de conversas -->
     <button class="chat-principal" id="btnChatPrincipal" type="button">
       <span class="chat-principal-ico">✦</span>
@@ -210,6 +211,11 @@
           <div class="conn-ico"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></div>
           <div class="conn-info"><strong>Aparência</strong><small>Tema claro ou escuro e tamanho da letra.</small></div>
           <button class="btn" id="btnCfgAparencia">Abrir</button>
+        </div>
+        <div class="cfg-card">
+          <div class="conn-ico"><svg class="ico" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></div>
+          <div class="conn-info"><strong>Carteiras</strong><small id="carteirasSub">Cartões salvos e assinaturas.</small></div>
+          <button class="btn" id="btnCfgCarteiras">Abrir</button>
         </div>
       </div>
     </div>
@@ -375,6 +381,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=42"></script>
+<script type="module" src="/workspace/ia/app.js?v=43"></script>
 </body>
 </html>

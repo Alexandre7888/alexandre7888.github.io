@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kloewa — Assinar</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root, html[data-theme="dark"] {
+      --bg-1: #0a0e1a;
+      --bg-2: #05070f;
+      --surface: #101626;
+      --surface-2: #151c30;
+      --border: #1f2a44;
+      --border-strong: #2d3b5c;
+      --text: #e8eef8;
+      --text-2: #8fa0bd;
+      --accent: #4f8cff;
+      --accent-2: #7aa8ff;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --shadow: rgba(0, 0, 0, 0.55);
+    }
+
+    html[data-theme="light"] {
+      --bg-1: #f7f9fc;
+      --bg-2: #eef2f8;
+      --surface: #ffffff;
+      --surface-2: #f5f8fd;
+      --border: #e2e8f2;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-2: #5b6b85;
+      --accent: #2563eb;
+      --accent-2: #3b82f6;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --shadow: rgba(15, 23, 42, 0.08);
+    }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 30% 20%, var(--bg-1), var(--bg-2));
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .wrap { width: 100%; max-width: 760px; padding-bottom: 100px; }
+
+    .header-page { margin-bottom: 8px; }
+    .header-page h1 { font-size: 1.4rem; }
+    .header-page p { color: var(--text-2); font-size: 0.9rem; margin-top: 6px; line-height: 1.5; }
+
+    .btn {
+      padding: 11px 18px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(79, 140, 255, 0.35);
+    }
+    .btn-primary:hover { transform: translateY(-1px); }
+    .btn-outline { background: transparent; border: 1.5px solid var(--border-strong); color: var(--text); }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent-2); }
+    .btn-block { width: 100%; margin-top: 14px; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .planos { display: grid; gap: 14px; margin-top: 20px; }
+    .plano {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 12px var(--shadow);
+      position: relative;
+    }
+    .plano.destaque { border-color: var(--accent); }
+    .plano-nome { font-size: 1.15rem; font-weight: 700; }
+    .plano-preco { font-size: 1.8rem; font-weight: 800; color: var(--accent); margin: 8px 0 2px; }
+    .plano-preco small { font-size: 0.9rem; font-weight: 600; color: var(--text-2); }
+    .plano-tokens { font-size: 0.9rem; color: var(--text-2); margin-bottom: 10px; }
+    .plano-inclui { list-style: none; font-size: 0.85rem; color: var(--text-2); line-height: 1.7; margin-bottom: 4px; }
+    .plano-inclui li::before { content: "✓ "; color: var(--success); font-weight: 700; }
+    .plano-selo {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #6ee7a0;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner-sm { width: 16px; height: 16px; border-width: 2px; display: inline-block; }
+    #loading { text-align: center; padding: 40px; }
+    #loading .spinner { margin: 0 auto; }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-2);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      line-height: 1.6;
+    }
+
+    .sucesso-box {
+      background: var(--surface);
+      border: 1px solid var(--success);
+      border-left: 4px solid var(--success);
+      border-radius: 16px;
+      padding: 28px 22px;
+      text-align: center;
+      margin-top: 20px;
+    }
+    .sucesso-box h2 { font-size: 1.3rem; margin-bottom: 8px; }
+    .sucesso-box p { color: var(--text-2); line-height: 1.6; }
+    .sucesso-box .contagem { display: block; margin-top: 12px; font-size: 0.8rem; color: var(--text-2); }
+
+    .erro-box {
+      background: var(--surface);
+      border: 1px solid var(--danger);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-top: 16px;
+      font-size: 0.9rem;
+      color: #ff8a8a;
+      line-height: 1.5;
+    }
+
+    .voltar-link { display: inline-block; margin-top: 20px; color: var(--text-2); font-size: 0.85rem; cursor: pointer; background: none; border: none; font-family: inherit; text-decoration: underline; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header-page" id="cabecalho">
+      <h1>Assinar a Kloewa</h1>
+      <p>Um só plano: inteligência artificial, Workspace e serviços juntos.</p>
+    </div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+    </div>
+
+    <div id="conteudo"></div>
+    <div id="erro" class="erro-box hidden"></div>
+
+    <div id="sucesso" class="sucesso-box hidden">
+      <h2>A assinatura foi paga com sucesso.</h2>
+      <p>Muito obrigado.</p>
+      <span class="contagem" id="sucessoContagem"></span>
+      <button class="btn btn-primary btn-block" id="btnVerAssinaturas" type="button">Ver minhas assinaturas</button>
+    </div>
+
+    <button class="voltar-link hidden" id="btnVoltar" type="button">← Voltar</button>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    // ---------- Configuração do Firebase ----------
+    const firebaseConfig = {
+      apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
+      authDomain: "auth.kloewa.ooguy.com",
+      databaseURL: "https://html-15e80-default-rtdb.firebaseio.com",
+      projectId: "html-15e80",
+      storageBucket: "html-15e80.firebasestorage.app",
+      messagingSenderId: "1068148640439",
+      appId: "1:1068148640439:web:1ac651348e624f6be41b32",
+      measurementId: "G-7E1VWN07GM"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    // ---------- API ----------
+    const BASE = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev/";
+
+    // ---------- Elementos ----------
+    const loadingEl = document.getElementById('loading');
+    const conteudoEl = document.getElementById('conteudo');
+    const erroEl = document.getElementById('erro');
+    const sucessoEl = document.getElementById('sucesso');
+    const btnVoltar = document.getElementById('btnVoltar');
+
+    // ---------- Voltar (só dentro do próprio site) ----------
+    const paramsUrl = new URLSearchParams(location.search);
+    function voltarSeguro(v) {
+      if (!v) return '';
+      try {
+        const u = new URL(v, location.origin);
+        if (u.origin !== location.origin) return '';
+        return u.pathname + u.search + u.hash;
+      } catch (e) { return ''; }
+    }
+    const voltarUrl = voltarSeguro(paramsUrl.get('voltar'));
+    const veioDePagamento = paramsUrl.get('sucesso') === '1';
+    if (btnVoltar && voltarUrl) {
+      btnVoltar.classList.remove('hidden');
+      btnVoltar.addEventListener('click', () => { window.location.href = voltarUrl; });
+    }
+
+    // ---------- Utilitários ----------
+    async function obterToken(forcar) {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Você precisa estar autenticado.');
+      return await user.getIdToken(!!forcar);
+    }
+
+    function formatarValor(centavos, moeda) {
+      const valor = (Number(centavos) || 0) / 100;
+      try {
+        return new Intl.NumberFormat('pt-BR', {
+          style: 'currency',
+          currency: String(moeda || 'BRL').toUpperCase()
+        }).format(valor);
+      } catch {
+        return `R$ ${valor.toFixed(2).replace('.', ',')}`;
+      }
+    }
+
+    function rotuloPeriodo(intervalo) {
+      if (intervalo === 'week') return 'semana';
+      if (intervalo === 'year') return 'ano';
+      return 'mês';
+    }
+
+    function mostrarErro(msg) {
+      erroEl.textContent = msg;
+      erroEl.classList.remove('hidden');
+    }
+    function limparErro() {
+      erroEl.textContent = '';
+      erroEl.classList.add('hidden');
+    }
+
+    function el(tag, className, texto) {
+      const e = document.createElement(tag);
+      if (className) e.className = className;
+      if (texto !== undefined && texto !== null) e.textContent = String(texto);
+      return e;
+    }
+
+    // ---------- Planos ----------
+    async function carregarPlanos() {
+      loadingEl.style.display = 'block';
+      conteudoEl.innerHTML = '';
+      limparErro();
+      try {
+        const r = await fetch(BASE + '?api=list-planos', { cache: 'no-store' });
+        const j = await r.json();
+        if (!j.success || !Array.isArray(j.planos) || !j.planos.length) {
+          throw new Error('Não foi possível carregar os planos.');
+        }
+        renderizarPlanos(j.planos);
+      } catch (e) {
+        conteudoEl.innerHTML = '';
+        const vazio = el('div', 'empty-state', 'Não consegui carregar os planos. Tente de novo.');
+        conteudoEl.appendChild(vazio);
+      } finally {
+        loadingEl.style.display = 'none';
+      }
+    }
+
+    function renderizarPlanos(planos) {
+      conteudoEl.innerHTML = '';
+      const lista = el('div', 'planos');
+      planos.forEach((p) => {
+        const card = el('div', 'plano' + (p.destaque ? ' destaque' : ''));
+        if (p.destaque) card.appendChild(el('span', 'plano-selo', p.destaque));
+        card.appendChild(el('div', 'plano-nome', p.nome));
+        const preco = el('div', 'plano-preco', formatarValor(p.preco, p.moeda));
+        preco.appendChild(el('small', '', ' / ' + rotuloPeriodo(p.intervalo)));
+        card.appendChild(preco);
+        card.appendChild(el('div', 'plano-tokens', p.tokensTexto || ''));
+        const inclui = el('ul', 'plano-inclui');
+        (Array.isArray(p.inclui) ? p.inclui : []).forEach((item) => {
+          inclui.appendChild(el('li', '', item));
+        });
+        card.appendChild(inclui);
+        const btn = el('button', 'btn btn-primary btn-block', 'Assinar ' + p.nome);
+        btn.type = 'button';
+        btn.addEventListener('click', () => assinarPlano(p, btn));
+        card.appendChild(btn);
+        lista.appendChild(card);
+      });
+      conteudoEl.appendChild(lista);
+    }
+
+    // Cria a assinatura do plano e leva para o checkout (Pix/cartão).
+    // O id de pagamento é criado junto com o id do usuário.
+    async function assinarPlano(plano, botao) {
+      limparErro();
+      if (botao) {
+        botao.disabled = true;
+        botao.innerHTML = '';
+        const sp = el('span', 'spinner spinner-sm');
+        botao.appendChild(sp);
+        botao.appendChild(document.createTextNode(' Criando assinatura...'));
+      }
+      try {
+        const token = await obterToken(false);
+        const redirectUrl = location.origin + '/assinaturas/?sucesso=1'
+          + (voltarUrl ? ('&voltar=' + encodeURIComponent(voltarUrl)) : '');
+        const r = await fetch(BASE + '?api=create-plan-subscription', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ plano: plano.id, redirect_url: redirectUrl, tokenid: token })
+        });
+        const j = await r.json();
+        if (!j.success) throw new Error(j.error || 'Não foi possível criar a assinatura.');
+        // O checkout (Pix/cartão) é na página /payments/ com o id da assinatura
+        window.location.href = j.url;
+      } catch (e) {
+        if (botao) {
+          botao.disabled = false;
+          botao.textContent = 'Assinar ' + plano.nome;
+        }
+        mostrarErro(e.message || 'Erro ao criar a assinatura.');
+      }
+    }
+
+    // ---------- Sucesso (voltou do checkout pago) ----------
+    function mostrarSucesso() {
+      document.getElementById('cabecalho').classList.add('hidden');
+      loadingEl.style.display = 'none';
+      conteudoEl.innerHTML = '';
+      sucessoEl.classList.remove('hidden');
+      const destinoPay = '/pay/?sucesso=1' + (voltarUrl ? ('&voltar=' + encodeURIComponent(voltarUrl)) : '');
+      const irPay = () => { window.location.href = destinoPay; };
+      document.getElementById('btnVerAssinaturas').addEventListener('click', irPay);
+      let segundos = 4;
+      const contagem = document.getElementById('sucessoContagem');
+      const tick = () => {
+        if (contagem) contagem.textContent = 'Indo para suas assinaturas em ' + segundos + 's…';
+        if (segundos <= 0) { irPay(); return; }
+        segundos--;
+        setTimeout(tick, 1000);
+      };
+      tick();
+    }
+
+    // ---------- Autenticação (obrigatória para assinar) ----------
+    onAuthStateChanged(auth, (user) => {
+      if (veioDePagamento) {
+        mostrarSucesso();
+        return;
+      }
+      if (user) {
+        carregarPlanos();
+      } else {
+        loadingEl.style.display = 'none';
+        conteudoEl.innerHTML = '';
+        const vazio = el('div', 'empty-state', 'Você precisa estar autenticado para assinar.');
+        conteudoEl.appendChild(vazio);
+      }
+    });
+  </script>
+
+  <!-- ⭐ App Shell (menu lateral desktop + barra mobile) -->
+  <script src="https://api.kloewa.ooguy.com/app-shell.js"></script>
+  <script>
+    // Inicializa o shell depois que o script carregar
+    (function () {
+      function boot() {
+        if (window.AppShell) {
+          new window.AppShell({ autoFirebase: false }).mount();
+          // autoFirebase: false porque esta página JÁ inicializa o Firebase no módulo acima
+        } else {
+          setTimeout(boot, 100);
+        }
+      }
+      boot();
+    })();
+  </script>
+</body>
+</html>

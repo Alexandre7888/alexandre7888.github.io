@@ -756,6 +756,35 @@ async function carregarConfig() {
       if (estado) estado.textContent = "";
     } finally { sel.disabled = false; }
   };
+  // Carteiras: mostra o cartão salvo (marca + final, nunca o número).
+  // O token do cartão fica guardado no Stripe (save_default_payment_method),
+  // não nesta página; a busca não trava a abertura das Configurações.
+  carregarCarteiras();
+}
+
+// Carteiras: mostra o cartão salvo no Stripe (marca + final, nunca o número)
+// da primeira assinatura ativa/paga que tiver um cartão.
+async function carregarCarteiras() {
+  const sub = $("carteirasSub");
+  if (!sub) return;
+  sub.textContent = "Carregando…";
+  try {
+    const d = await apiGet("/?api=list-subscriptions");
+    const lista = (d.assinaturas || []).filter(a => a.ativo || a.pago);
+    for (const a of lista) {
+      try {
+        const det = await apiGet("/?api=subscription-details&id=" + encodeURIComponent(a.id));
+        const pm = det && det.assinatura && det.assinatura.payment_method;
+        if (pm && pm.card) {
+          sub.textContent = "Cartão salvo: " + (pm.card.brand || "") + " •••• " + (pm.card.last4 || "");
+          return;
+        }
+      } catch (e) { /* tenta a próxima assinatura */ }
+    }
+    sub.textContent = "Nenhum cartão salvo.";
+  } catch (e) {
+    sub.textContent = "Cartões salvos e assinaturas.";
+  }
 }
 
 function abrirMenu() { destravarSeTravado(); $("app").classList.add("menu-open"); }
@@ -2998,6 +3027,9 @@ ligar("btnMenu", abrirMenu);
 ligar("btnMenuConectores", abrirConectoresDoMenu);
 ligar("btnMenuConfig", abrirConfigDoMenu);
 ligar("btnMenuProjetos", abrirProjetosDoMenu);
+// "Fazer o plano": abre a página de assinatura levando a IA em voltar=,
+// para voltar para o chat depois do pagamento.
+ligar("btnMenuPlano", () => { fecharMenu(); window.location.href = "/assinaturas/?voltar=" + encodeURIComponent(location.href); });
 ligar("btnVoltarProjetos", fecharProjetos);
 ligar("btnCriarProjeto", criarProjeto);
 ligar("projetoChipX", sairProjeto);
@@ -3014,6 +3046,8 @@ ligar("btnVoltarPersonalizacao", fecharPersonalizacao);
 ligar("btnSalvarPersonalizacao", salvarPersonalizacao);
 ligar("btnCfgAparencia", () => { fecharConfig(); abrirAparencia(); });
 ligar("btnVoltarAparencia", fecharAparencia);
+// Carteiras: abre a página /pay/ (assinaturas e cartões salvos).
+ligar("btnCfgCarteiras", () => { fecharConfig(); window.location.href = "/pay/"; });
 // Seletores próprios (não o dropdown nativo): criados antes do wiring,
 // porque o onchange é uma propriedade do componente.
 criarSeletor($("selFuso"), [], "America/Sao_Paulo");

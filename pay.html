@@ -247,6 +247,23 @@
     .confirm-box p { margin-bottom: 14px; }
     .manage-loading { text-align: center; padding: 30px 0; }
     .manage-loading .spinner { margin: 0 auto; }
+
+    /* ----- Aviso de pagamento concluído (volta sozinho para onde estava) ----- */
+    .banner-sucesso {
+      background: var(--surface);
+      border: 1px solid var(--success);
+      border-left: 4px solid var(--success);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    .banner-sucesso b { color: var(--success); }
+    .banner-sucesso .contagem { color: var(--text-2); font-size: 0.8rem; display: block; margin-top: 6px; }
+    .banner-sucesso .btn { margin-top: 10px; }
+    .header-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -259,7 +276,17 @@
         </svg>
         Minhas assinaturas
       </h1>
-      <button class="btn btn-outline" id="btnRefresh">Atualizar</button>
+      <div class="header-botoes">
+        <button class="btn btn-outline hidden" id="btnVoltar">← Voltar</button>
+        <button class="btn btn-primary" id="btnNovaAssinatura">Nova assinatura</button>
+        <button class="btn btn-outline" id="btnRefresh">Atualizar</button>
+      </div>
+    </div>
+
+    <div id="sucessoBanner" class="banner-sucesso hidden">
+      <b>A assinatura foi paga com sucesso. Muito obrigado.</b>
+      <span class="contagem" id="sucessoContagem"></span>
+      <button class="btn btn-outline" id="btnFicarAqui" type="button">Ficar aqui</button>
     </div>
 
     <div id="loading">
@@ -307,6 +334,58 @@
     const emAndamento = new Set();   // trava por id (cancelar/reativar)
     let gerenciandoId = null;        // id da assinatura aberta no painel
     let confirmandoCancelar = false; // mostra a confirmação dentro do painel
+    let confirmandoReembolsar = false; // mostra a confirmação de reembolso no painel
+
+    // ---------- Voltar para onde o usuário estava ----------
+    // Só aceita voltar para dentro do próprio site (nunca para fora).
+    const paramsUrl = new URLSearchParams(location.search);
+    function voltarSeguro(v) {
+      if (!v) return '';
+      try {
+        const u = new URL(v, location.origin);
+        if (u.origin !== location.origin) return '';
+        return u.pathname + u.search + u.hash;
+      } catch (e) { return ''; }
+    }
+    const voltarUrl = voltarSeguro(paramsUrl.get('voltar'));
+    const veioDePagamento = paramsUrl.get('sucesso') === '1';
+    let voltarTimer = null;
+
+    const btnVoltar = document.getElementById('btnVoltar');
+    if (btnVoltar && voltarUrl) {
+      btnVoltar.classList.remove('hidden');
+      btnVoltar.addEventListener('click', () => { window.location.href = voltarUrl; });
+    }
+    const btnNovaAssinatura = document.getElementById('btnNovaAssinatura');
+    if (btnNovaAssinatura) {
+      btnNovaAssinatura.addEventListener('click', () => {
+        const v = voltarUrl || (location.pathname + location.search);
+        window.location.href = '/assinaturas/?voltar=' + encodeURIComponent(v);
+      });
+    }
+
+    // Depois de um pagamento: mostra o agradecimento e volta sozinho
+    function mostrarSucessoEVoltar() {
+      if (!veioDePagamento) return;
+      const banner = document.getElementById('sucessoBanner');
+      if (!banner) return;
+      banner.classList.remove('hidden');
+      if (!voltarUrl) return;
+      let segundos = 8;
+      const contagem = document.getElementById('sucessoContagem');
+      const tick = () => {
+        if (contagem) contagem.textContent = 'Voltando em ' + segundos + 's…';
+        if (segundos <= 0) { window.location.href = voltarUrl; return; }
+        segundos--;
+        voltarTimer = setTimeout(tick, 1000);
+      };
+      tick();
+      const ficar = document.getElementById('btnFicarAqui');
+      if (ficar) ficar.addEventListener('click', () => {
+        if (voltarTimer) clearTimeout(voltarTimer);
+        banner.classList.add('hidden');
+      });
+    }
 
     // ---------- Utilitários ----------
 
@@ -339,6 +418,7 @@
     function rotuloIntervalo(intervalo) {
       if (intervalo === 'month') return 'mês';
       if (intervalo === 'year') return 'ano';
+      if (intervalo === 'week') return 'semana';
       return intervalo || '';
     }
 
@@ -400,8 +480,11 @@
     // paid / active / pending / failed / canceled (método fica em payment_method)
     function estadoDe(a) {
       const agendado = a.cancelar_no_fim_do_periodo === true;
-      const base = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: false, reativar: false, naoPaga: false };
+      const base = { classe: 'badge-gray', texto: 'Aguardando pagamento', cancelar: false, reativar: false, naoPaga: false, reembolsar: false };
 
+      if (a.reembolsado === true) {
+        return Object.assign(base, { texto: 'Reembolsada' });
+      }
       if (a.canceled === true) {
         return Object.assign(base, { texto: 'Cancelada' });
       }
@@ -416,11 +499,12 @@
         return Object.assign(base, {
           classe: 'badge-active',
           texto: a.status === 'trialing' ? 'Período de teste' : 'Ativa',
-          cancelar: true
+          cancelar: true,
+          reembolsar: true
         });
       }
       if (a.paid === true) {
-        return Object.assign(base, { classe: 'badge-active', texto: 'Paga' });
+        return Object.assign(base, { classe: 'badge-active', texto: 'Paga', reembolsar: true });
       }
       // Pendente: só dá para cancelar aqui se ainda não existe cobrança no Stripe
       return Object.assign(base, { naoPaga: true, cancelar: a.status === 'aguardando_pagamento' });
@@ -534,12 +618,14 @@
       manageBox.innerHTML = '';
       gerenciandoId = null;
       confirmandoCancelar = false;
+      confirmandoReembolsar = false;
     }
 
     // Abre o painel e busca os detalhes completos no servidor
     async function abrirGerenciar(resumo) {
       gerenciandoId = resumo.id;
       confirmandoCancelar = false;
+      confirmandoReembolsar = false;
       manageOverlay.classList.add('active');
       mostrarCarregandoPainel(resumo);
       await carregarDetalhes(resumo.id, resumo);
@@ -641,7 +727,25 @@
       // Ações
       const acoes = el('div', 'manage-actions');
 
-      if (est.cancelar && confirmandoCancelar) {
+      if (est.reembolsar && confirmandoReembolsar) {
+        // Confirmação do reembolso dentro do próprio painel
+        const box = el('div', 'confirm-box');
+        box.appendChild(el('p', '', 'Reembolsar esta assinatura? O valor volta para o método usado no pagamento e a assinatura é cancelada.'));
+        const linhaAcoes = el('div', 'modal-actions');
+        const bVoltar = el('button', 'btn btn-outline', 'Voltar');
+        bVoltar.type = 'button';
+        bVoltar.disabled = trava;
+        bVoltar.addEventListener('click', () => { confirmandoReembolsar = false; renderizarPainel(a); });
+        const bSim = el('button', 'btn btn-danger', 'Sim, reembolsar');
+        bSim.type = 'button';
+        bSim.disabled = trava;
+        if (trava) botaoComSpinner(bSim, 'Reembolsando...');
+        bSim.addEventListener('click', () => executarAcao(a, 'refund-subscription', bSim, 'Reembolsando...'));
+        linhaAcoes.appendChild(bVoltar);
+        linhaAcoes.appendChild(bSim);
+        box.appendChild(linhaAcoes);
+        acoes.appendChild(box);
+      } else if (est.cancelar && confirmandoCancelar) {
         // Confirmação dentro do próprio painel
         const box = el('div', 'confirm-box');
         box.appendChild(el('p', '', est.naoPaga
@@ -667,6 +771,14 @@
           bCancelar.type = 'button';
           bCancelar.addEventListener('click', () => { confirmandoCancelar = true; renderizarPainel(a); });
           acoes.appendChild(bCancelar);
+        }
+        if (est.reembolsar) {
+          const bReembolsar = el('button', 'btn btn-outline btn-block', 'Reembolsar');
+          bReembolsar.type = 'button';
+          bReembolsar.disabled = trava;
+          if (trava) botaoComSpinner(bReembolsar, 'Reembolsando...');
+          bReembolsar.addEventListener('click', () => { confirmandoReembolsar = true; renderizarPainel(a); });
+          acoes.appendChild(bReembolsar);
         }
         if (est.reativar) {
           const bReativar = el('button', 'btn btn-primary btn-block', 'Reativar assinatura');
@@ -700,6 +812,7 @@
         }
         mostrarToast(dados.mensagem || 'Pronto!', 'success');
         confirmandoCancelar = false;
+        confirmandoReembolsar = false;
         emAndamento.delete(id);
         // Atualiza o painel com os dados novos e a lista ao fundo
         if (gerenciandoId === id) {
@@ -738,6 +851,7 @@
 
     onAuthStateChanged(auth, (user) => {
       if (user) {
+        mostrarSucessoEVoltar();
         carregarAssinaturas();
       } else {
         loadingEl.style.display = 'none';

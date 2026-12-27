@@ -236,6 +236,7 @@
     developer: "/developer/",
     notifications: "/notificacoes",
     pay: "/pay",
+    plano: "/assinaturas/",
     account: "/account",
     ia: "/workspace/ia/",
     workspace: "/workspace/"
@@ -245,6 +246,7 @@
     developer: ["/developer", "/developer/", "/developer/index.html", "/dev"],
     notifications: ["/notificacoes", "/notificacoes/", "/notificacoes.html", "/notifications"],
     pay: ["/pay", "/pay.html"],
+    plano: ["/assinaturas", "/assinaturas/", "/assinaturas/index.html"],
     account: ["/account", "/account/", "/account.html", "/conta", "/configuracoes"],
     ia: ["/workspace/ia", "/workspace/ia/", "/workspace/ia/index", "/workspace/ia/index.html"],
     workspace: ["/workspace", "/workspace/", "/workspace/index", "/workspace/index.html"]
@@ -376,6 +378,12 @@
     _navigateToView(view) {
       const atual = this._detectView();
       if (view === atual) return;
+      // "Fazer um novo plano": abre a página de assinatura levando a
+      // página atual em voltar=, para voltar para onde estava depois.
+      if (view === "plano") {
+        window.location.href = "/assinaturas/?voltar=" + encodeURIComponent(window.location.href);
+        return;
+      }
       window.location.href = ROUTES[view] || "/";
     }
 
@@ -556,6 +564,7 @@
           <button class="app-shell-item" data-view="developer"><span class="icon">${ICONS.dev}</span><span class="label">Desenvolvedor</span></button>
           <button class="app-shell-item" data-view="notifications"><span class="icon">${ICONS.bell}</span><span class="label">Notificações</span></button>
           <button class="app-shell-item" data-view="pay"><span class="icon">${ICONS.card}</span><span class="label">Kloewa Pay</span></button>
+          <button class="app-shell-item" data-view="plano"><span class="icon">${ICONS.card}</span><span class="label">Fazer um novo plano</span></button>
           <button class="app-shell-item" data-view="account"><span class="icon">${ICONS.settings}</span><span class="label">Configurações da conta</span></button>
         </nav>
         <div class="app-shell-themes">
@@ -625,6 +634,7 @@
         <button class="app-shell-modal-link" id="appShellIaMobile" data-view="ia">${ICONS.ia} IA Kloewa</button>
         <button class="app-shell-modal-link" id="appShellWorkspaceMobile" data-view="workspace">${ICONS.folder} Workspace</button>
         <button class="app-shell-modal-link" id="appShellPayMobile" data-view="pay">${ICONS.card} Kloewa Pay</button>
+        <button class="app-shell-modal-link" id="appShellPlanoMobile" data-view="plano">${ICONS.card} Fazer um novo plano</button>
         <button class="app-shell-modal-link" id="appShellAccountMobile" data-view="account">${ICONS.settings} Configurações da conta</button>
 
         <div class="app-shell-themes" style="margin-top:20px; border-top: 1px solid #1f2a44; padding-top: 16px;">
@@ -643,6 +653,7 @@
       document.getElementById('appShellIaMobile').addEventListener('click', () => this._navigateToView('ia'));
       document.getElementById('appShellWorkspaceMobile').addEventListener('click', () => this._navigateToView('workspace'));
       document.getElementById('appShellPayMobile').addEventListener('click', () => this._navigateToView('pay'));
+      document.getElementById('appShellPlanoMobile').addEventListener('click', () => this._navigateToView('plano'));
       document.getElementById('appShellAccountMobile').addEventListener('click', () => this._navigateToView('account'));
 
       btnMore.addEventListener('click', () => {

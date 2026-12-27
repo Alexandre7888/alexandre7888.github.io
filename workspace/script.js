@@ -876,6 +876,9 @@ async function atualizarUso() {
 
 // ---------- SIDEBAR ----------
 $("inicio").onclick = () => { location.hash = ""; $("side").classList.remove("open"); };
+// "Fazer um novo plano": abre a página de assinatura levando a página
+// atual em voltar=, para voltar para onde estava depois do pagamento.
+$("btnPlano").onclick = () => { location.href = "/assinaturas/?voltar=" + encodeURIComponent(location.href); };
 $("menuBtn").onclick = e => { e.stopPropagation(); $("side").classList.toggle("open"); };
 document.addEventListener("click", e => {
   const s = $("side");
