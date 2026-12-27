@@ -352,7 +352,7 @@ async function concluirOAuthPortOS() {
     const d = await apiPostComRetry("/api/ia/portos/oauth/code", { code, clientId: guardado.clientId, verifier: guardado.verifier, redirectUri: YT_OAUTH_REDIRECT });
     if (!d || !d.ok) throw new Error((d && d.erro) || "Não consegui ativar o Port OS.");
     carregarChats();
-    mostrarToast("Tuya / Smart Life ativado. O acesso se renova sozinho, sem pedir login de novo.", "sucesso");
+    mostrarToast("Port OS ativado. O acesso se renova sozinho, sem pedir login de novo.", "sucesso");
     const pg = $("paginaConectores");
     if (pg && pg.classList.contains("hidden")) abrirConectores();
     else carregarConectores();
