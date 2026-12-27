@@ -614,7 +614,22 @@ const CACHE_CHAVE = "kloewa_ia_cache_v1";
 const SUPERFLASH_CHAVE = "kloewa_superflash";
 function superFlashAtivo() { try { return localStorage.getItem(SUPERFLASH_CHAVE) === "1"; } catch { return false; } }
 function aplicarSuperFlash() { const b = $("btnSuperFlash"); if (b) b.classList.toggle("ativo", superFlashAtivo()); }
-function alternarSuperFlash() { try { localStorage.setItem(SUPERFLASH_CHAVE, superFlashAtivo() ? "0" : "1"); } catch {} aplicarSuperFlash(); }
+function alternarSuperFlash() {
+  const ligando = !superFlashAtivo();
+  try { localStorage.setItem(SUPERFLASH_CHAVE, ligando ? "1" : "0"); } catch {}
+  aplicarSuperFlash();
+  if (ligando) {
+    // Conecta o WebSocket agora, para as mensagens irem instantâneas.
+    conectarFlash().then(() => {
+      if (superFlashAtivo()) mostrarToast("Conectado com sucesso ao Super Flash. Agora respostas são instantâneas.", "sucesso");
+    }).catch(() => {
+      if (superFlashAtivo()) mostrarToast("Não consegui conectar o Super Flash. Vou usar HTTP.", "erro");
+    });
+  } else {
+    try { if (wsFlash) wsFlash.close(); } catch {}
+    wsFlash = null; wsFlashPromessa = null;
+  }
+}
 
 // Super Flash por WebSocket: o servidor manda o mesmo stream SSE por
 // mensagens {"chunk": "..."}; a resposta devolvida tem o mesmo formato
@@ -694,10 +709,17 @@ function abrirChatWS(tokenid, body, signal) {
   });
 }
 
-// Envio do chat: com o Super Flash ligado tenta o WebSocket e, se falhar
-// (menos por abort), cai para o HTTP de sempre; desligado, só HTTP.
+// Envio do chat: com o Super Flash ligado tenta o WebSocket persistente
+// (já aberto) e, se falhar (menos por abort), um WebSocket novo e depois
+// o HTTP de sempre; desligado, só HTTP.
 async function enviarChat(tokenid, body, signal) {
   if (superFlashAtivo() && typeof WebSocket !== "undefined") {
+    try {
+      return await enviarChatFlash(tokenid, body, signal);
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      if (e && e.name === "AbortError") throw e;
+    }
     try {
       return await abrirChatWS(tokenid, body, signal);
     } catch (e) {
@@ -708,6 +730,106 @@ async function enviarChat(tokenid, body, signal) {
   return await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
     method: "POST", headers: JSON_H, body: JSON.stringify(body), signal
   });
+}
+
+// Super Flash por WebSocket persistente: a conexão abre quando o Super
+// Flash liga e fica aberta; as mensagens vão e voltam por ela, sem
+// abrir uma conexão nova (nem POST) a cada envio.
+let wsFlash = null; // o WebSocket persistente (null quando desligado)
+let wsFlashPromessa = null; // promessa da conexão em andamento
+let flashAtual = null; // resposta em andamento (só uma por vez)
+
+// Abre (ou reaproveita) a conexão do Super Flash. Resolve quando abre.
+function conectarFlash(signal) {
+  if (wsFlash && wsFlash.readyState === WebSocket.OPEN) return Promise.resolve(wsFlash);
+  if (wsFlashPromessa) return wsFlashPromessa;
+  wsFlashPromessa = new Promise((resolve, reject) => {
+    let ws;
+    try { ws = new WebSocket(API.replace("https://", "wss://") + "/api/ia/ws"); } catch (e) { wsFlashPromessa = null; reject(e); return; }
+    wsFlash = ws;
+    let timer = setTimeout(() => falhou(new Error("Tempo esgotado esperando o WebSocket")), 8000);
+    const falhou = (e) => {
+      if (!wsFlashPromessa) return;
+      clearTimeout(timer);
+      wsFlashPromessa = null; wsFlash = null;
+      if (signal) signal.removeEventListener("abort", aoAbortar);
+      try { ws.close(); } catch {}
+      reject(e);
+    };
+    const aoAbortar = () => falhou(new DOMException("Abortado", "AbortError"));
+    if (signal) {
+      if (signal.aborted) { falhou(new DOMException("Abortado", "AbortError")); return; }
+      signal.addEventListener("abort", aoAbortar, { once: true });
+    }
+    ws.onopen = () => {
+      if (!wsFlashPromessa) return;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", aoAbortar);
+      wsFlashPromessa = null;
+      resolve(ws);
+    };
+    ws.onerror = () => {
+      if (wsFlashPromessa) falhou(new Error("Falha no WebSocket"));
+      else if (flashAtual) flashAtual.erroTransporte();
+    };
+    ws.onclose = () => {
+      if (wsFlashPromessa) falhou(new Error("WebSocket fechou antes de conectar"));
+      else { wsFlash = null; if (flashAtual) flashAtual.fechar(); }
+    };
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (!flashAtual) return;
+      if (msg.chunk) flashAtual.chunk(msg.chunk);
+      else if (msg.fim) flashAtual.fim();
+      else if (msg.erro) flashAtual.erroServidor(msg.erro);
+    };
+  });
+  return wsFlashPromessa;
+}
+
+// Envia pelo WebSocket persistente e devolve a resposta no mesmo
+// formato de um fetch Response.
+async function enviarChatFlash(tokenid, body, signal) {
+  const ws = await conectarFlash(signal);
+  const enc = new TextEncoder();
+  let controlador = null;
+  const resposta = {};
+  const stream = new ReadableStream({
+    start(c) { controlador = c; },
+    cancel() { if (flashAtual === resposta) flashAtual = null; }
+  });
+  const aoAbortar = () => {
+    if (flashAtual === resposta) flashAtual = null;
+    if (controlador) { const c = controlador; controlador = null; c.error(new DOMException("Abortado", "AbortError")); }
+  };
+  if (signal) {
+    if (signal.aborted) throw new DOMException("Abortado", "AbortError");
+    signal.addEventListener("abort", aoAbortar, { once: true });
+  }
+  const encerrar = () => { if (signal) signal.removeEventListener("abort", aoAbortar); };
+  resposta.chunk = (t) => { if (controlador) controlador.enqueue(enc.encode(t)); };
+  resposta.fim = () => { flashAtual = null; encerrar(); if (controlador) { const c = controlador; controlador = null; try { c.close(); } catch {} } };
+  resposta.erroServidor = (texto) => {
+    flashAtual = null; encerrar();
+    if (controlador) {
+      const c = controlador; controlador = null;
+      c.enqueue(enc.encode("event: error\ndata: " + JSON.stringify({ erro: texto }) + "\n\n"));
+      try { c.close(); } catch {}
+    }
+  };
+  resposta.erroTransporte = () => {
+    flashAtual = null; encerrar();
+    if (controlador) { const c = controlador; controlador = null; c.error(new Error("Failed to fetch")); }
+  };
+  resposta.fechar = () => {
+    flashAtual = null; encerrar();
+    if (controlador) { const c = controlador; controlador = null; try { c.close(); } catch {} }
+  };
+  flashAtual = resposta;
+  try { ws.send(JSON.stringify({ tokenid, body })); }
+  catch (e) { flashAtual = null; encerrar(); throw e; }
+  return { ok: true, status: 200, body: stream, json: async () => ({}) };
 }
 function lerCache() {
   try {
@@ -2496,6 +2618,9 @@ function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 ligar("btnMenu", abrirMenu);
 ligar("btnSuperFlash", alternarSuperFlash);
 aplicarSuperFlash();
+// Já estava ligado de antes: conecta o WebSocket em silêncio, para a
+// primeira mensagem ir instantânea também.
+if (superFlashAtivo() && typeof WebSocket !== "undefined") conectarFlash().catch(() => {});
 ligar("btnMenuConectores", abrirConectoresDoMenu);
 ligar("btnMenuConfig", abrirConfigDoMenu);
 ligar("btnVoltarConectores", fecharConectores);
