@@ -52,8 +52,8 @@ const SUGESTOES = [
 
 /* ---------- UI: menu, hash ---------- */
 /* ---------- Página de conectores (mesmo HTML, estados vindos da API) ---------- */
-function abrirConectores() { $("paginaConectores").classList.remove("hidden"); carregarConectores(); }
-function fecharConectores() { const p = $("paginaConectores"); if (p) p.classList.add("hidden"); }
+function abrirConectores() { $("paginaConectores").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarConectores(); }
+function fecharConectores() { const p = $("paginaConectores"); if (p) p.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); }
 // Abrir a partir do menu hambúrguer: fecha o menu antes (o drawer fica
 // por cima da página se ficar aberto).
 function abrirConectoresDoMenu() { fecharMenu(); abrirConectores(); }
@@ -313,10 +313,21 @@ async function carregarConectores() {
 // O relógio mostra a hora ao vivo no fuso escolhido; trocar o fuso salva
 // no servidor na hora (a IA passa a agendar tarefas nessa hora).
 let cfgRelogioTimer = null;
-function abrirConfig() { $("paginaConfig").classList.remove("hidden"); carregarConfig(); }
+function abrirConfig() { $("paginaConfig").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarConfig(); }
 function fecharConfig() {
   const p = $("paginaConfig");
   if (p) p.classList.add("hidden");
+  document.body.classList.remove("pagina-aberta");
+  if (cfgRelogioTimer) { clearInterval(cfgRelogioTimer); cfgRelogioTimer = null; }
+}
+// Fuso horário: painel próprio (como os Conectores), aberto do cartão
+// nas Configurações. O relógio e o seletor moram aqui, não na página
+// de Configurações.
+function abrirFuso() { $("paginaFuso").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarConfig(); }
+function fecharFuso() {
+  const p = $("paginaFuso");
+  if (p) p.classList.add("hidden");
+  document.body.classList.remove("pagina-aberta");
   if (cfgRelogioTimer) { clearInterval(cfgRelogioTimer); cfgRelogioTimer = null; }
 }
 function relogioConfig(fuso) {
@@ -945,7 +956,19 @@ function cardArquivo(tipo, payload) {
   return card;
 }
 
+// Limpeza da resposta da IA antes de mostrar: corta a assinatura
+// ("AMAO") e o emoji — o mesmo corte que o servidor faz antes de
+// salvar. Só vale para mensagens da IA (as do usuário não passam aqui).
+function limparTextoIA(t) {
+  let s = String(t || "");
+  s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu, "");
+  const padrao = /[ \t]*(?:amao|amão|tá na mão|ta na mão|posso ajudar em mais alguma coisa|precisa de mais alguma coisa|se precisar é só chamar|se precisar é só falar|qualquer coisa é só chamar|qualquer coisa é só falar|estou à disposição|fico à disposição)[ \t.!?…]*(\n\n\[|\s*$)/giu;
+  let antes;
+  do { antes = s; s = s.replace(padrao, "$1"); } while (s !== antes);
+  return s;
+}
 function renderConteudoIA(div, texto) {
+  texto = limparTextoIA(texto);
   div.classList.add("md");
   div.replaceChildren();
   for (const parte of parseMarcadores(texto || "")) {
@@ -2176,8 +2199,8 @@ async function enviarMensagem() {
         } catch {}
       }
     }
-    if (msgDiv) renderConteudoIA(msgDiv, full);
-    if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
+    if (msgDiv) renderConteudoIA(msgDiv, limparTextoIA(full));
+    if (full) S.messages.push({ role:"assistant", content:limparTextoIA(full), ts:Date.now() });
     // A resposta veio de um trabalhador em segundo plano e nada chegou ao
     // vivo: carrega a conversa pronta do servidor para mostrar a resposta.
     if (precisaRecarregar && S.chatId) {
@@ -2274,10 +2297,13 @@ ligar("btnVoltarConectores", fecharConectores);
 ligar("btnConnTentar", carregarConectores);
 ligar("btnVoltarConfig", fecharConfig);
 ligar("btnCfgConectores", () => { fecharConfig(); abrirConectores(); });
+ligar("btnCfgFuso", () => { fecharConfig(); abrirFuso(); });
+ligar("btnVoltarFuso", fecharFuso);
 // A página foi aberta pelo shell antes do app.js carregar (o menu abre
 // sem esperar a API): carrega os dados agora, senão ela fica vazia.
 if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) carregarConectores();
 if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) carregarConfig();
+if ($("paginaFuso") && !$("paginaFuso").classList.contains("hidden")) carregarConfig();
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
 ligar("btnConfirmCancelar", cancelarConfirmacao);
@@ -2297,6 +2323,7 @@ document.addEventListener("keydown", e => {
     if (S.msgSel >= 0) { fecharSelecaoMsg(); return; }
     if (S.selectMode) { sairSelecao(); return; }
     if (document.getElementById("viewer-react-container")) fecharViewerReact();
+    else if ($("paginaFuso") && !$("paginaFuso").classList.contains("hidden")) fecharFuso();
     else if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) fecharConfig();
     else if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) fecharConectores();
     else { fecharMenu(); }

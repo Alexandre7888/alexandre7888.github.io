@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=16">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=17">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -31,6 +31,9 @@
   @keyframes shellShimmer { 0%,100% { opacity:.5; } 50% { opacity:1; } }
   /* Conectores: acima de tudo (AppShell incluído) */
   .modal { z-index: 99990 !important; }
+  /* Página cheia aberta (Conectores, Configurações, Fuso horário):
+     a barra do AppShell some para não cobrir o conteúdo */
+  body.pagina-aberta .app-shell-mobile-nav { display: none !important; }
   /* Confirmar apagar: acima do drawer (que fica aberto atrás do modal) */
   #confirmModal { z-index: 100000 !important; }
   /* Mensagem selecionada + barra de ações */
@@ -175,7 +178,24 @@
         <div class="cfg-card">
           <div class="conn-ico"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
           <div class="conn-info"><strong>Fuso horário</strong><small>A hora que a IA usa para agendar tarefas e avisos.</small></div>
+          <button class="btn" id="btnCfgFuso">Abrir</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Página do fuso horário (mesmo HTML, não é modal): abre do cartão
+       de Fuso horário nas Configurações, como os Conectores -->
+  <div class="pagina-config hidden" id="paginaFuso">
+    <header class="topbar">
+      <button class="icon-btn" id="btnVoltarFuso" title="Voltar">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="topbar-title"><span>Fuso horário</span></div>
+    </header>
+    <div class="conn-pagina">
+      <p class="modal-sub">A hora que a IA usa para agendar tarefas e avisos.</p>
+      <div class="cfg-lista">
         <div class="cfg-relogio">
           <div class="cfg-hora" id="cfgHora">--:--</div>
           <div class="cfg-data" id="cfgData"></div>
@@ -202,12 +222,13 @@
     if (fundo) fundo.onclick = function () { app.classList.remove("menu-open"); };
     // Conectores e Configurações ficam dentro do menu: fecham o menu e
     // abrem a página na hora (o app.js carrega os dados quando abre).
+    // A página cheia esconde a barra do AppShell (body.pagina-aberta).
     var pgConn = document.getElementById("paginaConectores");
     var pgCfg = document.getElementById("paginaConfig");
     var bConn = document.getElementById("btnMenuConectores");
     var bCfg = document.getElementById("btnMenuConfig");
-    if (bConn && pgConn) bConn.onclick = function () { app.classList.remove("menu-open"); pgConn.classList.remove("hidden"); };
-    if (bCfg && pgCfg) bCfg.onclick = function () { app.classList.remove("menu-open"); pgCfg.classList.remove("hidden"); };
+    if (bConn && pgConn) bConn.onclick = function () { app.classList.remove("menu-open"); pgConn.classList.remove("hidden"); document.body.classList.add("pagina-aberta"); };
+    if (bCfg && pgCfg) bCfg.onclick = function () { app.classList.remove("menu-open"); pgCfg.classList.remove("hidden"); document.body.classList.add("pagina-aberta"); };
   })();
 </script>
 
@@ -216,7 +237,7 @@
   (function () {
     var pagina = document.getElementById("paginaConectores");
     var voltar = document.getElementById("btnVoltarConectores");
-    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); };
+    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); };
   })();
 </script>
 
@@ -227,8 +248,20 @@
     var voltar = document.getElementById("btnVoltarConfig");
     var irConn = document.getElementById("btnCfgConectores");
     var pgConn = document.getElementById("paginaConectores");
-    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); };
+    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); };
     if (irConn && pagina && pgConn) irConn.onclick = function () { pagina.classList.add("hidden"); pgConn.classList.remove("hidden"); };
+  })();
+</script>
+
+<!-- Fuso horário como página no mesmo HTML: abre do cartão nas Configurações, como os Conectores -->
+<script>
+  (function () {
+    var pagina = document.getElementById("paginaFuso");
+    var voltar = document.getElementById("btnVoltarFuso");
+    var abrir = document.getElementById("btnCfgFuso");
+    var pgCfg = document.getElementById("paginaConfig");
+    if (abrir && pagina && pgCfg) abrir.onclick = function () { pgCfg.classList.add("hidden"); pagina.classList.remove("hidden"); };
+    if (voltar && pagina) voltar.onclick = function () { pagina.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); };
   })();
 </script>
 
@@ -254,6 +287,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=16"></script>
+<script type="module" src="/workspace/ia/app.js?v=17"></script>
 </body>
 </html>
