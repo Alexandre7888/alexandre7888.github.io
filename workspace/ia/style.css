@@ -470,6 +470,20 @@ button { font:inherit; color:inherit; }
   to { opacity:1; transform:none; }
 }
 
+/* Ações de cada mensagem (botão de copiar) */
+.msg-acoes { display:flex; gap:6px; margin-top:-10px; }
+.msg-acoes.user { align-self:flex-end; }
+.msg-acoes.assistant { align-self:flex-start; }
+.msg-acao {
+  display:inline-flex; align-items:center; gap:5px;
+  background:none; border:1px solid transparent;
+  color:var(--text-2); border-radius:8px;
+  padding:3px 8px; cursor:pointer; font-size:.78rem;
+  transition:.2s;
+}
+.msg-acao .ico { width:14px; height:14px; }
+.msg-acao:hover { border-color:var(--border); color:var(--accent-2); background:var(--surface); }
+
 /* Indicador de "digitando" */
 .ia-digitando {
   display:inline-flex;

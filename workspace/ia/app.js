@@ -36,6 +36,9 @@ const S = {
   user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
   pendingFile:null, sugestoes:[], sugCarregadas:false,
   selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false, msgSel:-1,
+  // Rolagem: rolarParaTopo = abrir/trocar de chat vai para o começo;
+  // forcarFim = enviar vai para o fim (ver a resposta chegando).
+  rolarParaTopo:false, forcarFim:false,
   // Menu: estados de carregamento independentes por operação (nunca
   // bloqueiam o menu inteiro) e estado da lista em si.
   carregandoLista:false, erroLista:null,
@@ -807,15 +810,22 @@ function mostrarRespostaRemota(ev, obj, tid) {
       $("messages").appendChild(msgDiv);
       r = remoto[tid] = { msgDiv, full: "" };
     }
+    const estavaNoFim = pertoDoFim($("messages"));
     r.full += obj.text || "";
     renderConteudoIA(r.msgDiv, r.full);
-    $("messages").scrollTop = $("messages").scrollHeight;
+    if (estavaNoFim) $("messages").scrollTop = $("messages").scrollHeight;
   } else if (ev === "step") {
     if (!S.sending) { $("stepsTxt").textContent = obj.text || ""; mostrarDigitando(); }
   } else if (ev === "done") {
     const r = remoto[tid];
     if (r) {
-      if (r.full) S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
+      if (r.full) {
+        S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
+        // Reconstrói para o botão de copiar aparecer na resposta remota —
+        // só se este aparelho não estiver enviando (senão apagaria o balão
+        // da resposta que está chegando ao vivo).
+        if (!S.sending) renderMensagens();
+      }
       delete remoto[tid];
     }
     if (!S.sending) { removerDigitando(); if (!S.statusFixo) $("stepsTxt").textContent = ""; }
@@ -1718,8 +1728,9 @@ function criarArte() {
   quadroArte = el("div", "arte-box");
   quadroArte.innerHTML = '<canvas width="640" height="640"></canvas><div class="arte-info"><b></b><span></span></div>';
   $("messages").classList.add("gerando");
+  const estavaNoFim = pertoDoFim($("messages"));
   $("messages").appendChild(quadroArte);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  if (estavaNoFim) $("messages").scrollTop = $("messages").scrollHeight;
   const ctx = quadroArte.querySelector("canvas").getContext("2d");
   const pontos = Array.from({ length: 110 }, () => ({
     x: Math.random() * 640, y: Math.random() * 640,
@@ -1748,9 +1759,19 @@ function atualizarArte(obj) {
   quadroArte.querySelector("span").textContent = obj.imagemId ? "Arte pronta!" : "Gerando sua arte...";
 }
 
+/* ---------- Rolagem ---------- */
+// Perto do fim = faltam menos de 120px para o fim da conversa. Cada ponto
+// que acrescenta conteúdo guarda se o usuário estava no fim ANTES de
+// anexar e só desce se estava — quem rolou para cima lendo mensagens
+// antigas não é puxado para o fim.
+function pertoDoFim(box) { return box.scrollHeight - box.scrollTop - box.clientHeight < 120; }
+
 /* ---------- Mensagens ---------- */
 function renderMensagens() {
   const box = $("messages");
+  // Guarda se o usuário estava no fim ANTES de reconstruir a tela: é
+  // isso que decide se um re-render acompanha o fim ou deixa ele onde está.
+  const estavaNoFim = pertoDoFim(box);
   box.replaceChildren();
   if (!S.messages.length) {
     // A URL já tem o ID de um chat: mostra que o chat está carregando,
@@ -1802,8 +1823,28 @@ function renderMensagens() {
     div.addEventListener("pointermove", cancelarPressMsg);
     div.addEventListener("contextmenu", (e) => { if (pressMsgTimer) e.preventDefault(); });
     box.appendChild(div);
+    // Botão de copiar visível em cada mensagem (como nas IAs de verdade).
+    // É irmão do balão, não filho: o long-press e a seleção ficam só no
+    // balão e o botão não dispara nenhum dos dois.
+    const acoes = el("div", "msg-acoes " + (m.role === "user" ? "user" : "assistant"));
+    const copiar = el("button", "msg-acao");
+    copiar.type = "button";
+    copiar.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const rotulo = el("span", null, "Copiar");
+    copiar.append(rotulo);
+    copiar.onclick = async () => {
+      await copiarTexto(m.content || "");
+      rotulo.textContent = "Copiado ✓";
+      setTimeout(() => { rotulo.textContent = "Copiar"; }, 1500);
+    };
+    acoes.appendChild(copiar);
+    box.appendChild(acoes);
   }
-  box.scrollTop = box.scrollHeight;
+  // Abrir/trocar de chat vai para o começo; enviar vai para o fim; um
+  // re-render qualquer só acompanha o fim se o usuário já estava nele.
+  if (S.rolarParaTopo) { box.scrollTop = 0; S.rolarParaTopo = false; }
+  else if (S.forcarFim) { box.scrollTop = box.scrollHeight; S.forcarFim = false; }
+  else if (estavaNoFim) { box.scrollTop = box.scrollHeight; }
 }
 
 /* ---------- Sugestões ---------- */
@@ -1835,15 +1876,17 @@ function mostrarDigitando() {
   const box = $("messages");
   digitandoEl = el("div", "ia-msg assistant ia-digitando");
   for (let i = 0; i < 3; i++) digitandoEl.appendChild(el("span", "dot"));
+  const estavaNoFim = pertoDoFim(box);
   box.appendChild(digitandoEl);
-  box.scrollTop = box.scrollHeight;
+  if (estavaNoFim) box.scrollTop = box.scrollHeight;
 }
 function removerDigitando() { if (digitandoEl) { digitandoEl.remove(); digitandoEl = null; } }
 
 function addAviso(text) {
   const box = $("messages");
+  const estavaNoFim = pertoDoFim(box);
   box.appendChild(el("div", "ia-msg aviso", "⚠️ " + text));
-  box.scrollTop = box.scrollHeight;
+  if (estavaNoFim) box.scrollTop = box.scrollHeight;
 }
 
 /* ---------- Seleção de mensagem (funçõezinhas) ---------- */
@@ -1915,20 +1958,24 @@ function renderBarraMsg() {
   if (btnEditar) btnEditar.style.display = sel.role === "user" ? "" : "none";
   barraMsgEl.style.display = "flex";
 }
-async function copiarMensagem() {
-  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
-  if (!sel) return;
-  const texto = sel.content || "";
+// Copia um texto (clipboard, com fallback de textarea). Usado pelo botão
+// de copiar de cada mensagem e pelo Copiar do long-press.
+async function copiarTexto(texto) {
   try {
-    await navigator.clipboard.writeText(texto);
+    await navigator.clipboard.writeText(texto || "");
   } catch {
     const ta = document.createElement("textarea");
-    ta.value = texto;
+    ta.value = texto || "";
     document.body.appendChild(ta);
     ta.select();
     try { document.execCommand("copy"); } catch {}
     ta.remove();
   }
+}
+async function copiarMensagem() {
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel) return;
+  await copiarTexto(sel.content || "");
   $("stepsTxt").textContent = "Copiado.";
   setTimeout(() => { if ($("stepsTxt").textContent === "Copiado.") $("stepsTxt").textContent = ""; }, 1500);
 }
@@ -2438,6 +2485,10 @@ async function abrirChat(chatId, forcar) {
   // (abertura pela URL com cache, por exemplo), busca sim — o chat da
   // URL carrega de verdade, em paralelo com a lista do menu.
   if (chatId === S.chatId && S.messages.length && !forcar && !S.carregandoChat) { setHash(chatId); return; }
+  // Trocar de chat (ou abrir pela primeira vez) vai para o começo da
+  // conversa. Recarregar o MESMO chat (ex.: depois de um envio) não: o
+  // usuário fica onde estava, no fim, vendo a resposta.
+  if (chatId !== S.chatId) S.rolarParaTopo = true;
   S.chatId = chatId; S.localTitle = "";
   // Abre o SSE único do chat (com tentativas) para receber em tempo
   // real — resposta da IA e mensagens de outros aparelhos na mesma
@@ -2554,8 +2605,9 @@ function mostrarContinuar() {
     $("inputMsg").value = "Continue de onde parou.";
     enviarMensagem();
   };
+  const estavaNoFim = pertoDoFim($("messages"));
   $("messages").appendChild(b);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  if (estavaNoFim) $("messages").scrollTop = $("messages").scrollHeight;
 }
 
 // Se o envio ficar "travado" por tempo demais (a aba ficou em segundo
@@ -2619,6 +2671,11 @@ async function enviarMensagem() {
 
   if (!S.chatId) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
 
+  // Enviar vai para o fim (ver a resposta chegando), mesmo que o usuário
+  // estivesse lendo mensagens antigas — e cancela um "ir para o topo"
+  // que ainda estivesse pendente de uma abertura de chat.
+  S.rolarParaTopo = false;
+  S.forcarFim = true;
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
   limparArquivo();
@@ -2664,9 +2721,10 @@ async function enviarMensagem() {
         msgDiv = el("div", "ia-msg assistant");
         $("messages").appendChild(msgDiv);
       }
+      const estavaNoFim = pertoDoFim($("messages"));
       full += text;
       renderConteudoIA(msgDiv, full);
-      $("messages").scrollTop = $("messages").scrollHeight;
+      if (estavaNoFim) $("messages").scrollTop = $("messages").scrollHeight;
     };
 
     while (true) {
@@ -2734,7 +2792,12 @@ async function enviarMensagem() {
       }
     }
     if (msgDiv) renderConteudoIA(msgDiv, limparTextoIA(full));
-    if (full) S.messages.push({ role:"assistant", content:limparTextoIA(full), ts:Date.now() });
+    if (full) {
+      S.messages.push({ role:"assistant", content:limparTextoIA(full), ts:Date.now() });
+      // A resposta chegou ao vivo num balão solto: reconstrói a tela para
+      // o botão de copiar aparecer embaixo dela também.
+      renderMensagens();
+    }
     // A resposta veio de um trabalhador em segundo plano e nada chegou ao
     // vivo: carrega a conversa pronta do servidor para mostrar a resposta.
     if (precisaRecarregar && S.chatId) {
