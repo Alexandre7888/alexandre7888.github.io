@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=29">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=30">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -76,6 +76,7 @@
     <button class="btn pri new-chat" id="btnNewChat">＋ Nova conversa</button>
     <button class="btn pri new-chat" id="btnMenuConectores"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg> Conectores</button>
     <button class="btn pri new-chat" id="btnMenuConfig"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Configurações</button>
+    <button class="btn pri new-chat" id="btnMenuProjetos"><svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Projetos</button>
     <!-- Chat principal: em destaque, fora da lista de conversas -->
     <button class="chat-principal" id="btnChatPrincipal" type="button">
       <span class="chat-principal-ico">✦</span>
@@ -98,6 +99,7 @@
       <div class="topbar-title">
         <span id="chatTitle">Nova conversa</span>
         <span class="chat-id hidden" id="chatIdTag"></span>
+        <span class="projeto-chip hidden" id="projetoChip"><span id="projetoChipNome"></span><button id="projetoChipX" title="Sair do projeto">×</button></span>
       </div>
     </header>
 
@@ -156,6 +158,25 @@
       <div class="conn-list" id="connLista"></div>
       <p class="conn-erro hidden" id="connErro"></p>
       <button class="btn hidden" id="btnConnTentar">Tentar de novo</button>
+    </div>
+  </div>
+
+  <!-- Página de projetos (mesmo HTML, não é modal) -->
+  <div class="pagina-conectores hidden" id="paginaProjetos">
+    <header class="topbar">
+      <button class="icon-btn" id="btnVoltarProjetos" title="Voltar">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="topbar-title"><span>Projetos</span></div>
+    </header>
+    <div class="conn-pagina">
+      <p class="modal-sub">Crie um projeto para a IA guardar os arquivos dele numa pasta do Workspace.</p>
+      <div class="proj-novo">
+        <input type="text" id="txtNovoProjeto" placeholder="Nome do projeto" maxlength="100">
+        <button class="btn pri" id="btnCriarProjeto">Criar projeto</button>
+      </div>
+      <p class="conn-erro hidden" id="projErro"></p>
+      <div class="conn-list" id="projetosLista"></div>
     </div>
   </div>
 
@@ -354,6 +375,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=40"></script>
+<script type="module" src="/workspace/ia/app.js?v=41"></script>
 </body>
 </html>

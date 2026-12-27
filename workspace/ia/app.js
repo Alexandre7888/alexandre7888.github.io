@@ -36,6 +36,9 @@ const S = {
   user:null, chatId:null, localTitle:"", chats:[], messages:[], sending:false, uploading:false,
   pendingFile:null, sugestoes:[], sugCarregadas:false,
   selectMode:false, selected:new Set(), carregandoChat:false, chatPendenteRecarga:false, msgSel:-1,
+  // Projeto ativo: o chat manda projetoId em toda mensagem e a IA usa a
+  // pasta do projeto em todas as operações de arquivo.
+  projetoId:null, projetoNome:"",
   // Rolagem: rolarParaTopo = abrir/trocar de chat vai para o começo;
   // forcarFim = enviar vai para o fim (ver a resposta chegando).
   rolarParaTopo:false, forcarFim:false,
@@ -313,6 +316,95 @@ async function carregarConectores() {
     if (er) { er.textContent = "Não consegui carregar os conectores: " + (e.message || "erro"); er.classList.remove("hidden"); }
     const tentar = $("btnConnTentar");
     if (tentar) tentar.classList.remove("hidden");
+  }
+}
+/* ---------- Projetos ---------- */
+// Um projeto é uma pasta no Workspace (Projetos/<nome>) onde a IA guarda
+// os arquivos dele (código, site, app). Criar um projeto aqui ou pelo
+// chat cria a mesma pasta. Ativar um projeto manda projetoId em toda
+// mensagem e a IA usa a pasta dele em tudo.
+function abrirProjetos() { $("paginaProjetos").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarProjetos(); }
+function fecharProjetos() { const p = $("paginaProjetos"); if (p) p.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); }
+function abrirProjetosDoMenu() { fecharMenu(); abrirProjetos(); }
+function renderProjetoChip() {
+  const chip = $("projetoChip");
+  if (!chip) return;
+  if (S.projetoId && S.projetoNome) {
+    const nome = $("projetoChipNome");
+    if (nome) nome.textContent = S.projetoNome;
+    chip.classList.remove("hidden");
+  } else {
+    chip.classList.add("hidden");
+  }
+}
+function ativarProjeto(id, nome) {
+  S.projetoId = id;
+  S.projetoNome = nome || "";
+  renderProjetoChip();
+  fecharProjetos();
+  mostrarToast("Projeto \"" + S.projetoNome + "\" ativo. A IA vai usar a pasta dele.", "sucesso");
+}
+function sairProjeto() {
+  S.projetoId = null;
+  S.projetoNome = "";
+  renderProjetoChip();
+}
+function renderProjetos(lista) {
+  const wrap = $("projetosLista");
+  if (!wrap) return;
+  wrap.textContent = "";
+  const er = $("projErro");
+  if (er) er.classList.add("hidden");
+  if (!lista.length) {
+    wrap.appendChild(el("p", "modal-sub", "Nenhum projeto ainda. Crie um acima ou peça para a IA criar um no chat."));
+    return;
+  }
+  for (const p of lista) {
+    const card = el("div", "conn-card" + (S.projetoId === p.id ? " ativo" : ""));
+    const topo = el("div", "conn-topo");
+    const info = el("div", "conn-info");
+    info.appendChild(el("strong", null, p.nome));
+    const sub = (p.pasta || "") + ((p.planilhas && p.planilhas.length) ? " · " + p.planilhas.length + " planilha" + (p.planilhas.length > 1 ? "s" : "") + ": " + p.planilhas.map(s => s.nome).join(", ") : "");
+    info.appendChild(el("small", null, sub));
+    topo.appendChild(info);
+    const btn = el("button", "btn" + (S.projetoId === p.id ? " pri" : ""), S.projetoId === p.id ? "Ativo ✓" : "Usar projeto");
+    btn.onclick = () => ativarProjeto(p.id, p.nome);
+    topo.appendChild(btn);
+    card.appendChild(topo);
+    wrap.appendChild(card);
+  }
+}
+async function carregarProjetos() {
+  const wrap = $("projetosLista");
+  if (!wrap) return;
+  wrap.textContent = "";
+  wrap.appendChild(el("p", "modal-sub", "Carregando projetos…"));
+  try {
+    const d = await apiGet("/api/ia/projetos");
+    renderProjetos(d.projetos || []);
+  } catch (e) {
+    wrap.textContent = "";
+    const er = $("projErro");
+    if (er) { er.textContent = "Não consegui carregar os projetos: " + (e.message || "erro"); er.classList.remove("hidden"); }
+  }
+}
+async function criarProjeto() {
+  const inp = $("txtNovoProjeto");
+  const nome = inp ? inp.value.trim() : "";
+  const er = $("projErro");
+  if (er) er.classList.add("hidden");
+  if (!nome) { if (er) { er.textContent = "Dê um nome para o projeto."; er.classList.remove("hidden"); } return; }
+  const btn = $("btnCriarProjeto");
+  if (btn) btn.disabled = true;
+  try {
+    const d = await apiPost("/api/ia/projetos", { nome });
+    if (inp) inp.value = "";
+    mostrarToast("Projeto \"" + (d.projeto && d.projeto.nome ? d.projeto.nome : nome) + "\" criado na pasta " + (d.projeto && d.projeto.pasta ? d.projeto.pasta : "") + ".", "sucesso");
+    carregarProjetos();
+  } catch (e) {
+    if (er) { er.textContent = e.message || "Não consegui criar o projeto."; er.classList.remove("hidden"); }
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 // Port OS (MCP): mesmo padrão do Google, mas o login é no Port OS
@@ -1574,7 +1666,14 @@ function cardLinks(payload) {
   if (temReact()) {
     const card = el("div");
     try {
-      window.ReactDOM.createRoot(card).render(window.React.createElement(LinksCardReact, { payload }));
+      const root = window.ReactDOM.createRoot(card);
+      const elReact = window.React.createElement(LinksCardReact, { payload });
+      // React 18 renderiza de forma assíncrona: sem isso o cartão ainda
+      // estaria vazio quando o scroll mede a altura, e a tela parava em
+      // cima do widget da pesquisa. flushSync força o render na hora, com
+      // a altura final.
+      if (window.ReactDOM.flushSync) window.ReactDOM.flushSync(() => root.render(elReact));
+      else root.render(elReact);
       return card;
     } catch (e) { console.warn("[Kloewa] Links React:", e); }
   }
@@ -1707,7 +1806,12 @@ function cardClima(payload) {
   if (temReact()) {
     const card = el("div");
     try {
-      window.ReactDOM.createRoot(card).render(window.React.createElement(ClimaWidgetReact, { payload }));
+      const root = window.ReactDOM.createRoot(card);
+      const elReact = window.React.createElement(ClimaWidgetReact, { payload });
+      // Mesmo motivo do cardLinks: render síncrono para a altura estar
+      // final quando o scroll é medido.
+      if (window.ReactDOM.flushSync) window.ReactDOM.flushSync(() => root.render(elReact));
+      else root.render(elReact);
       return card;
     } catch (e) { console.warn("[Kloewa] Clima React:", e); }
   }
@@ -2689,6 +2793,7 @@ async function enviarMensagem() {
     chatId: S.chatId || undefined,
     message: msg,
     fileId: fileId || undefined,
+    projetoId: S.projetoId || undefined,
     ...(editar && editar.id ? { editarId: editar.id } : {}),
     ...(editar && Number.isInteger(editar.indice) ? { editarIndice: editar.indice } : {}),
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
@@ -2892,6 +2997,12 @@ ligar("btnMenu", abrirMenu);
 
 ligar("btnMenuConectores", abrirConectoresDoMenu);
 ligar("btnMenuConfig", abrirConfigDoMenu);
+ligar("btnMenuProjetos", abrirProjetosDoMenu);
+ligar("btnVoltarProjetos", fecharProjetos);
+ligar("btnCriarProjeto", criarProjeto);
+ligar("projetoChipX", sairProjeto);
+const _txtNovoProjeto = $("txtNovoProjeto");
+if (_txtNovoProjeto) _txtNovoProjeto.addEventListener("keydown", (e) => { if (e.key === "Enter") criarProjeto(); });
 ligar("btnVoltarConectores", fecharConectores);
 ligar("btnConnTentar", carregarConectores);
 ligar("btnVoltarConfig", fecharConfig);
@@ -2929,6 +3040,7 @@ aplicarAparencia();
 // A página foi aberta pelo shell antes do app.js carregar (o menu abre
 // sem esperar a API): carrega os dados agora, senão ela fica vazia.
 if ($("paginaConectores") && !$("paginaConectores").classList.contains("hidden")) carregarConectores();
+if ($("paginaProjetos") && !$("paginaProjetos").classList.contains("hidden")) carregarProjetos();
 if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) carregarConfig();
 if ($("paginaFuso") && !$("paginaFuso").classList.contains("hidden")) carregarConfig();
 if ($("paginaPersonalizacao") && !$("paginaPersonalizacao").classList.contains("hidden")) carregarPersonalizacao();
