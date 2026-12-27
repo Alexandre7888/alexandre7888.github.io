@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Documentação API kloewa — SDK v1.12</title>
+<title>Documentação API kloewa — SDK v1.13</title>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -220,11 +220,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 
 <div class="container">
 
-  <h1>📚 Documentação API<span class="ver">v1.12</span></h1>
+  <h1>📚 Documentação API<span class="ver">v1.13</span></h1>
   <p class="subtitle">SDK oficial — autenticação, perfil e App Token</p>
 
   <div class="success">
-    <strong>✨ NOVIDADE!</strong> O SDK v1.12 traz assinatura e validade na sessão: cada pedido leva uma assinatura (HMAC) que só vale com a sessão confirmada, o AuthID dura 1 hora por padrão (o app pode configurar o início e o fim) e o refresh cria um AuthID novo sem precisar logar de novo.
+    <strong>✨ NOVIDADE!</strong> O SDK v1.13 traz scopes: <code>login</code>, <code>createAuthId</code> e <code>authByApp</code> aceitam <code>op.scope</code> ("workspace;ia"), e o <code>getSessao()</code> devolve os scopes concedidos. E a API de Desenvolvedor chegou: client ID + client secret, sessão SSE e o cliente JavaScript <code>kloewa-api.js</code> — veja a seção lá embaixo.
   </div>
 
   <div class="feature-grid">
@@ -262,7 +262,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
     Teste ao vivo
   </h2>
-  <p>O iframe abaixo carrega o site de teste com o SDK v1.12. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
+  <p>O iframe abaixo carrega o site de teste com o SDK v1.13. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
 
   <div class="token-box">
     <svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
@@ -278,7 +278,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-top-navigation-by-user-activation allow-downloads"
       referrerpolicy="no-referrer-when-downgrade"
       loading="lazy"
-      title="Teste do SDK v1.12"
+      title="Teste do SDK v1.13"
     ></iframe>
   </div>
 
@@ -290,11 +290,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
     Código completo do site de teste
   </h2>
-  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.12 integrado e pega o App Token da URL (<code>?token=...</code>).</p>
+  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.13 integrado e pega o App Token da URL (<code>?token=...</code>).</p>
 
   <div class="exemplo-box">
     <div class="box-header">
-      <h3>📋 teste.html — SDK v1.12 com token na URL</h3>
+      <h3>📋 teste.html — SDK v1.13 com token na URL</h3>
       <button class="btn-copiar" onclick="copiarCodigo('codigoTeste', this)">
         <svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
         Copiar HTML
@@ -305,7 +305,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 &lt;head&gt;
 &lt;meta charset="UTF-8"&gt;
 &lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;
-&lt;title&gt;Kloewa SDK v1.12 — Teste&lt;/title&gt;
+&lt;title&gt;Kloewa SDK v1.13 — Teste&lt;/title&gt;
 
 &lt;style&gt;
 *{margin:0;padding:0;box-sizing:border-box}
@@ -432,7 +432,7 @@ p.email{text-align:center;color:var(--text-2);font-size:.82rem;margin-bottom:16p
 
 &lt;div class="card"&gt;
   &lt;div class="header"&gt;
-    &lt;h1&gt;Kloewa SDK &lt;span class="ver"&gt;v1.12&lt;/span&gt;&lt;/h1&gt;
+    &lt;h1&gt;Kloewa SDK &lt;span class="ver"&gt;v1.13&lt;/span&gt;&lt;/h1&gt;
     &lt;p class="sub"&gt;Autenticação + AuthID + App Token&lt;/p&gt;
   &lt;/div&gt;
 
@@ -664,11 +664,11 @@ $("btnCopy").addEventListener("click", async () =&gt; {
 
   <h2>
     <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-    Métodos do SDK v1.12
+    Métodos do SDK v1.13
   </h2>
   <ul>
-    <li><code>sdk.login()</code> — abre popup e aguarda login</li>
-    <li><code>sdk.authByApp()</code> — cria AuthID confirmado via <code>appToken</code></li>
+    <li><code>sdk.login(redirectUrl, {scope})</code> — abre popup e aguarda login; <code>scope</code> aceita "workspace;ia" ou array e vai na URL de login (<code>&amp;scope=</code>)</li>
+    <li><code>sdk.authByApp(token, {scope})</code> — cria AuthID confirmado via <code>appToken</code>, com scope</li>
     <li><code>sdk.getAuthStatus(authId)</code> — lê o status da sessão</li>
     <li><code>sdk.getProfile(authId)</code> — pega foto, nome, e-mail</li>
     <li><code>sdk.getAccount(authId)</code> — perfil formatado (uid, name, photoUrl, etc)</li>
@@ -676,10 +676,10 @@ $("btnCopy").addEventListener("click", async () =&gt; {
     <li><code>sdk.refreshAuth()</code> — usa o refresh e cria um AuthID novo (com assinatura e validade novas)</li>
     <li><code>sdk.renovar()</code> — renova com o refresh e devolve o AuthID novo</li>
     <li><code>sdk.revogarAuth()</code> — revoga a sessão (status "revogado", não funciona mais)</li>
-    <li><code>sdk.getSessao()</code> — lê a sessão salva (authId, refresh, assinatura e validade)</li>
-    <li><code>sdk.createAuthId({duracaoSegundos, validoDe, validoAte})</code> — cria um AuthID com validade configurável</li>
+    <li><code>sdk.getSessao()</code> — lê a sessão salva (authId, refresh, assinatura, validade e scopes)</li>
+    <li><code>sdk.createAuthId({duracaoSegundos, validoDe, validoAte, scope})</code> — cria um AuthID com validade e scope configuráveis</li>
     <li><code>sdk.logout()</code> — apaga o authId do banco e da memória</li>
-    <li><code>sdk.version</code> — retorna "1.12"</li>
+    <li><code>sdk.version</code> — retorna "1.13"</li>
   </ul>
 
   <div class="note">
@@ -693,6 +693,66 @@ $("btnCopy").addEventListener("click", async () =&gt; {
   <div class="warning">
     <strong>⚠️ Sobre o iframe:</strong> o site de teste precisa permitir ser embutido (não pode enviar <code>X-Frame-Options: DENY</code> nem <code>frame-ancestors 'none'</code>). Se não abrir, é porque o servidor está bloqueando.
   </div>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    API de Desenvolvedor
+  </h2>
+  <p>A API pública da Kloewa para o seu back-end usar a IA e o Workspace do usuário com segurança: <code>https://api.kloewa.ooguy.com</code>. O acesso é por client ID + client secret (nunca no navegador) e cada login pede só os scopes que o app precisa. O cliente JavaScript <code>kloewa-api.js</code> faz tudo em um arquivo só.</p>
+
+  <h3>Rotas</h3>
+  <ul>
+    <li><code>GET /api/</code> — saúde da API (<code>{ok, nome, versao}</code>)</li>
+    <li><code>POST /api/criar</code> — cria um AuthID a partir do App Token (query: <code>token</code>, <code>scope</code>)</li>
+    <li><code>GET /api/perfil</code> — perfil do usuário (<code>authId</code>, <code>ts</code>, <code>sig</code>)</li>
+    <li><code>POST /api/refresh</code> — renova com o refresh e devolve um AuthID novo</li>
+    <li><code>POST /api/revogar</code> — revoga a sessão (status "revogado")</li>
+    <li><code>POST /api/token</code> — troca client ID + client secret por um access token de 1 hora</li>
+    <li><code>POST /api/chat</code> — envia uma mensagem pela IA (a mesma do chat normal, com SSE)</li>
+    <li><code>POST /api/workspace</code> — ações no Workspace: <code>listar</code>, <code>ler</code>, <code>escrever</code>, <code>criar-pasta</code>, <code>apagar</code></li>
+    <li><code>GET /api/sessao</code> — abre o SSE da sessão (veja abaixo)</li>
+  </ul>
+
+  <h3>Scopes</h3>
+  <ul>
+    <li><code>workspace</code> — ler e escrever arquivos do Workspace do usuário</li>
+    <li><code>ia</code> — enviar mensagens pela IA</li>
+  </ul>
+  <p>O perfil é sempre incluído (não é scope). O scope pedido no login (<code>?scope=workspace;ia</code>) só entra no AuthID se o App Token permitir — se não permitir, ele é descartado e a resposta lista só os concedidos. O client ID também declara os scopes que pode usar, e o access token só vale para os scopes dele. O refresh recria o AuthID com os mesmos scopes.</p>
+
+  <div class="note">
+    <strong>🔒 Client ID + client secret (back-end).</strong> Na página de Developer o app ganha um client ID (<code>cli_...</code>) e um client secret — o segredo aparece uma vez só, na criação (ou ao gerar um novo). O back-end troca os dois por um access token em <code>POST /api/token</code> e usa esse token nas chamadas. O segredo nunca vai no navegador nem no SDK. Cada pedido leva <code>authId</code>, <code>ts</code> e <code>sig</code> (HMAC-SHA256 com a assinatura da sessão, igual ao SDK) mais o <code>clientToken</code>, e os dois têm que ser do mesmo aplicativo.
+  </div>
+
+  <div class="note">
+    <strong>🚫 Banimento.</strong> Um usuário banido (desativado) na página de Developer não consegue criar AuthID, renovar, usar o perfil nem chamar <code>/api/chat</code> e <code>/api/workspace</code> — a sessão dele é apagada no próximo uso. "Remover usuário" tira ele do app e bane ao mesmo tempo.
+  </div>
+
+  <h3>Sessão SSE</h3>
+  <p>O cliente conecta uma vez em <code>GET /api/sessao?authId&amp;ts&amp;sig&amp;clientToken</code> e acompanha os POSTs por esse único stream (nunca EventSource — ele reconecta sozinho e criaria outra sessão). O primeiro evento é <code>connected</code> com <code>{sessaoId, appToken, scopes, expiraEm}</code>; o servidor manda heartbeat a cada 25s. Depois de cada POST o servidor empurra na sessão: <code>iniciado</code> quando o chat começa, <code>concluido</code> quando termina (<code>{rota, chatId?, acao?, resumo?}</code>) e <code>erro</code> quando falha. Quando o cliente desconecta, ou a sessão expira (1 hora), o <code>sessaoId</code> é apagado.</p>
+
+  <h3>Cliente JavaScript — kloewa-api.js</h3>
+  <p>Um arquivo só, sem dependências, para o navegador (como o <code>sdk.js</code>). Carrega com <code>&lt;script src="https://api.kloewa.ooguy.com/kloewa-api.js"&gt;&lt;/script&gt;</code> e usa <code>window.KloewaAPI</code>.</p>
+  <pre>&lt;script src="https://api.kloewa.ooguy.com/kloewa-api.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  const api = new KloewaAPI({
+    base: "https://api.kloewa.ooguy.com",
+    authId: "SEU_AUTH_ID",
+    assinatura: "ASSINATURA_DA_SESSAO",
+    clientToken: "ACCESS_TOKEN_DO_CLIENT"
+  });
+  api.on("concluido", (d) =&gt; console.log("terminou:", d));
+  api.on("erro", (d) =&gt; console.log("falhou:", d));
+  await api.conectar(); // resolve com {sessaoId, appToken, scopes, expiraEm}
+  const resposta = await api.chat("resuma este arquivo", {
+    onProgress: (texto) =&gt; console.log(texto)
+  });
+  console.log(resposta.text); // texto completo + chatId
+  const lista = await api.workspace("listar", {});
+  console.log(lista.itens);
+  api.desconectar(); // aborta o SSE e apaga a sessão
+&lt;/script&gt;</pre>
+  <p>Com o SDK, o AuthID e a assinatura vêm dele: <code>new KloewaAPI({ sdk, clientToken })</code>. Métodos: <code>conectar()</code>, <code>chat(mensagem, {chatId, fileId, fileFolder, onProgress})</code>, <code>workspace(acao, params)</code>, <code>desconectar()</code>, <code>on(tipo, fn)</code> / <code>off(tipo, fn)</code> (tipos: <code>connected</code>, <code>iniciado</code>, <code>concluido</code>, <code>erro</code>, <code>desconectado</code>), <code>api.sessaoId</code>, <code>api.conectado</code> e <code>api.version</code> ("1.0").</p>
 
 </div>
 

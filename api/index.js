@@ -84,6 +84,7 @@ const ROTAS = {
   "token":     { worker: "/AuthClientToken",       metodo: "POST", corpoJson: true },
   "chat":      { worker: "/api/dev/chat",          metodo: "POST", corpoJson: true },
   "workspace": { worker: "/api/dev/workspace",     metodo: "POST", corpoJson: true },
+  "sessao":    { worker: "/api/dev/sessao",        metodo: "GET",  soQuery: true },
 };
 
 module.exports = async (req, res) => {
