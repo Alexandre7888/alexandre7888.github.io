@@ -2532,58 +2532,6 @@ async function enviarMensagem() {
   }
 }
 
-/* ---------- Ligação de voz (modo ao vivo, GPT Live) ---------- */
-// A página de voz (dark azul, no Worker) é independente: a autenticação
-// vai na URL do quadro, o WebSocket roda lá dentro e o chat ao vivo roda
-// lá dentro. A página pai só abre/fecha o quadro.
-let vozAtiva = false;
-
-async function abrirVoz() {
-  const overlay = $("vozOverlay");
-  const frame = $("vozFrame");
-  if (!overlay || !frame) return;
-  if (!auth.currentUser) { addAviso("Sessão expirada. Faça login novamente."); return; }
-  const tk = await token().catch(() => "");
-  if (!tk) { addAviso("Não consegui pegar a sessão. Tente de novo."); return; }
-  const url = API + "/api/ia/voz?tokenid=" + encodeURIComponent(tk) + (S.chatId ? "&chatId=" + encodeURIComponent(S.chatId) : "");
-  frame.src = url;
-  overlay.classList.remove("hidden");
-  document.body.classList.add("pagina-aberta");
-  vozAtiva = true;
-}
-function tocarSomSaida() {
-  // Som de saída quando a ligação fecha (o de entrada toca no quadro).
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new Ctx();
-    const agora = ctx.currentTime;
-    [880, 620].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const ganho = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const t0 = agora + i * 0.16;
-      ganho.gain.setValueAtTime(0.0001, t0);
-      ganho.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
-      ganho.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
-      osc.connect(ganho);
-      ganho.connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + 0.22);
-    });
-    setTimeout(() => { try { ctx.close(); } catch {} }, 700);
-  } catch {}
-}
-function fecharVoz() {
-  const overlay = $("vozOverlay");
-  const frame = $("vozFrame");
-  if (vozAtiva) tocarSomSaida();
-  if (frame) frame.src = "about:blank";
-  if (overlay) overlay.classList.add("hidden");
-  document.body.classList.remove("pagina-aberta");
-  vozAtiva = false;
-}
-
 /* ---------- Inicialização ---------- */
 montarBarraSelecao();
 barraSelecaoEl.style.display = "none";
@@ -2680,8 +2628,6 @@ document.addEventListener("keydown", e => {
 ligar("btnNewChat", novoChat);
 ligar("btnChatPrincipal", () => abrirChat(CHAT_PRINCIPAL_ID));
 ligar("btnSend", () => S.sending ? controle?.abort() : enviarMensagem());
-ligar("btnVoz", () => { if (vozAtiva) fecharVoz(); else abrirVoz(); });
-ligar("btnVozFechar", fecharVoz);
 ligar("btnAttach", () => { const f = $("fileInput"); if (f) f.click(); });
 const _fileInput = $("fileInput");
 if (_fileInput) _fileInput.addEventListener("change", e => selecionarArquivo(e.target.files[0]));
