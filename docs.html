@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Documentação API kloewa — SDK v1.5</title>
+<title>Documentação API kloewa — SDK v1.10</title>
 
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -220,11 +220,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 
 <div class="container">
 
-  <h1>📚 Documentação API<span class="ver">v1.5</span></h1>
+  <h1>📚 Documentação API<span class="ver">v1.10</span></h1>
   <p class="subtitle">SDK oficial — autenticação, perfil e App Token</p>
 
   <div class="success">
-    <strong>✨ NOVIDADE!</strong> O SDK v1.5 pega foto, nome e e-mail direto do Firebase Auth — sem expor o token em lugar nenhum.
+    <strong>✨ NOVIDADE!</strong> O SDK v1.10 traz o AuthID com 64 caracteres e vinculado ao App Token: o AuthID só funciona com o token do aplicativo em que ele foi confirmado.
   </div>
 
   <div class="feature-grid">
@@ -247,14 +247,14 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
         <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/></svg>
         Perfil completo
       </h4>
-      <p>Foto, nome, e-mail e verificação via <code>/GetProfileByAuthId</code>.</p>
+      <p>Foto, nome, e-mail e verificação via <code>/GetProfileByAuthId</code> — só com o App Token vinculado.</p>
     </div>
     <div class="feature-card">
       <h4>
         <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        Sem Firebase Token
+        AuthID vinculado ao App Token
       </h4>
-      <p>O token do Firebase nunca é gravado, exposto ou retornado ao cliente.</p>
+      <p>O AuthID só funciona com o token do aplicativo em que ele foi confirmado.</p>
     </div>
   </div>
 
@@ -262,7 +262,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
     Teste ao vivo
   </h2>
-  <p>O iframe abaixo carrega o site de teste com o SDK v1.5. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
+  <p>O iframe abaixo carrega o site de teste com o SDK v1.10. O popup de login, o botão de App Token e o perfil completo funcionam <strong>dentro do iframe</strong>.</p>
 
   <div class="token-box">
     <svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
@@ -278,7 +278,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-top-navigation-by-user-activation allow-downloads"
       referrerpolicy="no-referrer-when-downgrade"
       loading="lazy"
-      title="Teste do SDK v1.5"
+      title="Teste do SDK v1.10"
     ></iframe>
   </div>
 
@@ -290,11 +290,11 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
     <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
     Código completo do site de teste
   </h2>
-  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.5 integrado, usando a constante <code>APP_TOKEN</code>.</p>
+  <p>Cole esse HTML num arquivo <code>teste.html</code> no seu servidor. Ele já vem com o SDK v1.10 integrado, usando a constante <code>APP_TOKEN</code>.</p>
 
   <div class="exemplo-box">
     <div class="box-header">
-      <h3>📋 teste.html — SDK v1.5 com constante APP_TOKEN</h3>
+      <h3>📋 teste.html — SDK v1.10 com constante APP_TOKEN</h3>
       <button class="btn-copiar" onclick="copiarCodigo('codigoTeste', this)">
         <svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
         Copiar HTML
@@ -305,7 +305,7 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 &lt;head&gt;
 &lt;meta charset="UTF-8"&gt;
 &lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;
-&lt;title&gt;kloewa SDK v1.5 — Teste&lt;/title&gt;
+&lt;title&gt;kloewa SDK v1.10 — Teste&lt;/title&gt;
 &lt;style&gt;
 *{margin:0;padding:0;box-sizing:border-box}
 :root,html[data-theme="dark"]{--bg-1:#0a0e1a;--bg-2:#05070f;--surface:#101626;--surface-2:#151c30;--border:#1f2a44;--text:#e8eef8;--text-2:#8fa0bd;--accent:#4f8cff;--accent-2:#7aa8ff;--accent-glow:rgba(79,140,255,.35);--accent-soft:rgba(79,140,255,.1);--shadow:rgba(0,0,0,.55);--toggle-bg:#151c30}
@@ -349,7 +349,7 @@ p.email{text-align:center;color:var(--text-2);font-size:.82rem;margin-bottom:16p
 &lt;body&gt;
 &lt;div class="card"&gt;
   &lt;div class="header"&gt;
-    &lt;h1&gt;kloewa SDK &lt;span class="ver"&gt;v1.5&lt;/span&gt;&lt;/h1&gt;
+    &lt;h1&gt;kloewa SDK &lt;span class="ver"&gt;v1.10&lt;/span&gt;&lt;/h1&gt;
     &lt;p class="sub"&gt;Autenticação + AuthID + App Token&lt;/p&gt;
   &lt;/div&gt;
   &lt;button class="btn primary" id="btnLogin"&gt;
@@ -383,7 +383,7 @@ p.email{text-align:center;color:var(--text-2);font-size:.82rem;margin-bottom:16p
   &lt;/div&gt;
 &lt;/div&gt;
 &lt;script type="module"&gt;
-import { CodeHub } from "https://api.kloewa.ooguy.com/sdk.js";
+import { kloewa } from "https://api.kloewa.ooguy.com/sdk.js";
 
 const APP_TOKEN = "TESTE";
 const $ = id =&gt; document.getElementById(id);
@@ -494,7 +494,7 @@ $("btnCopy").addEventListener("click", async () =&gt; {
 
   <h2>
     <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-    Métodos do SDK v1.5
+    Métodos do SDK v1.10
   </h2>
   <ul>
     <li><code>sdk.login()</code> — abre popup e aguarda login</li>
@@ -504,8 +504,12 @@ $("btnCopy").addEventListener("click", async () =&gt; {
     <li><code>sdk.getAccount(authId)</code> — perfil formatado (uid, name, photoUrl, etc)</li>
     <li><code>sdk.reloadAccount()</code> — recarrega o perfil inteiro</li>
     <li><code>sdk.logout()</code> — apaga o authId do banco e da memória</li>
-    <li><code>sdk.version</code> — retorna "1.5"</li>
+    <li><code>sdk.version</code> — retorna "1.10"</li>
   </ul>
+
+  <div class="note">
+    <strong>🔒 AuthID vinculado ao App Token (v1.10).</strong> Na confirmação do login, o token do aplicativo fica gravado dentro do AuthID. Depois disso, o perfil só volta com o mesmo token: o <code>/GetProfileByAuthId</code> exige <code>?token=</code> igual ao vinculado e responde 403 sem ele. O SDK já manda o token sozinho em <code>getProfile</code> e <code>createAuthToken</code>. AuthIDs antigos, sem token vinculado, continuam funcionando como antes. O AuthID agora tem 64 caracteres.
+  </div>
 
   <div class="warning">
     <strong>⚠️ Sobre o iframe:</strong> o site de teste precisa permitir ser embutido (não pode enviar <code>X-Frame-Options: DENY</code> nem <code>frame-ancestors 'none'</code>). Se não abrir, é porque o servidor está bloqueando.
