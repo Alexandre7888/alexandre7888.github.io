@@ -618,224 +618,118 @@ function alternarSuperFlash() {
   const ligando = !superFlashAtivo();
   try { localStorage.setItem(SUPERFLASH_CHAVE, ligando ? "1" : "0"); } catch {}
   aplicarSuperFlash();
-  if (ligando) {
-    // Conecta o WebSocket agora, para as mensagens irem instantâneas.
-    conectarFlash().then(() => {
-      if (superFlashAtivo()) mostrarToast("Conectado com sucesso ao Super Flash. Agora respostas são instantâneas.", "sucesso");
-    }).catch(() => {
-      if (superFlashAtivo()) mostrarToast("Não consegui conectar o Super Flash. Vou usar HTTP.", "erro");
-    });
-  } else {
-    try { if (wsFlash) wsFlash.close(); } catch {}
-    wsFlash = null; wsFlashPromessa = null;
-  }
 }
 
-// Super Flash por WebSocket: o servidor manda o mesmo stream SSE por
-// mensagens {"chunk": "..."}; a resposta devolvida tem o mesmo formato
-// de um fetch Response, então o parser SSE do envio não muda.
-function abrirChatWS(tokenid, body, signal) {
-  return new Promise((resolve, reject) => {
-    const url = API.replace("https://", "wss://") + "/api/ia/ws";
-    let ws;
-    try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
-    const enc = new TextEncoder();
-    let resolvido = false; // já devolveu o objeto de resposta
-    let controlador = null; // controller do ReadableStream
-    let timer = setTimeout(() => {
-      if (!resolvido) { limpar(); try { ws.close(); } catch {} reject(new Error("Tempo esgotado esperando o WebSocket")); }
-    }, 8000);
-    const aoAbortar = () => {
-      // Dá o erro no stream antes de fechar o socket: se fechar primeiro,
-      // o onclose fecha o stream normalmente e o AbortError se perde.
-      const e = new DOMException("Abortado", "AbortError");
-      if (!resolvido) { limpar(); try { ws.close(); } catch {} reject(e); }
-      else if (controlador) { const c = controlador; controlador = null; c.error(e); try { ws.close(); } catch {} }
-    };
-    // Limpa o temporizador e o ouvinte de abort (só no fim de tudo).
-    const limpar = () => { if (timer) { clearTimeout(timer); timer = null; } if (signal) signal.removeEventListener("abort", aoAbortar); };
-    if (signal) {
-      if (signal.aborted) { aoAbortar(); return; }
-      signal.addEventListener("abort", aoAbortar, { once: true });
-    }
-    ws.onopen = () => {
-      try { ws.send(JSON.stringify({ tokenid, body })); }
-      catch (e) { if (!resolvido) { limpar(); reject(e); } }
-    };
-    ws.onerror = () => {
-      if (!resolvido) { limpar(); reject(new Error("Falha no WebSocket")); }
-      else if (controlador) { const c = controlador; controlador = null; c.error(new Error("Falha no WebSocket")); }
-    };
-    ws.onclose = () => {
-      if (!resolvido) { limpar(); reject(new Error("WebSocket fechou antes de responder")); }
-      else { limpar(); if (controlador) { const c = controlador; controlador = null; try { c.close(); } catch {} } }
-    };
-    ws.onmessage = (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-      if (!resolvido) {
-        if (timer) { clearTimeout(timer); timer = null; } // chegou algo: sem mais o teto de 8s
-        resolvido = true;
-        if (msg.erro) {
-          limpar();
-          try { ws.close(); } catch {}
-          resolve({ ok: false, status: 500, body: null, json: async () => ({ erro: msg.erro }) });
-          return;
-        }
-        const stream = new ReadableStream({
-          start(c) { controlador = c; },
-          cancel() { try { ws.close(); } catch {} }
-        });
-        resolve({ ok: true, status: 200, body: stream, json: async () => ({}) });
-      }
-      if (msg.chunk) {
-        if (controlador) controlador.enqueue(enc.encode(msg.chunk));
-      } else if (msg.fim) {
-        limpar();
-        if (controlador) { const c = controlador; controlador = null; try { c.close(); } catch {} }
-        try { ws.close(); } catch {}
-      } else if (msg.erro) {
-        // Erro no meio do stream: vira um evento SSE "error", que o
-        // parser do envio já sabe mostrar ("Erro: ...").
-        limpar();
-        if (controlador) {
-          const c = controlador; controlador = null;
-          c.enqueue(enc.encode("event: error\ndata: " + JSON.stringify({ erro: msg.erro }) + "\n\n"));
-          try { c.close(); } catch {}
-        }
-        try { ws.close(); } catch {}
-      }
-    };
-  });
+// ---------- SSE único do chat ----------
+// Um só SSE por chat: abre quando a conversa começa e fica aberto.
+// Cada mensagem manda um POST (que só cria a tarefa) e a resposta volta
+// por este SSE, como uma nova mensagem no mesmo chat — sem abrir outro SSE.
+let streamChatId = null;       // chatId do SSE aberto
+let streamChatLeitor = null;   // leitor do SSE do chat
+let streamChatBuf = "";        // resto do SSE ainda sem "\n\n"
+let streamChatAtual = null;    // controlador do stream da resposta atual
+let streamChatTaskId = null;   // taskId da resposta atual
+let streamChatAbrindo = null;  // promessa da abertura em andamento
+
+function fecharStreamChat() {
+  try { streamChatLeitor && streamChatLeitor.cancel(); } catch {}
+  streamChatLeitor = null; streamChatId = null; streamChatBuf = "";
 }
 
-// Envio do chat: com o Super Flash ligado tenta o WebSocket persistente
-// (já aberto) e, se falhar (menos por abort), um WebSocket novo e depois
-// o HTTP de sempre; desligado, só HTTP.
-async function enviarChat(tokenid, body, signal) {
-  if (superFlashAtivo() && typeof WebSocket !== "undefined") {
-    try {
-      return await enviarChatFlash(tokenid, body, signal);
-    } catch (e) {
-      if (signal && signal.aborted) throw e;
-      if (e && e.name === "AbortError") throw e;
-    }
-    try {
-      return await abrirChatWS(tokenid, body, signal);
-    } catch (e) {
-      if (signal && signal.aborted) throw e;
-      if (e && e.name === "AbortError") throw e;
-    }
-  }
-  return await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
-    method: "POST", headers: JSON_H, body: JSON.stringify(body), signal
-  });
-}
-
-// Super Flash por WebSocket persistente: a conexão abre quando o Super
-// Flash liga e fica aberta; as mensagens vão e voltam por ela, sem
-// abrir uma conexão nova (nem POST) a cada envio.
-let wsFlash = null; // o WebSocket persistente (null quando desligado)
-let wsFlashPromessa = null; // promessa da conexão em andamento
-let flashAtual = null; // resposta em andamento (só uma por vez)
-
-// Abre (ou reaproveita) a conexão do Super Flash. Resolve quando abre.
-function conectarFlash(signal) {
-  if (wsFlash && wsFlash.readyState === WebSocket.OPEN) return Promise.resolve(wsFlash);
-  if (wsFlashPromessa) return wsFlashPromessa;
-  wsFlashPromessa = new Promise((resolve, reject) => {
-    let ws;
-    try { ws = new WebSocket(API.replace("https://", "wss://") + "/api/ia/ws"); } catch (e) { wsFlashPromessa = null; reject(e); return; }
-    wsFlash = ws;
-    let timer = setTimeout(() => falhou(new Error("Tempo esgotado esperando o WebSocket")), 8000);
-    const falhou = (e) => {
-      if (!wsFlashPromessa) return;
-      clearTimeout(timer);
-      wsFlashPromessa = null; wsFlash = null;
-      if (signal) signal.removeEventListener("abort", aoAbortar);
-      try { ws.close(); } catch {}
-      reject(e);
-    };
-    const aoAbortar = () => falhou(new DOMException("Abortado", "AbortError"));
-    if (signal) {
-      if (signal.aborted) { falhou(new DOMException("Abortado", "AbortError")); return; }
-      signal.addEventListener("abort", aoAbortar, { once: true });
-    }
-    ws.onopen = () => {
-      if (!wsFlashPromessa) return;
-      clearTimeout(timer);
-      if (signal) signal.removeEventListener("abort", aoAbortar);
-      wsFlashPromessa = null;
-      resolve(ws);
-    };
-    ws.onerror = () => {
-      if (wsFlashPromessa) falhou(new Error("Falha no WebSocket"));
-      else if (flashAtual) flashAtual.erroTransporte();
-    };
-    ws.onclose = () => {
-      if (wsFlashPromessa) falhou(new Error("WebSocket fechou antes de conectar"));
-      else {
-        wsFlash = null;
-        // Fechou no meio de uma resposta: dá erro no stream para o envio
-        // mostrar "não consegui falar com o servidor" em vez de sumir.
-        if (flashAtual) { const r = flashAtual; flashAtual = null; r.erroTransporte(); }
-      }
-    };
-    ws.onmessage = (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-      if (!flashAtual) return;
-      if (msg.chunk) flashAtual.chunk(msg.chunk);
-      else if (msg.fim) flashAtual.fim();
-      else if (msg.erro) flashAtual.erroServidor(msg.erro);
-    };
-  });
-  return wsFlashPromessa;
-}
-
-// Envia pelo WebSocket persistente e devolve a resposta no mesmo
-// formato de um fetch Response.
-async function enviarChatFlash(tokenid, body, signal) {
-  const ws = await conectarFlash(signal);
+// Abre o SSE do chat (se já estiver aberto para este chat, não faz nada).
+// Resolve quando o SSE está aberto; o loop que lê os eventos roda em
+// segundo plano e repassa cada evento cru para o stream da resposta atual.
+async function abrirStreamChat(chatId, tokenid) {
+  if (!chatId || !tokenid) return;
+  if (streamChatId === chatId && streamChatLeitor) return;
+  if (streamChatAbrindo) return streamChatAbrindo;
+  fecharStreamChat();
+  streamChatId = chatId;
+  streamChatBuf = "";
   const enc = new TextEncoder();
+  streamChatAbrindo = (async () => {
+    let resp;
+    try {
+      resp = await fetch(`${API}/api/ia/chat/stream?chatId=${encodeURIComponent(chatId)}&tokenid=${encodeURIComponent(tokenid)}`);
+    } catch { streamChatId = null; streamChatAbrindo = null; return; }
+    if (!resp.ok || !resp.body) { streamChatId = null; streamChatAbrindo = null; return; }
+    const leitor = resp.body.getReader();
+    streamChatLeitor = leitor;
+    streamChatAbrindo = null;
+    (async () => {
+      const dec = new TextDecoder();
+      try {
+        while (true) {
+          const { done, value } = await leitor.read();
+          if (done) break;
+          streamChatBuf += dec.decode(value, { stream: true });
+          const blocos = streamChatBuf.split("\n\n");
+          streamChatBuf = blocos.pop() || "";
+          for (const bl of blocos) {
+            if (!bl.trim() || bl.startsWith(":")) continue;
+            // Só repassa eventos da resposta atual (outra tarefa do mesmo
+            // chat, ex.: um agendamento, não entra na mensagem).
+            let tid = null, ev = "";
+            for (const l of bl.split("\n")) {
+              if (l.startsWith("event: ")) ev = l.slice(7).trim();
+              else if (l.startsWith("data: ")) {
+                try { const o = JSON.parse(l.slice(6)); if (o && o.taskId) tid = o.taskId; } catch {}
+              }
+            }
+            if (tid && streamChatTaskId && tid !== streamChatTaskId) continue;
+            const atual = streamChatAtual;
+            if (!atual) continue;
+            try { atual.enqueue(enc.encode(bl + "\n\n")); } catch {}
+            // "done" fecha a resposta atual (o SSE do chat fica aberto).
+            if (ev === "done") {
+              try { atual.close(); } catch {}
+              streamChatAtual = null; streamChatTaskId = null;
+            }
+          }
+        }
+      } catch {}
+      if (streamChatLeitor === leitor) { streamChatLeitor = null; streamChatId = null; }
+    })();
+  })();
+  return streamChatAbrindo;
+}
+
+// Envia a mensagem: garante o SSE único do chat aberto, manda o POST
+// (que só cria a tarefa) e devolve um stream com a resposta que chega
+// pelo SSE do chat — o bloco de envio lê dele como antes.
+async function enviarChat(tokenid, body, signal) {
+  const chatId = body.chatId || S.chatId;
+  if (chatId) await abrirStreamChat(chatId, tokenid);
   let controlador = null;
-  const resposta = {};
-  const stream = new ReadableStream({
-    start(c) { controlador = c; },
-    cancel() { if (flashAtual === resposta) flashAtual = null; }
-  });
+  const stream = new ReadableStream({ start(c) { controlador = c; } });
+  streamChatAtual = controlador;
   const aoAbortar = () => {
-    if (flashAtual === resposta) flashAtual = null;
-    if (controlador) { const c = controlador; controlador = null; c.error(new DOMException("Abortado", "AbortError")); }
+    if (streamChatAtual === controlador) { streamChatAtual = null; streamChatTaskId = null; }
+    if (controlador) { const c = controlador; controlador = null; try { c.error(new DOMException("Abortado", "AbortError")); } catch {} }
   };
   if (signal) {
-    if (signal.aborted) throw new DOMException("Abortado", "AbortError");
+    if (signal.aborted) { aoAbortar(); throw new DOMException("Abortado", "AbortError"); }
     signal.addEventListener("abort", aoAbortar, { once: true });
   }
-  const encerrar = () => { if (signal) signal.removeEventListener("abort", aoAbortar); };
-  resposta.chunk = (t) => { if (controlador) controlador.enqueue(enc.encode(t)); };
-  resposta.fim = () => { flashAtual = null; encerrar(); if (controlador) { const c = controlador; controlador = null; try { c.close(); } catch {} } };
-  resposta.erroServidor = (texto) => {
-    flashAtual = null; encerrar();
-    if (controlador) {
-      const c = controlador; controlador = null;
-      c.enqueue(enc.encode("event: error\ndata: " + JSON.stringify({ erro: texto }) + "\n\n"));
-      try { c.close(); } catch {}
-    }
-  };
-  resposta.erroTransporte = () => {
-    flashAtual = null; encerrar();
-    if (controlador) { const c = controlador; controlador = null; c.error(new Error("Failed to fetch")); }
-  };
-  resposta.fechar = () => {
-    flashAtual = null; encerrar();
-    if (controlador) { const c = controlador; controlador = null; try { c.close(); } catch {} }
-  };
-  flashAtual = resposta;
-  try { ws.send(JSON.stringify({ tokenid, body })); }
-  catch (e) { flashAtual = null; encerrar(); throw e; }
+  const resp = await fetch(`${API}/api/ia/chat?tokenid=${encodeURIComponent(tokenid)}`, {
+    method: "POST", headers: JSON_H,
+    body: JSON.stringify({ ...body, streamChat: true }),
+    signal
+  });
+  if (!resp.ok) {
+    if (signal) signal.removeEventListener("abort", aoAbortar);
+    if (streamChatAtual === controlador) { streamChatAtual = null; streamChatTaskId = null; }
+    try { controlador.error(new Error("HTTP " + resp.status)); } catch {}
+    return { ok: false, status: resp.status, body: null, json: async () => { try { return await resp.json(); } catch { return { erro: "Erro " + resp.status }; } } };
+  }
+  let taskId = null;
+  try { const j = await resp.json(); if (j && j.taskId) taskId = j.taskId; } catch {}
+  streamChatTaskId = taskId;
+  if (signal) signal.removeEventListener("abort", aoAbortar);
   return { ok: true, status: 200, body: stream, json: async () => ({}) };
 }
+
+
 function lerCache() {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_CHAVE) || "null");
@@ -2628,9 +2522,7 @@ function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 ligar("btnMenu", abrirMenu);
 ligar("btnSuperFlash", alternarSuperFlash);
 aplicarSuperFlash();
-// Já estava ligado de antes: conecta o WebSocket em silêncio, para a
-// primeira mensagem ir instantânea também.
-if (superFlashAtivo() && typeof WebSocket !== "undefined") conectarFlash().catch(() => {});
+
 ligar("btnMenuConectores", abrirConectoresDoMenu);
 ligar("btnMenuConfig", abrirConfigDoMenu);
 ligar("btnVoltarConectores", fecharConectores);
