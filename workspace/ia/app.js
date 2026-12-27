@@ -669,12 +669,21 @@ async function abrirStreamChat(chatId, tokenid) {
             if (!bl.trim() || bl.startsWith(":")) continue;
             // Só repassa eventos da resposta atual (outra tarefa do mesmo
             // chat, ex.: um agendamento, não entra na mensagem).
-            let tid = null, ev = "";
+            let tid = null, ev = "", obj = null;
             for (const l of bl.split("\n")) {
               if (l.startsWith("event: ")) ev = l.slice(7).trim();
               else if (l.startsWith("data: ")) {
-                try { const o = JSON.parse(l.slice(6)); if (o && o.taskId) tid = o.taskId; } catch {}
+                try { obj = JSON.parse(l.slice(6)); if (obj && obj.taskId) tid = obj.taskId; } catch {}
               }
+            }
+            // Mensagem enviada por outro aparelho na mesma conta: aparece
+            // na tela na hora. A própria mensagem é ignorada (já está).
+            if (ev === "user") {
+              if ((!tid || tid !== streamChatTaskId) && obj && obj.text && S.chatId === streamChatId) {
+                addMensagem("user", obj.text);
+                cacheSalvarChatAtual();
+              }
+              continue;
             }
             if (tid && streamChatTaskId && tid !== streamChatTaskId) continue;
             const atual = streamChatAtual;
@@ -2127,6 +2136,9 @@ async function abrirChat(chatId, forcar) {
   // URL carrega de verdade, em paralelo com a lista do menu.
   if (chatId === S.chatId && S.messages.length && !forcar && !S.carregandoChat) { setHash(chatId); return; }
   S.chatId = chatId; S.localTitle = "";
+  // Abre o SSE único do chat para receber em tempo real (resposta da IA
+  // e mensagens de outros aparelhos na mesma conta), mesmo só olhando.
+  token().then(tk => { if (tk && S.chatId === chatId) abrirStreamChat(chatId, tk); }).catch(() => {});
   // Mantém na tela o que já tem em cache enquanto busca as mensagens
   // novas; só mostra o "carregando" se não houver nada salvo.
   const salvo = lerCache().chatsMsgs?.[chatId];
