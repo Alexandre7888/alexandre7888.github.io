@@ -609,6 +609,12 @@ function mostrarErroConfirm(texto) {
 // Abre na hora com o que já tem salvo e busca o novo da API em segundo
 // plano; quando a API responde, a tela passa a mostrar o dado novo.
 const CACHE_CHAVE = "kloewa_ia_cache_v1";
+// Super Flash: modo rápido da IA (resposta quase instantânea). Guardado
+// no aparelho, vale para todas as conversas até desligar.
+const SUPERFLASH_CHAVE = "kloewa_superflash";
+function superFlashAtivo() { try { return localStorage.getItem(SUPERFLASH_CHAVE) === "1"; } catch { return false; } }
+function aplicarSuperFlash() { const b = $("btnSuperFlash"); if (b) b.classList.toggle("ativo", superFlashAtivo()); }
+function alternarSuperFlash() { try { localStorage.setItem(SUPERFLASH_CHAVE, superFlashAtivo() ? "0" : "1"); } catch {} aplicarSuperFlash(); }
 function lerCache() {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_CHAVE) || "null");
@@ -2192,6 +2198,7 @@ async function enviarMensagem() {
   const body = {
     chatId: S.chatId || undefined,
     message: msg,
+    ...(superFlashAtivo() ? { superFlash: true } : {}),
     fileId: fileId || undefined,
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
     ...(window.__workspaceContext ? {
@@ -2395,6 +2402,8 @@ window.addEventListener("online", aoVoltarAFicarVisivel);
 function ligar(id, fn) { const e = $(id); if (e) e.onclick = fn; }
 
 ligar("btnMenu", abrirMenu);
+ligar("btnSuperFlash", alternarSuperFlash);
+aplicarSuperFlash();
 ligar("btnMenuConectores", abrirConectoresDoMenu);
 ligar("btnMenuConfig", abrirConfigDoMenu);
 ligar("btnVoltarConectores", fecharConectores);
