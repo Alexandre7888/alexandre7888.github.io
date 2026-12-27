@@ -65,6 +65,7 @@ const CONN_ICONES = {
   gmail: `<svg class="ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>`,
   agenda: `<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
   home: `<svg class="ico" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>`,
+  portos: `<svg class="ico" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M13 8l-3 4h2l-1 3 3-4h-2l1-3z"/></svg>`,
   padrao: `<svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>`
 };
 // Ícone do conector em SVG (nunca emoji): usado quando a API não devolve
@@ -108,6 +109,7 @@ function renderConectores(lista) {
     btn.onclick = async () => {
       if (c.nome === "youtube" && !c.ativo) { await ativarYoutube(btn, c); return; }
       if (["gmail", "agenda", "home"].includes(c.nome) && !c.ativo) { await ativarGoogle(btn, c); return; }
+      if (c.nome === "portos" && !c.ativo) { await ativarPortOS(btn, c); return; }
       btn.disabled = true;
       const antigo = btn.textContent;
       btn.textContent = "Salvando…";
@@ -306,6 +308,56 @@ async function carregarConectores() {
     if (er) { er.textContent = "Não consegui carregar os conectores: " + (e.message || "erro"); er.classList.remove("hidden"); }
     const tentar = $("btnConnTentar");
     if (tentar) tentar.classList.remove("hidden");
+  }
+}
+// Port OS (MCP): mesmo padrão do Google, mas o login é no Port OS
+// (OAuth 2.1 com PKCE). O state, o code_verifier e o client_id ficam
+// guardados até a volta, que cai aqui com ?code= e ?state=.
+const PORTOS_OAUTH_CHAVE = "kloewa_portos_oauth";
+async function ativarPortOS(btn, c) {
+  btn.disabled = true;
+  const antigo = btn.textContent;
+  btn.textContent = "Abrindo login…";
+  try {
+    const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+    const d = await apiGet("/api/ia/portos/oauth/url?state=" + encodeURIComponent(state));
+    if (!d || !d.ok || !d.url || !d.verifier || !d.clientId) throw new Error((d && d.erro) || "Não consegui abrir o login do Port OS.");
+    try { localStorage.setItem(PORTOS_OAUTH_CHAVE, JSON.stringify({ state, verifier: d.verifier, clientId: d.clientId })); } catch {}
+    location.href = d.url; // vai para o Port OS; volta com ?code=
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = antigo;
+    const er = $("connErro");
+    if (er) { er.textContent = "Não consegui ativar o " + (c.label || c.nome) + ": " + erroAmigavel(e); er.classList.remove("hidden"); }
+  }
+}
+async function concluirOAuthPortOS() {
+  const q = new URLSearchParams(location.search);
+  const code = q.get("code"), state = q.get("state"), erro = q.get("error");
+  if (!code && !erro) return;
+  let guardado = null;
+  try { guardado = JSON.parse(localStorage.getItem(PORTOS_OAUTH_CHAVE) || "null"); } catch {}
+  // Só é um login do Port OS se o state da volta for o que guardamos.
+  // Se não for, é a volta de outro login — não mexe na URL e deixa o
+  // outro handler cuidar.
+  if (!state || !guardado || !guardado.verifier || !guardado.clientId || state !== guardado.state) return;
+  try { localStorage.removeItem(PORTOS_OAUTH_CHAVE); } catch {}
+  // Limpa o código da URL (uso único) antes de qualquer coisa.
+  history.replaceState(null, "", location.pathname + (location.hash || ""));
+  if (erro) {
+    mostrarToast("Login do Port OS cancelado.", "erro");
+    return;
+  }
+  try {
+    const d = await apiPostComRetry("/api/ia/portos/oauth/code", { code, clientId: guardado.clientId, verifier: guardado.verifier, redirectUri: YT_OAUTH_REDIRECT });
+    if (!d || !d.ok) throw new Error((d && d.erro) || "Não consegui ativar o Port OS.");
+    carregarChats();
+    mostrarToast("Port OS ativado. O acesso se renova sozinho, sem pedir login de novo.", "sucesso");
+    const pg = $("paginaConectores");
+    if (pg && pg.classList.contains("hidden")) abrirConectores();
+    else carregarConectores();
+  } catch (e) {
+    mostrarToast("Não consegui ativar o Port OS: " + erroAmigavel(e), "erro");
   }
 }
 
@@ -2260,6 +2312,7 @@ onAuthStateChanged(auth, async u => {
   renderMensagens();
   carregarSugestoes();
   carregarChats(); carregarUso();
+  concluirOAuthPortOS();
   concluirOAuthGoogle();
   concluirOAuthYoutube();
   const h = chatIdDaUrl();
