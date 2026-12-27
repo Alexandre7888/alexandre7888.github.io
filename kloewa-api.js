@@ -53,10 +53,16 @@
         this.authId = o.authId || (typeof sdk.readSession === "function" ? sdk.readSession() : null) || null;
         this.assinatura = o.assinatura || (typeof sdk.readAssinatura === "function" ? sdk.readAssinatura() : null) || null;
         this.appToken = o.appToken || sdk.appToken || null;
+        // O client ID é público (não é segredo): o SDK guarda e o cliente
+        // manda junto em cada chamada, para a API saber qual app é.
+        this.clientId = o.clientId ||
+          (typeof sdk.readClientId === "function" ? sdk.readClientId() : null) ||
+          (typeof sdk.getSessao === "function" && sdk.getSessao() ? sdk.getSessao().clientId : null) || null;
       } else {
         this.authId = o.authId || null;
         this.assinatura = o.assinatura || null;
         this.appToken = o.appToken || null;
+        this.clientId = o.clientId || null;
       }
       this.clientToken = o.clientToken || null;
       this._ls = {};
@@ -68,7 +74,7 @@
       this._promessaConexao = null;
     }
 
-    get version() { return "1.0"; }
+    get version() { return "1.1"; }
     get sessaoId() { return this._sessaoId; }
     get conectado() { return this._conectado; }
 
@@ -88,10 +94,11 @@
     async _authParams(op) {
       const chave = this.assinatura || this.appToken || null;
       const clientToken = (op && op.clientToken) || this.clientToken || null;
-      if (!chave) return { clientToken: clientToken };
+      const clientId = (op && op.clientId) || this.clientId || null;
+      if (!chave) return { clientToken: clientToken, clientId: clientId };
       const ts = Math.floor(Date.now() / 1000);
       const sig = await _hmac(chave, this.authId + "|" + ts);
-      return { ts: ts, sig: sig, clientToken: clientToken };
+      return { ts: ts, sig: sig, clientToken: clientToken, clientId: clientId };
     }
 
     // Lê um SSE na mão (nunca EventSource: ele reconecta sozinho e
@@ -157,6 +164,7 @@
       if (p.ts !== undefined) q.set("ts", String(p.ts));
       if (p.sig) q.set("sig", p.sig);
       if (p.clientToken) q.set("clientToken", p.clientToken);
+      if (p.clientId) q.set("clientId", p.clientId);
       this._ligado = true;
       const ctrl = new AbortController();
       this._ctrl = ctrl;
@@ -239,6 +247,7 @@
       if (p.ts !== undefined) body.ts = p.ts;
       if (p.sig) body.sig = p.sig;
       if (p.clientToken) body.clientToken = p.clientToken;
+      if (p.clientId) body.clientId = p.clientId;
       if (this._sessaoId) body.sessaoId = this._sessaoId;
       body.message = mensagem;
       if (op.chatId) body.chatId = op.chatId;
@@ -294,6 +303,7 @@
       if (p.ts !== undefined) body.ts = p.ts;
       if (p.sig) body.sig = p.sig;
       if (p.clientToken) body.clientToken = p.clientToken;
+      if (p.clientId) body.clientId = p.clientId;
       if (this._sessaoId) body.sessaoId = this._sessaoId;
       const res = await fetch(this.base + "/api/workspace", {
         method: "POST",
