@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { exec, spawn } = require('child_process');
+const crypto = require('crypto');
 const { createRequire } = require('module');
 const readline = require('readline');
 
@@ -20,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.4';
+let VERSAO = '1.2.5';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -372,6 +373,52 @@ function executarTecla(cmd) {
   } catch (e) {
     return { ok: false, mensagem: 'Não consegui apertar a tecla: ' + (e && e.message ? e.message : e) };
   }
+}
+
+// Edita um arquivo LOCAL por linhas (mesma lógica da edição por linhas
+// do Workspace): trocar/inserir/apagar, de baixo para cima, para os
+// números das linhas não mudarem no meio do caminho. Não mexe nos
+// arquivos do próprio programa (sessão, trabalhador).
+function executarEditarArquivoLocal(steps) {
+  const caminho = String((steps && steps.caminho) || '').trim();
+  if (!caminho) return { ok: false, mensagem: 'Diz qual arquivo editar.' };
+  const resolvido = path.resolve(caminho);
+  if (resolvido === PASTA_CASA || resolvido.startsWith(PASTA_CASA + path.sep)) {
+    return { ok: false, mensagem: 'Não edito os arquivos do próprio programa.' };
+  }
+  let edicoes = steps.edicoes;
+  if (typeof edicoes === 'string') { try { edicoes = JSON.parse(edicoes); } catch { return { ok: false, mensagem: 'Edições inválidas.' }; } }
+  if (!Array.isArray(edicoes) || !edicoes.length) return { ok: false, mensagem: 'Diz as linhas que mudam no arquivo.' };
+  let txt;
+  try { txt = fs.readFileSync(resolvido, 'utf8'); } catch { return { ok: false, mensagem: 'Não achei o arquivo: ' + caminho }; }
+  if (txt.length > 200 * 1024) return { ok: false, mensagem: 'Arquivo muito grande para editar por linhas.' };
+  const linhas = txt.split('\n');
+  const norm = [];
+  for (const e of edicoes) {
+    const acao = String(e.acao || 'trocar').toLowerCase();
+    const de = Number(e.de);
+    const ate = e.ate == null ? de : Number(e.ate);
+    if (!['trocar', 'inserir', 'apagar'].includes(acao)) return { ok: false, mensagem: 'Ação inválida: ' + acao + '.' };
+    if (acao === 'inserir') {
+      if (!Number.isInteger(de) || de < 0 || de > linhas.length) return { ok: false, mensagem: 'Linha inválida para inserir: ' + e.de + '.' };
+    } else {
+      if (!Number.isInteger(de) || de < 1 || de > linhas.length) return { ok: false, mensagem: 'Linha inválida: ' + e.de + '.' };
+      if (!Number.isInteger(ate) || ate < de || ate > linhas.length) return { ok: false, mensagem: 'Linha final inválida: ' + e.ate + '.' };
+    }
+    if (acao !== 'apagar' && typeof e.novo !== 'string') return { ok: false, mensagem: 'Falta o novo conteúdo da edição.' };
+    norm.push({ acao, de, ate, novo: typeof e.novo === 'string' ? e.novo : '' });
+  }
+  norm.sort((a, b) => b.de - a.de);
+  for (const e of norm) {
+    const novas = e.novo ? e.novo.split('\n') : [];
+    if (e.acao === 'trocar') linhas.splice(e.de - 1, e.ate - e.de + 1, ...novas);
+    else if (e.acao === 'inserir') linhas.splice(e.de, 0, ...novas);
+    else linhas.splice(e.de - 1, e.ate - e.de + 1);
+  }
+  try { fs.writeFileSync(resolvido, linhas.join('\n'), 'utf8'); } catch (e) {
+    return { ok: false, mensagem: 'Não consegui salvar o arquivo: ' + (e && e.message ? e.message : e) };
+  }
+  return { ok: true, linhas: linhas.length, edicoes: norm.length, mensagem: 'Editado: ' + norm.length + (norm.length === 1 ? ' edição' : ' edições') + ' em ' + caminho + ' (' + linhas.length + ' linhas agora).' };
 }
 
 function executarType(cmd) {
@@ -773,6 +820,182 @@ async function manterWsComandos(estado) {
   }
 }
 
+// ---------- Rede de trabalhadores (segundo canal, geral) ----------
+// UM socket longo em /api/ndc/ws: o programa vira um trabalhador da
+// rede e recebe tarefas (editar arquivo, rodar comando, print, clique,
+// tecla). Envelope: { v, type, msg_id, task_id, ts, payload }.
+// O registro leva um worker_id persistente (não muda a cada reconexão)
+// e as capacidades; o servidor responde com register_ack e as tarefas
+// que ainda estavam com este trabalhador. Se o socket cair, o outro
+// canal (tela) e o polling continuam — nada se perde.
+const ARQ_TRABALHADOR = path.join(PASTA_CASA, 'trabalhador.json');
+const NDC_CAPACIDADES = ['editar_arquivo', 'rodar_comando', 'print', 'clique', 'tecla'];
+let wsNdc = null;
+let wsNdcBackoff = 1000;
+let wsNdcPingTimer = null;
+let filaNdc = Promise.resolve();
+let ndcConectado = false;
+let ndcJobsAtivos = 0;
+// Tarefas já vistas: uma tarefa que chegar duas vezes executa UMA vez
+// só; na segunda, devolve o resultado guardado.
+const tarefasNdcVistas = new Set();
+const tarefasNdcResultados = new Map();
+const tarefasNdcCanceladas = new Set();
+function marcarTarefaNdcVista(id) {
+  tarefasNdcVistas.add(id);
+  while (tarefasNdcVistas.size > 2000) {
+    const primeiro = tarefasNdcVistas.values().next().value;
+    tarefasNdcVistas.delete(primeiro);
+  }
+}
+
+function lerTrabalhadorId() {
+  const salvo = lerJson(ARQ_TRABALHADOR);
+  if (salvo && typeof salvo.worker_id === 'string' && salvo.worker_id.trim()) return salvo.worker_id;
+  const id = crypto.randomUUID();
+  try { salvarJson(ARQ_TRABALHADOR, { worker_id: id, criadoEm: Date.now() }); } catch {}
+  return id;
+}
+
+function enviarWsNdc(msg) {
+  if (wsNdc && wsNdc.readyState === 1) {
+    try { wsNdc.send(JSON.stringify(msg)); return true; } catch { return false; }
+  }
+  return false;
+}
+
+// Uma tarefa que chegou pela rede: aceita em até 5s, executa (com as
+// mesmas travas de sempre — pedirPermissao para rodar comando,
+// TIPOS_PERMITIDOS) e responde o resultado pelo socket.
+async function aoTarefaNdc(estado, tarefa) {
+  const taskId = tarefa && tarefa.task_id;
+  const p = tarefa && tarefa.payload;
+  if (!taskId || !p || typeof p !== 'object') return;
+  if (tarefasNdcVistas.has(taskId)) {
+    const guardado = tarefasNdcResultados.get(taskId);
+    if (guardado) enviarWsNdc({ v: 1, type: 'task_result', msg_id: crypto.randomUUID(), task_id: taskId, ts: Date.now(), payload: guardado });
+    return;
+  }
+  marcarTarefaNdcVista(taskId);
+  if (tarefasNdcCanceladas.has(taskId)) {
+    const cancelado = { status: 'cancelled', output: { mensagem: 'Tarefa cancelada.' }, duration_ms: 0 };
+    tarefasNdcResultados.set(taskId, cancelado);
+    enviarWsNdc({ v: 1, type: 'task_result', msg_id: crypto.randomUUID(), task_id: taskId, ts: Date.now(), payload: cancelado });
+    return;
+  }
+  const kind = String(p.kind || '');
+  const MAPA_TIPO = { editar_arquivo: 'run', rodar_comando: 'run', print: 'screenshot', clicar: 'click', tecla: 'tecla' };
+  const tipo = MAPA_TIPO[kind];
+  const inicio = Date.now();
+  const rejeitar = (motivo) => {
+    enviarWsNdc({ v: 1, type: 'task_reject', msg_id: crypto.randomUUID(), task_id: taskId, ts: Date.now(), payload: { reason: motivo } });
+  };
+  if (!tipo) { rejeitar('tipo desconhecido: ' + kind); return; }
+  if (!TIPOS_PERMITIDOS.has(tipo)) { rejeitar('desligado aqui no programa'); return; }
+  enviarWsNdc({ v: 1, type: 'task_accept', msg_id: crypto.randomUUID(), task_id: taskId, ts: Date.now(), payload: {} });
+  const steps = (p.steps && typeof p.steps === 'object') ? p.steps : {};
+  ndcJobsAtivos++;
+  let resultado;
+  try {
+    if (kind === 'editar_arquivo') resultado = executarEditarArquivoLocal(steps);
+    else if (kind === 'rodar_comando') {
+      if (!(await pedirPermissao(String(steps.comando || '')))) resultado = { ok: false, mensagem: 'A pessoa não autorizou este comando no computador.' };
+      else resultado = await executarRun({ comando: steps.comando });
+    }
+    else if (kind === 'print') resultado = await executarScreenshot();
+    else if (kind === 'clicar') resultado = executarClick({ x: steps.x, y: steps.y });
+    else if (kind === 'tecla') resultado = executarTecla({ tecla: steps.tecla, modificador: steps.modificador });
+    else resultado = { ok: false, mensagem: 'Tipo desconhecido: ' + kind };
+  } catch (e) {
+    resultado = { ok: false, mensagem: 'Falhou: ' + (e && e.message ? e.message : e) };
+  } finally {
+    ndcJobsAtivos = Math.max(0, ndcJobsAtivos - 1);
+  }
+  const saida = { status: resultado.ok ? 'ok' : 'error', output: {}, duration_ms: Date.now() - inicio };
+  if (typeof resultado.mensagem === 'string') saida.output.mensagem = resultado.mensagem;
+  if (typeof resultado.imagemBase64 === 'string') saida.output.imagemBase64 = resultado.imagemBase64;
+  if (typeof resultado.linhas === 'number') saida.output.linhas = resultado.linhas;
+  if (typeof resultado.edicoes === 'number') saida.output.edicoes = resultado.edicoes;
+  if (!resultado.ok) saida.error = resultado.mensagem || 'falhou';
+  tarefasNdcResultados.set(taskId, saida);
+  while (tarefasNdcResultados.size > 20) {
+    const primeiro = tarefasNdcResultados.keys().next().value;
+    tarefasNdcResultados.delete(primeiro);
+  }
+  avisarNaTela(() => console.log(c.azul('● ') + c.forte('rede') + ' ' + c.cinza(kind + ' ' + (resultado.ok ? 'feito' : 'falhou'))));
+  enviarWsNdc({ v: 1, type: 'task_result', msg_id: crypto.randomUUID(), task_id: taskId, ts: Date.now(), payload: saida });
+}
+
+// Mantém o socket da rede aberto, reconectando com backoff (1s→30s +
+// jitter) quando cai. Roda em segundo plano junto com o polling e com
+// o WebSocket de tela, no modo normal e no --fundo-daemon. Recebe o
+// estado (não a sessão), porque o login pode ser refeito e o estado
+// sempre tem a sessão atual.
+async function manterWsNdc(estado) {
+  if (typeof WebSocket === 'undefined') return;
+  while (true) {
+    let token;
+    try { token = await tokenValido(estado.sessao); } catch { await sleep(10000); continue; }
+    await new Promise((resolve) => {
+      let ws;
+      try {
+        ws = new WebSocket(WORKER.replace('https://', 'wss://') + '/api/ndc/ws?tokenid=' + encodeURIComponent(token));
+      } catch { resolve(); return; }
+      wsNdc = ws;
+      ws.onopen = () => {
+        wsNdcBackoff = 1000; // conectou: zera o backoff
+        try { clearInterval(wsNdcPingTimer); } catch {}
+        wsNdcPingTimer = setInterval(() => {
+          enviarWsNdc({ v: 1, type: 'heartbeat', msg_id: crypto.randomUUID(), ts: Date.now(), payload: { worker_id: lerTrabalhadorId(), active_jobs: ndcJobsAtivos } });
+        }, 10000);
+        enviarWsNdc({ v: 1, type: 'register', msg_id: crypto.randomUUID(), ts: Date.now(), payload: {
+          worker_id: lerTrabalhadorId(), hostname: os.hostname(), os: process.platform, arch: process.arch,
+          cli_version: VERSAO, capabilities: NDC_CAPACIDADES, max_concurrency: 1
+        } });
+      };
+      ws.onmessage = (ev) => {
+        let m;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.type === 'pong' || m.type === 'heartbeat_ack') return;
+        if (m.type === 'register_ack') {
+          if (!ndcConectado) {
+            ndcConectado = true;
+            avisarNaTela(() => console.log(c.verde('✔ ') + 'Conectado à rede.'));
+          }
+          const resume = (m.payload && Array.isArray(m.payload.resume)) ? m.payload.resume : [];
+          for (const r of resume) {
+            filaNdc = filaNdc.then(() => aoTarefaNdc(estado, { task_id: r.task_id, payload: r.payload })).catch(() => {});
+          }
+          return;
+        }
+        if (m.type === 'task_assign' && m.task_id && m.payload) {
+          filaNdc = filaNdc.then(() => aoTarefaNdc(estado, { task_id: m.task_id, payload: m.payload })).catch(() => {});
+          return;
+        }
+        if (m.type === 'task_cancel' && m.task_id) {
+          tarefasNdcCanceladas.add(m.task_id);
+          return;
+        }
+        if (m.type === 'error') {
+          avisarNaTela(() => aviso('A rede respondeu com erro.'));
+          return;
+        }
+      };
+      const fechar = () => {
+        try { clearInterval(wsNdcPingTimer); } catch {}
+        ndcConectado = false;
+        if (wsNdc === ws) wsNdc = null;
+        resolve();
+      };
+      ws.onclose = fechar;
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    });
+    const espera = Math.min(30000, wsNdcBackoff) + Math.floor(Math.random() * 1000);
+    await sleep(espera);
+    wsNdcBackoff = Math.min(wsNdcBackoff * 2, 30000);
+  }
+}
+
 async function conversar(sessao, mensagem) {
   if (typeof WebSocket === 'undefined') {
     aviso('Para conversar pelo terminal, instale o Node.js 22 ou mais novo.');
@@ -1103,6 +1326,8 @@ async function main() {
   } else {
     // WebSocket dos comandos em segundo plano (o polling é o fallback).
     manterWsComandos(estado).catch(() => {});
+    // Rede de trabalhadores (segundo canal, geral).
+    manterWsNdc(estado).catch(() => {});
     await ouvirComandos(estado);
   }
 }
@@ -1156,6 +1381,8 @@ async function mainFundoDaemon() {
   console.log('Kloewa Code IA em segundo plano (pid ' + process.pid + ').');
   // WebSocket dos comandos em segundo plano (o polling é o fallback).
   manterWsComandos(estado).catch(() => {});
+  // Rede de trabalhadores (segundo canal, geral).
+  manterWsNdc(estado).catch(() => {});
   await ouvirComandos(estado);
 }
 
@@ -1170,4 +1397,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { filtrarBlocos, encurtar, trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, FUNCOES, WORKER, PAGINA_CONTA };
+module.exports = { filtrarBlocos, encurtar, trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, executarEditarArquivoLocal, lerTrabalhadorId, manterWsNdc, aoTarefaNdc, NDC_CAPACIDADES, FUNCOES, WORKER, PAGINA_CONTA };
