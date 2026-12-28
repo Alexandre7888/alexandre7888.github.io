@@ -1791,15 +1791,16 @@ function cardArquivo(tipo, payload) {
     return card;
   }
 
+  const ehZip = /\.zip$/i.test(String(payload.name || ""));
   const head = el("div", "ia-embed-head");
   head.appendChild(el("span", "ia-embed-icone", tipo === "HTML" ? "🌐" : tipo === "FILE" ? "📄" : "💻"));
   const info = el("div", "ia-embed-info");
   info.appendChild(el("span", "ia-embed-nome", payload.name || "arquivo"));
-  info.appendChild(el("span", "ia-embed-tipo", tipo === "HTML" ? "Página HTML" : tipo === "FILE" ? "Arquivo salvo" : "Código salvo"));
+  info.appendChild(el("span", "ia-embed-tipo", tipo === "HTML" ? "Página HTML" : ehZip ? "Arquivo ZIP" : tipo === "FILE" ? "Arquivo salvo" : "Código salvo"));
   head.appendChild(info);
   card.appendChild(head);
 
-  const rotulo = tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : "Baixar";
+  const rotulo = tipo === "HTML" ? "Ver página" : tipo === "CODE" ? "Ver código" : ehZip ? "Baixar ZIP" : "Baixar";
   const btn = el("button", "ia-embed-abrir", rotulo);
   btn.type = "button";
   btn.onclick = async () => {
