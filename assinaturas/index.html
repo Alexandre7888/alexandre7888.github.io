@@ -110,6 +110,20 @@
       font-weight: 700;
       text-transform: uppercase;
     }
+    .plano.atual { border-color: var(--success); }
+    .plano-pago {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #6ee7a0;
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-top: 10px;
+    }
 
     .spinner {
       width: 24px;
@@ -284,7 +298,8 @@
         if (!j.success || !Array.isArray(j.planos) || !j.planos.length) {
           throw new Error('Não foi possível carregar os planos.');
         }
-        renderizarPlanos(j.planos);
+        const planosPagos = await buscarPlanosPagos(j.planos);
+        renderizarPlanos(j.planos, planosPagos);
       } catch (e) {
         conteudoEl.innerHTML = '';
         const vazio = el('div', 'empty-state', 'Não consegui carregar os planos. Tente de novo.');
@@ -294,13 +309,56 @@
       }
     }
 
-    function renderizarPlanos(planos) {
+    // Verifica se o usuário já tem uma assinatura paga/ativa deste plano.
+    // A lista de assinaturas não traz o id do plano, então o cruzamento é
+    // pelo preço + intervalo (+ moeda), com o nome como reforço.
+    // Assinatura pendente, cancelada ou reembolsada não conta como paga.
+    function planoJaPago(plano, assinaturas) {
+      if (!Array.isArray(assinaturas)) return false;
+      const preco = Number(plano.preco) || 0;
+      const intervalo = String(plano.intervalo || '');
+      const moeda = String(plano.moeda || 'brl').toLowerCase();
+      const nome = String(plano.nome || '').toLowerCase();
+      return assinaturas.some((a) => {
+        if (!a || (!a.paid && !a.active) || a.canceled || a.reembolsado) return false;
+        const mesmoValor = Number(a.valor) === preco
+          && String(a.intervalo || '') === intervalo
+          && String(a.moeda || 'brl').toLowerCase() === moeda;
+        const mesmoNome = !!nome && String(a.nome || '').toLowerCase().indexOf(nome) >= 0;
+        return mesmoValor || mesmoNome;
+      });
+    }
+
+    // Busca as assinaturas do usuário e devolve os ids dos planos já pagos.
+    // Só roda para quem está autenticado e nunca quebra a página: qualquer
+    // falha (rede, token) devolve um conjunto vazio e os planos seguem normais.
+    async function buscarPlanosPagos(planos) {
+      const pagos = new Set();
+      try {
+        if (!auth.currentUser) return pagos;
+        const token = await obterToken(false);
+        const r = await fetch(BASE + '?api=list-subscriptions', {
+          headers: { 'Authorization': 'Bearer ' + token },
+          cache: 'no-store'
+        });
+        const j = await r.json();
+        if (!j.success || !Array.isArray(j.assinaturas)) return pagos;
+        planos.forEach((p) => { if (planoJaPago(p, j.assinaturas)) pagos.add(p.id); });
+      } catch (e) {
+        // Sem assinaturas: os planos continuam normais.
+      }
+      return pagos;
+    }
+
+    function renderizarPlanos(planos, planosPagos) {
       conteudoEl.innerHTML = '';
       const lista = el('div', 'planos');
       planos.forEach((p) => {
-        const card = el('div', 'plano' + (p.destaque ? ' destaque' : ''));
+        const pago = !!(planosPagos && planosPagos.has(p.id));
+        const card = el('div', 'plano' + (p.destaque ? ' destaque' : '') + (pago ? ' atual' : ''));
         if (p.destaque) card.appendChild(el('span', 'plano-selo', p.destaque));
         card.appendChild(el('div', 'plano-nome', p.nome));
+        if (pago) card.appendChild(el('span', 'plano-pago', '✓ Plano já pago'));
         const preco = el('div', 'plano-preco', formatarValor(p.preco, p.moeda));
         preco.appendChild(el('small', '', ' / ' + rotuloPeriodo(p.intervalo)));
         card.appendChild(preco);
@@ -310,10 +368,17 @@
           inclui.appendChild(el('li', '', item));
         });
         card.appendChild(inclui);
-        const btn = el('button', 'btn btn-primary btn-block', 'Assinar ' + p.nome);
-        btn.type = 'button';
-        btn.addEventListener('click', () => assinarPlano(p, btn));
-        card.appendChild(btn);
+        if (pago) {
+          const btn = el('button', 'btn btn-outline btn-block', 'Plano atual');
+          btn.type = 'button';
+          btn.disabled = true;
+          card.appendChild(btn);
+        } else {
+          const btn = el('button', 'btn btn-primary btn-block', 'Assinar ' + p.nome);
+          btn.type = 'button';
+          btn.addEventListener('click', () => assinarPlano(p, btn));
+          card.appendChild(btn);
+        }
         lista.appendChild(card);
       });
       conteudoEl.appendChild(lista);

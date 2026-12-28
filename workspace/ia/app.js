@@ -2672,10 +2672,17 @@ function novoChat() {
   carregarSugestoes();
 }
 
+function formatarTokens(n) {
+  n = Number(n) || 0;
+  if (n >= 1000000) return (n / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi";
+  if (n >= 1000) return (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil";
+  return String(n);
+}
+
 async function carregarUso() {
   try {
     const d = await apiGet("/api/ia/usage");
-    const texto = `Uso hoje: ${d.usado}/${d.limite} (${d.restante} restantes)`;
+    const texto = `Tokens hoje: ${formatarTokens(d.usado)} de ${formatarTokens(d.limite)} por dia`;
     $("usageTxt").textContent = texto;
     cacheAtualizar({ uso: texto });
   } catch {}
