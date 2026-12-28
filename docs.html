@@ -208,6 +208,24 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 .theme-btn.active{background:var(--accent);color:#fff;box-shadow:0 0 12px var(--accent-glow)}
 .theme-btn.active svg{stroke:#fff}
 
+.abas{
+  display:flex;gap:8px;flex-wrap:wrap;
+  margin:4px 0 24px;
+}
+.aba-btn{
+  background:var(--surface-2);border:1px solid var(--border);
+  color:var(--text-2);border-radius:12px;
+  padding:10px 18px;font-size:.88rem;font-weight:600;cursor:pointer;
+  font-family:inherit;transition:.2s;
+}
+.aba-btn:hover{color:var(--text);border-color:var(--accent)}
+.aba-btn.active{
+  background:var(--accent);color:#fff;border-color:var(--accent);
+  box-shadow:0 4px 12px var(--accent-glow);
+}
+.secao{display:none}
+.secao.ativa{display:block}
+
 @media(max-width:600px){
   .container{padding:24px 18px;border-radius:18px}
   h1{font-size:1.3rem}
@@ -221,6 +239,15 @@ pre::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:4px}
 <div class="container">
 
   <h1>📚 Documentação API<span class="ver">v1.15</span></h1>
+  <p class="subtitle">SDK web · API backend · Code IA CLI</p>
+
+  <div class="abas">
+    <button class="aba-btn active" id="abaSdk" onclick="mostrarSecao('sdk')">SDK web</button>
+    <button class="aba-btn" id="abaApi" onclick="mostrarSecao('api')">API backend</button>
+    <button class="aba-btn" id="abaCli" onclick="mostrarSecao('cli')">Code IA CLI</button>
+  </div>
+
+  <section id="secao-sdk" class="secao ativa">
   <p class="subtitle">SDK oficial — autenticação, perfil e App Token</p>
 
   <div class="success">
@@ -758,6 +785,210 @@ $("btnCopy").addEventListener("click", async () =&gt; {
 &lt;/script&gt;</pre>
   <p>Com o SDK, o AuthID, a assinatura e o client ID vêm dele: <code>new KloewaAPI({ sdk, clientToken })</code> (o SDK guarda o clientId quando o login é feito com <code>op.clientId</code>). Métodos: <code>conectar()</code>, <code>chat(mensagem, {chatId, fileId, fileFolder, onProgress})</code>, <code>workspace(acao, params)</code>, <code>desconectar()</code>, <code>on(tipo, fn)</code> / <code>off(tipo, fn)</code> (tipos: <code>connected</code>, <code>iniciado</code>, <code>concluido</code>, <code>erro</code>, <code>desconectado</code>), <code>api.sessaoId</code>, <code>api.conectado</code> e <code>api.version</code> ("1.1").</p>
 
+
+  </section>
+
+  <section id="secao-api" class="secao">
+  <p class="subtitle">API de desenvolvedor — para o seu back-end falar com a IA e o Workspace do usuário</p>
+
+  <div class="note">
+    <strong>Base:</strong> <code>https://api.kloewa.ooguy.com</code> — todas as rotas começam com <code>/api/</code>. O segredo do cliente só existe no back-end: ele nunca vai no navegador nem no SDK.
+  </div>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    Como funciona
+  </h2>
+  <ul>
+    <li><strong>1.</strong> O usuário entra com o login (SDK web) e o aplicativo ganha um AuthID com os escopos que ele permitiu (<code>workspace</code> e <code>ia</code>).</li>
+    <li><strong>2.</strong> O back-end troca o client ID + client secret por um token de acesso de 1 hora (<code>POST /api/token</code>).</li>
+    <li><strong>3.</strong> Cada pedido leva o AuthID, a hora (<code>ts</code>, em segundos) e a assinatura (<code>sig</code>, HMAC-SHA256 com a chave da sessão), mais o token de acesso do client.</li>
+  </ul>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2v20M2 12h20"/></svg>
+    Escopos
+  </h2>
+  <ul>
+    <li><code>workspace</code> — ler e escrever arquivos do Workspace do usuário.</li>
+    <li><code>ia</code> — enviar mensagens pela IA (a mesma do chat normal).</li>
+  </ul>
+  <p>O perfil (nome, e-mail, foto) vem sempre junto, não é escopo. O formato na URL é <code>&amp;scope=workspace;ia</code> (separado por <code>;</code>). Só entram os escopos que o token do aplicativo permitir. Um usuário banido não consegue criar sessão, renovar, usar o perfil nem chamar o chat e o Workspace (responde 403).</p>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+    Rotas
+  </h2>
+  <ul>
+    <li><code>POST /api/criar</code> — cria um AuthID confirmado com o App Token (tudo na URL: token e scope).</li>
+    <li><code>GET /api/perfil</code> — perfil do usuário (tudo na URL: authId, ts, sig e token).</li>
+    <li><code>POST /api/refresh</code> — renova o AuthID (tudo na URL) e devolve um AuthID novo, com os mesmos escopos.</li>
+    <li><code>POST /api/revogar</code> — revoga a sessão (corpo JSON). Depois disso o AuthID não funciona mais.</li>
+    <li><code>POST /api/token</code> — troca clientId + clientSecret por um token de acesso de 1 hora (corpo JSON).</li>
+    <li><code>POST /api/chat</code> — manda uma mensagem para a IA (corpo JSON: authId, ts, sig, clientToken, message, chatId?). Precisa do escopo <code>ia</code>.</li>
+    <li><code>POST /api/workspace</code> — arquivos do Workspace (corpo JSON: acao <code>listar</code>, <code>ler</code>, <code>escrever</code>, <code>criar-pasta</code> ou <code>apagar</code>). Precisa do escopo <code>workspace</code>.</li>
+    <li><code>GET /api/sessao</code> — abre uma conexão ao vivo (SSE) e acompanha os pedidos por ela (tudo na URL: authId, ts, sig e clientToken).</li>
+  </ul>
+  <p>A raiz (<code>GET /</code>) responde a saúde da API (<code>{ok, nome: "Kloewa API", versao: "1.0"}</code>). A rota <code>/api/</code> também serve o visualizador de arquivos do Workspace (<code>?action=view</code> / <code>?action=stream</code>).</p>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    Sessão ao vivo (SSE)
+  </h2>
+  <p>Conecte uma vez e acompanhe os pedidos por uma única conexão, em vez de ficar perguntando se terminou.</p>
+  <ul>
+    <li>O primeiro evento é <code>connected</code> e traz o <code>sessaoId</code>.</li>
+    <li>Cada POST com esse <code>sessaoId</code> avisa na sessão: <code>iniciado</code> quando começa, <code>concluido</code> quando termina, <code>erro</code> se falhar.</li>
+    <li>A sessão é apagada quando o cliente desconecta ou depois de 1 hora.</li>
+  </ul>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    Exemplo — back-end em Node
+  </h2>
+  <p>Troca o client ID + client secret pelo token de acesso, assina o pedido e manda uma mensagem para a IA.</p>
+
+  <div class="exemplo-box">
+    <div class="box-header">
+      <h3>📋 api-backend.js — token, assinatura e chat</h3>
+      <button class="btn-copiar" onclick="copiarCodigo('codigoApi', this)">
+        <svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        Copiar código
+      </button>
+    </div>
+    <pre id="codigoApi">const crypto = require("crypto");
+const BASE = "https://api.kloewa.ooguy.com";
+
+// 1) Trocar clientId + clientSecret por um token de acesso (1 hora)
+const r = await fetch(BASE + "/api/token", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ clientId: "cli_...", clientSecret: "o-segredo-do-app" })
+});
+const { accessToken: clientToken } = await r.json();
+
+// 2) Assinar o pedido com a chave da sessão (HMAC-SHA256)
+//    A mensagem é: authId + "|" + ts (ts em segundos)
+const ts = Math.floor(Date.now() / 1000);
+const sig = crypto.createHmac("sha256", assinatura)
+  .update(authId + "|" + ts).digest("hex");
+
+// 3) Mandar uma mensagem para a IA (precisa do escopo "ia")
+const chat = await fetch(BASE + "/api/chat", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ authId, ts, sig, clientToken, message: "Oi!" })
+});
+console.log(await chat.text());</pre>
+  </div>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    Cliente JavaScript (kloewa-api.js)
+  </h2>
+  <p>O arquivo <code>kloewa-api.js</code> (na raiz do repositório, como o <code>sdk.js</code>) já faz a assinatura e a sessão sozinho. É só importar e usar:</p>
+
+  <div class="exemplo-box">
+    <div class="box-header">
+      <h3>📋 kloewa-api.js — conectar, chat e Workspace</h3>
+      <button class="btn-copiar" onclick="copiarCodigo('codigoApiJs', this)">
+        <svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        Copiar código
+      </button>
+    </div>
+    <pre id="codigoApiJs">import { KloewaAPI } from "https://api.kloewa.ooguy.com/kloewa-api.js";
+
+// Pode passar o SDK direto (ele lê authId e assinatura da sessão)
+const api = new KloewaAPI({ sdk });
+// Ou passar tudo na mão:
+// const api = new KloewaAPI({ base: "https://api.kloewa.ooguy.com", authId, assinatura, clientToken });
+
+api.on("connected", (d) =&gt; console.log("Sessão:", d.sessaoId));
+api.on("concluido", (d) =&gt; console.log("Terminou:", d.rota));
+api.on("erro", (d) =&gt; console.log("Falhou:", d.rota, d.erro));
+
+await api.conectar();
+
+// Chat (a resposta chega por streaming, texto por texto)
+const texto = await api.chat("Oi!", { onProgress: (t) =&gt; process.stdout.write(t) });
+
+// Workspace (listar, ler, escrever, criar-pasta, apagar)
+const lista = await api.workspace("listar", { pasta: "" });
+
+await api.desconectar();</pre>
+  </div>
+
+  <div class="warning">
+    <strong>⚠️ O segredo do cliente nunca vai no navegador.</strong> O client secret é credencial de back-end: ele só existe no servidor (variável de ambiente), nunca no SDK, nunca no <code>kloewa-api.js</code> e nunca num arquivo que o usuário baixa. Se ele vazar, gere um novo no painel do desenvolvedor.
+  </div>
+  </section>
+
+  <section id="secao-cli" class="secao">
+  <p class="subtitle">Code IA CLI — o terminal do seu computador conectado à IA</p>
+
+  <div class="note">
+    <strong>O que é:</strong> um programinha de terminal que liga o seu computador ao Kloewa Code IA. A IA manda comandos (print da tela, clique, escrever texto, rodar comando/build) e o CLI executa aqui, no seu computador.
+  </div>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    Baixar e rodar
+  </h2>
+  <ul>
+    <li><strong>Baixar:</strong> a pasta <code>kloewa-code/</code> no GitHub (<a href="https://github.com/Alexandre7888/alexandre7888.github.io/tree/main/kloewa-code" target="_blank" rel="noopener">github.com/Alexandre7888/alexandre7888.github.io/tree/main/kloewa-code</a>) — ou clone o repositório e pegue a pasta. Dentro dela estão <code>start.cmd</code>, <code>start.sh</code>, <code>cli.js</code>, <code>animacao.js</code> e a pasta <code>bibliotecas/</code>.</li>
+    <li><strong>Precisa de:</strong> Node.js 18 ou mais novo (<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>).</li>
+    <li><strong>Windows:</strong> clique duas vezes no <code>start.cmd</code>.</li>
+    <li><strong>Linux / Mac:</strong> primeira vez <code>chmod +x start.sh</code>, depois <code>./start.sh</code>.</li>
+    <li><strong>Ou direto:</strong> <code>node cli.js</code>.</li>
+  </ul>
+
+  <div class="success">
+    <strong>✨ Na primeira vez, o mascote aparece!</strong> Enquanto instala as bibliotecas, o terminal mostra a animação do mascote pulando (o bichinho azul). Quando terminar, ele some e o login aparece.
+  </div>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    Entrar (login pelo terminal)
+  </h2>
+  <p>O CLI cria um AuthID e mostra o <strong>QR Code dentro do terminal</strong> e o <strong>link destacado</strong> para entrar. É a mesma autenticação do SDK web:</p>
+  <ul>
+    <li><strong>Escanear o QR Code</strong> com o celular, ou</li>
+    <li><strong>Clicar no link</strong> (no terminal do Android ou no Windows, o link já aparece clicável) — ele abre a página de autenticação.</li>
+  </ul>
+  <p>Entre com o Google e o CLI fica conectado. A sessão fica guardada em <code>~/.kloewa-code/sessao.json</code> e ele renova sozinho quando expirar. Para sair: <code>Ctrl+C</code>.</p>
+
+  <div class="note">
+    <strong>🔑 Token do aplicativo.</strong> O CLI precisa do token do aplicativo para criar o AuthID. Crie o token no painel do desenvolvedor, autorizando o domínio <code>kloewa.ooguy.com</code>. O CLI lê o token de <code>KLOEWA_APP_TOKEN</code>, do arquivo <code>kloewa-code.json</code> (junto do CLI) ou de <code>~/.kloewa-code/config.json</code> — se não tiver em nenhum lugar, ele pergunta e salva.
+  </div>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+    Bibliotecas (pasta bibliotecas/)
+  </h2>
+  <p>O <code>start.cmd</code> / <code>start.sh</code> instala as bibliotecas na primeira vez. São estas:</p>
+  <ul>
+    <li><code>qrcode-terminal</code> (0.12.0) — mostra o QR Code dentro do terminal.</li>
+    <li><code>screenshot-desktop</code> (1.15.8) — tira o print da tela. No Windows e no Mac não precisa de mais nada. No Linux precisa do ImageMagick: <code>sudo apt install imagemagick</code>.</li>
+    <li><code>robotjs</code> (0.9.1) — move o mouse, clica e escreve na tela. Já vem com os arquivos prontos para Windows, Mac e Linux.</li>
+  </ul>
+
+  <h2>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2v20M2 12h20"/></svg>
+    O que o CLI faz
+  </h2>
+  <p>Depois de logado, o CLI fica perguntando ao servidor (a cada 5 segundos) se há comandos pendentes e executa cada um, mandando o resultado de volta:</p>
+  <ul>
+    <li><code>screenshot</code> — tira um print da tela e manda a imagem para a IA ver.</li>
+    <li><code>click</code> — move o mouse e clica na posição (x, y) que a IA mandar.</li>
+    <li><code>type</code> — escreve o texto que a IA mandar.</li>
+    <li><code>run</code> — roda um comando ou build no terminal (no máximo 2 minutos).</li>
+  </ul>
+
+  <div class="warning">
+    <strong>⚠️ O comando <code>run</code> roda na pasta onde o CLI foi aberto.</strong> Abra o CLI dentro da pasta do projeto (ou mande o comando com o caminho certo), senão o build roda no lugar errado. E lembre: o <code>start.cmd</code> e o <code>start.sh</code> rodam o MESMO <code>cli.js</code> — atualizar um só atualiza os dois.
+  </div>
+  </section>
+
 </div>
 
 <div class="theme-panel">
@@ -788,6 +1019,25 @@ document.getElementById("displayToken").textContent = APP_TOKEN;
 // ⭐ Injeta o token na URL do iframe
 const iframe = document.getElementById("testeIframe");
 iframe.src = TESTE_URL + "?token=" + encodeURIComponent(APP_TOKEN);
+
+function mostrarSecao(nome) {
+  var secoes = { sdk: "secao-sdk", api: "secao-api", cli: "secao-cli" };
+  var botoes = { sdk: "abaSdk", api: "abaApi", cli: "abaCli" };
+  if (!secoes[nome]) nome = "sdk";
+  Object.keys(secoes).forEach(function (k) {
+    var sec = document.getElementById(secoes[k]);
+    var btn = document.getElementById(botoes[k]);
+    if (sec) sec.classList.toggle("ativa", k === nome);
+    if (btn) btn.classList.toggle("active", k === nome);
+  });
+  try { history.replaceState(null, "", "#" + nome); } catch {}
+}
+
+// Abrir direto na aba do link (#sdk, #api ou #cli)
+(function () {
+  var h = (location.hash || "").replace("#", "");
+  if (h === "api" || h === "cli" || h === "sdk") mostrarSecao(h);
+})();
 
 function copiarCodigo(id, btn) {
   const el = document.getElementById(id);
