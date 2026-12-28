@@ -21,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.7';
+let VERSAO = '1.2.8';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -455,6 +455,50 @@ function executarLerArquivoLocal(steps) {
   return { ok: true, linhas: linhas.length, conteudo: numerado, mensagem: 'Lido: ' + caminho + ' (' + linhas.length + ' linhas).' };
 }
 
+// Cria um arquivo NOVO no computador com o conteúdo dado. Se o
+// arquivo já existir, não sobrescreve — para mudar o conteúdo é o
+// editar. Cria as pastas do caminho se não existirem.
+function executarCriarArquivoLocal(steps) {
+  const caminho = String((steps && steps.caminho) || '').trim();
+  if (!caminho) return { ok: false, mensagem: 'Diz o nome do arquivo para criar.' };
+  const conteudo = typeof steps.conteudo === 'string' ? steps.conteudo : '';
+  if (conteudo.length > 200 * 1024) return { ok: false, mensagem: 'Conteúdo muito grande para criar o arquivo.' };
+  const resolvido = path.resolve(caminho);
+  if (resolvido === PASTA_CASA || resolvido.startsWith(PASTA_CASA + path.sep)) {
+    return { ok: false, mensagem: 'Não crio arquivos dentro da pasta do próprio programa.' };
+  }
+  if (fs.existsSync(resolvido)) return { ok: false, mensagem: 'Já existe um arquivo com esse nome: ' + caminho + '. Para mudar o conteúdo dele, é editar.' };
+  try {
+    fs.mkdirSync(path.dirname(resolvido), { recursive: true });
+    fs.writeFileSync(resolvido, conteudo, 'utf8');
+  } catch (e) {
+    return { ok: false, mensagem: 'Não consegui criar o arquivo: ' + (e && e.message ? e.message : e) };
+  }
+  const total = conteudo ? conteudo.split('\n').length : 0;
+  return { ok: true, linhas: total, mensagem: 'Arquivo criado: ' + caminho + (total ? ' (' + total + ' linhas).' : '.') };
+}
+
+// Cria uma pasta no computador (vale para pasta dentro de pasta). Se
+// a pasta já existir, não é erro — devolve ok dizendo que já existe.
+function executarCriarPastaLocal(steps) {
+  const caminho = String((steps && steps.caminho) || '').trim();
+  if (!caminho) return { ok: false, mensagem: 'Diz o nome da pasta para criar.' };
+  const resolvido = path.resolve(caminho);
+  if (resolvido === PASTA_CASA || resolvido.startsWith(PASTA_CASA + path.sep)) {
+    return { ok: false, mensagem: 'Não crio pastas dentro da pasta do próprio programa.' };
+  }
+  if (fs.existsSync(resolvido)) {
+    if (!fs.statSync(resolvido).isDirectory()) return { ok: false, mensagem: 'Já existe um arquivo com esse nome: ' + caminho + '.' };
+    return { ok: true, mensagem: 'A pasta já existe: ' + caminho + '.' };
+  }
+  try {
+    fs.mkdirSync(resolvido, { recursive: true });
+  } catch (e) {
+    return { ok: false, mensagem: 'Não consegui criar a pasta: ' + (e && e.message ? e.message : e) };
+  }
+  return { ok: true, mensagem: 'Pasta criada: ' + caminho + '.' };
+}
+
 function executarType(cmd) {
   if (!robot) {
     return { ok: false, mensagem: 'robotjs não carregou. Escrever indisponível até ele instalar direito.' };
@@ -863,7 +907,7 @@ async function manterWsComandos(estado) {
 // que ainda estavam com este trabalhador. Se o socket cair, o outro
 // canal (tela) e o polling continuam — nada se perde.
 const ARQ_TRABALHADOR = path.join(PASTA_CASA, 'trabalhador.json');
-const NDC_CAPACIDADES = ['ler_arquivo', 'editar_arquivo', 'rodar_comando', 'print', 'clique', 'tecla'];
+const NDC_CAPACIDADES = ['ler_arquivo', 'editar_arquivo', 'criar_arquivo', 'criar_pasta', 'rodar_comando', 'print', 'clique', 'tecla'];
 let wsNdc = null;
 let wsNdcBackoff = 1000;
 let wsNdcPingTimer = null;
@@ -918,7 +962,7 @@ async function aoTarefaNdc(estado, tarefa) {
     return;
   }
   const kind = String(p.kind || '');
-  const MAPA_TIPO = { ler_arquivo: 'run', editar_arquivo: 'run', rodar_comando: 'run', print: 'screenshot', clicar: 'click', tecla: 'tecla' };
+  const MAPA_TIPO = { ler_arquivo: 'run', editar_arquivo: 'run', criar_arquivo: 'run', criar_pasta: 'run', rodar_comando: 'run', print: 'screenshot', clicar: 'click', tecla: 'tecla' };
   const tipo = MAPA_TIPO[kind];
   const inicio = Date.now();
   const rejeitar = (motivo) => {
@@ -933,6 +977,8 @@ async function aoTarefaNdc(estado, tarefa) {
   try {
     if (kind === 'ler_arquivo') resultado = executarLerArquivoLocal(steps);
     else if (kind === 'editar_arquivo') resultado = executarEditarArquivoLocal(steps);
+    else if (kind === 'criar_arquivo') resultado = executarCriarArquivoLocal(steps);
+    else if (kind === 'criar_pasta') resultado = executarCriarPastaLocal(steps);
     else if (kind === 'rodar_comando') {
       if (!(await pedirPermissao(String(steps.comando || '')))) resultado = { ok: false, mensagem: 'A pessoa não autorizou este comando no computador.' };
       else resultado = await executarRun({ comando: steps.comando });
@@ -1437,4 +1483,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { filtrarBlocos, encurtar, trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, executarEditarArquivoLocal, executarLerArquivoLocal, lerTrabalhadorId, manterWsNdc, aoTarefaNdc, NDC_CAPACIDADES, FUNCOES, WORKER, PAGINA_CONTA };
+module.exports = { filtrarBlocos, encurtar, trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, executarEditarArquivoLocal, executarLerArquivoLocal, executarCriarArquivoLocal, executarCriarPastaLocal, lerTrabalhadorId, manterWsNdc, aoTarefaNdc, NDC_CAPACIDADES, FUNCOES, WORKER, PAGINA_CONTA };
