@@ -349,12 +349,15 @@ function sairProjeto() {
   S.projetoNome = "";
   renderProjetoChip();
 }
-function renderProjetos(lista) {
+function renderProjetos(lista, limite) {
   const wrap = $("projetosLista");
   if (!wrap) return;
   wrap.textContent = "";
   const er = $("projErro");
   if (er) er.classList.add("hidden");
+  if (typeof limite === "number") {
+    wrap.appendChild(el("p", "modal-sub", lista.length + " de " + limite + " projetos" + (lista.length >= limite ? " — limite atingido. No Mensal e no Anual não tem limite." : "")));
+  }
   if (!lista.length) {
     wrap.appendChild(el("p", "modal-sub", "Nenhum projeto ainda. Crie um acima ou peça para a IA criar um no chat."));
     return;
@@ -381,7 +384,7 @@ async function carregarProjetos() {
   wrap.appendChild(el("p", "modal-sub", "Carregando projetos…"));
   try {
     const d = await apiGet("/api/ia/projetos");
-    renderProjetos(d.projetos || []);
+    renderProjetos(d.projetos || [], d.limiteProjetos);
   } catch (e) {
     wrap.textContent = "";
     const er = $("projErro");
