@@ -21,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.8';
+let VERSAO = '1.2.9';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -621,7 +621,6 @@ let filaMensagens = [];
 let digitando = false;
 let pausarSaida = false;
 let textoPausado = '';
-let pararRostoAtual = null;
 let processandoLinha = false;
 
 const AJUDA = [
@@ -1089,58 +1088,33 @@ async function conversar(sessao, mensagem) {
   let resto = '', escreveu = false;
   const pararGirador = () => { if (spin) { spin.parar(); spin = null; } };
 
-  // Rosto do mascote: aparece quando a IA começa a falar (olho aberto,
-  // boca mexendo) e descansa de olho fechado quando ela termina.
-  let rostoTimer = null, bocaAberta = false, deslocamento = 0, colunaAtual = 0;
+  // Rosto do mascote: desenha UMA vez, quando a IA começa a falar, e
+  // nunca mais mexe nele enquanto a resposta rola. Redesenhar a carinha
+  // com matemática de cursor quebrava o texto em terminal estreito (o
+  // rosto aparecia em pedaços por cima da resposta). O "falando" continua
+  // visível pelo girador/status de uma linha só. O rosto tem 32 colunas
+  // de largura: em terminal mais estreito que isso, nem desenha.
   const colunas = process.stdout.columns || 80;
-  const rostoAtivo = COM_COR && process.stdout.isTTY;
-  function acompanharTexto(t) {
-    for (const ch of t) {
-      if (ch === '\n') { deslocamento++; colunaAtual = 0; }
-      else {
-        colunaAtual++;
-        if (colunaAtual >= colunas) { deslocamento++; colunaAtual = 0; }
-      }
-    }
-  }
-  function redesenharRosto(olhosAbertos, boca) {
-    if (!rostoAtivo || deslocamento > 25) return;
-    // Salva o cursor e restaura no fim: a boca pode mexer enquanto
-    // ele digita, sem apagar o que ele está escrevendo na linha de baixo.
-    process.stdout.write('\x1b[s');
-    process.stdout.write('\r\x1b[' + deslocamento + 'A');
-    process.stdout.write(animacao.desenharRosto(olhosAbertos, boca) + '\n');
-    const descer = deslocamento - animacao.ALTURA_ROSTO;
-    if (descer > 0) process.stdout.write('\x1b[' + descer + 'B');
-    if (colunaAtual > 0) process.stdout.write('\x1b[' + colunaAtual + 'C');
-    process.stdout.write('\x1b[u');
-  }
-  function pararRosto() {
-    if (rostoTimer) { clearInterval(rostoTimer); rostoTimer = null; }
-    pararRostoAtual = null;
-  }
-  pararRostoAtual = pararRosto;
+  const rostoAtivo = COM_COR && process.stdout.isTTY && colunas >= 34;
+  let rostoMostrado = false;
 
   const pedidos = [], baixar = [];
   const filtro = filtrarBlocos((t) => {
     if (!t || (!escreveu && !t.trim())) return;
     pararGirador();
     if (!escreveu) {
-      if (rostoAtivo && !pausarSaida) {
-        // a IA começa a falar: mostra o rosto (olho aberto, boca mexendo)
-        process.stdout.write('\n' + animacao.desenharRosto(true, true) + '\n');
-        deslocamento = animacao.ALTURA_ROSTO; colunaAtual = 0;
-        rostoTimer = setInterval(() => { bocaAberta = !bocaAberta; redesenharRosto(true, bocaAberta); }, 500);
+      if (rostoAtivo && !pausarSaida && !rostoMostrado) {
+        // a IA começa a falar: mostra o rosto uma única vez (olho aberto)
+        process.stdout.write('\n' + animacao.desenharRosto(true, false) + '\n');
+        rostoMostrado = true;
       } else {
         escreverResposta('\n');
       }
       escreverResposta(c.rosa('◆ '));
       escreveu = true;
-      acompanharTexto('◆ ');
     }
     const limpo = t.replace(/\x1b/g, '');
     escreverResposta(limpo);
-    acompanharTexto(limpo);
   }, (tipo, corpo) => {
     let d;
     try { d = JSON.parse(corpo); } catch { return; }
@@ -1186,12 +1160,9 @@ async function conversar(sessao, mensagem) {
       terminado = true;
       clearTimeout(vigia);
       pararGirador();
-      pararRosto();
       // mostra o que ficou acumulado enquanto ele digitava
       pausarSaida = false;
       descarregarPausa();
-      // a IA terminou de falar: o mascote descansa de olho fechado
-      if (rostoAtivo && escreveu) redesenharRosto(false, false);
       if (falha) erro(falha);
       try { ws.close(); } catch {}
       resolve();
@@ -1200,7 +1171,7 @@ async function conversar(sessao, mensagem) {
     vigiar();
     ws.onopen = () => ws.send(JSON.stringify({
       tokenid,
-      body: { message: mensagem, ...(chatId ? { chatId } : {}), telaCompartilhada: TIPOS_PERMITIDOS.has('click') }
+      body: { message: mensagem, origem: "cli", ...(chatId ? { chatId } : {}), telaCompartilhada: TIPOS_PERMITIDOS.has('click') }
     }));
     ws.onmessage = (ev) => {
       vigiar();
@@ -1225,7 +1196,6 @@ async function conversar(sessao, mensagem) {
   conversando = false;
   digitando = false;
   pausarSaida = false;
-  pararRostoAtual = null;
   if (liberou) await conversar(sessao, 'Permissão liberada. Pode continuar.');
 }
 
@@ -1368,9 +1338,9 @@ async function main() {
     });
     rl.input.on('keypress', () => {
       // Começou a digitar enquanto a IA fala: para o girador e a
-      // resposta acumula num buffer até ele enviar a mensagem. A boca
-      // continua mexendo — o redesenho do rosto salva e restaura o
-      // cursor, então não apaga o que ele está escrevendo.
+      // resposta acumula num buffer até ele enviar a mensagem. O rosto
+      // do mascote não se mexe enquanto a resposta rola, então nada
+      // apaga o que ele está escrevendo.
       if (!conversando || digitando) return;
       digitando = true;
       pausarSaida = true;
