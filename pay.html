@@ -117,6 +117,21 @@
     .badge-warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
     .badge-gray { background: rgba(143, 160, 189, 0.15); color: var(--text-2); }
     .badge-danger { background: rgba(239, 68, 68, 0.15); color: #ff8a8a; }
+    .card-selos { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .trava {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: rgba(34, 197, 94, 0.15);
+      color: #6ee7a0;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .trava svg { width: 12px; height: 12px; }
 
     .card-info {
       display: grid;
@@ -463,6 +478,14 @@
       return e;
     }
 
+    // Cadeado da assinatura paga/travada (SVG, nunca emoji)
+    const SVG_CADEADO = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    function criarTrava() {
+      const t = el('span', 'trava');
+      t.innerHTML = SVG_CADEADO + '<span>Assinatura ativa</span>';
+      return t;
+    }
+
     function mostrarEstadoVazio(mensagem) {
       contentEl.innerHTML = '';
       contentEl.appendChild(el('div', 'empty-state', mensagem));
@@ -492,7 +515,7 @@
         return Object.assign(base, { classe: 'badge-warning', texto: 'Cancelamento agendado', reativar: true });
       }
       if (a.failed === true) {
-        // Cobrança recusada: se já houve assinatura no Stripe pode cancelar
+        // Cobrança recusada: se já houve assinatura paga pode cancelar
         return Object.assign(base, { classe: 'badge-danger', texto: 'Pagamento recusado', cancelar: a.status === 'past_due' });
       }
       if (a.active === true) {
@@ -500,13 +523,14 @@
           classe: 'badge-active',
           texto: a.status === 'trialing' ? 'Período de teste' : 'Ativa',
           cancelar: true,
-          reembolsar: true
+          reembolsar: true,
+          travada: (a.travada === true || a.paid === true)
         });
       }
       if (a.paid === true) {
-        return Object.assign(base, { classe: 'badge-active', texto: 'Paga', reembolsar: true });
+        return Object.assign(base, { classe: 'badge-active', texto: 'Paga', reembolsar: true, travada: (a.travada === true || a.paid === true) });
       }
-      // Pendente: só dá para cancelar aqui se ainda não existe cobrança no Stripe
+      // Pendente: só dá para cancelar aqui se ainda não existe cobrança
       return Object.assign(base, { naoPaga: true, cancelar: a.status === 'aguardando_pagamento' });
     }
 
@@ -567,7 +591,10 @@
 
       const header = el('div', 'card-header');
       header.appendChild(el('div', 'card-title', a.nome || 'Assinatura'));
-      header.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      const selos = el('div', 'card-selos');
+      selos.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      if (est.travada) selos.appendChild(criarTrava());
+      header.appendChild(selos);
       card.appendChild(header);
 
       if (a.descricao) card.appendChild(el('div', 'card-desc', a.descricao));
@@ -688,11 +715,14 @@
       // Cabeçalho
       const head = el('div', 'manage-head');
       head.appendChild(el('h3', '', a.nome || 'Assinatura'));
-      head.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      const selos = el('div', 'card-selos');
+      selos.appendChild(el('span', `badge ${est.classe}`, est.texto));
+      if (est.travada) selos.appendChild(criarTrava());
+      head.appendChild(selos);
       manageBox.appendChild(head);
       manageBox.appendChild(el('div', 'manage-sub', a.descricao || ' '));
 
-      // Valor completo cobrado por período (automático, vindo do Stripe)
+      // Valor completo cobrado por período (automático)
       const total = el('div', 'manage-total');
       total.appendChild(el('small', '', `Valor completo por ${rotuloIntervalo(a.intervalo)}`));
       const valor = el('div', 'valor', formatarValor(a.valor_cobrado, a.moeda));
