@@ -935,15 +935,22 @@ await api.desconectar();</pre>
     Baixar e rodar
   </h2>
   <ul>
-    <li><strong>Baixar:</strong> a pasta <code>kloewa-code/</code> no GitHub (<a href="https://github.com/Alexandre7888/alexandre7888.github.io/tree/main/kloewa-code" target="_blank" rel="noopener">github.com/Alexandre7888/alexandre7888.github.io/tree/main/kloewa-code</a>) — ou clone o repositório e pegue a pasta. Dentro dela estão <code>start.cmd</code>, <code>start.sh</code>, <code>cli.js</code>, <code>animacao.js</code> e a pasta <code>bibliotecas/</code>.</li>
+    <li><strong>Baixar:</strong> a pasta <code>kloewa-code/</code> no GitHub (<a href="https://github.com/Alexandre7888/alexandre7888.github.io/tree/main/kloewa-code" target="_blank" rel="noopener">github.com/Alexandre7888/alexandre7888.github.io/tree/main/kloewa-code</a>) — ou clone o repositório e pegue a pasta.</li>
     <li><strong>Precisa de:</strong> Node.js 18 ou mais novo (<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>).</li>
     <li><strong>Windows:</strong> clique duas vezes no <code>start.cmd</code>.</li>
     <li><strong>Linux / Mac:</strong> primeira vez <code>chmod +x start.sh</code>, depois <code>./start.sh</code>.</li>
     <li><strong>Ou direto:</strong> <code>node cli.js</code>.</li>
   </ul>
 
+  <p><strong>Copiar o comando para rodar:</strong></p>
+  <pre><code id="cmdLinuxMac">chmod +x start.sh && ./start.sh</code></pre>
+  <button class="btn-copiar" onclick="copiarCodigo('cmdLinuxMac', this)">Copiar (Linux e Mac)</button>
+  <pre><code id="cmdWindows">start.cmd</code></pre>
+  <button class="btn-copiar" onclick="copiarCodigo('cmdWindows', this)">Copiar (Windows)</button>
+  <p>No Android (Termux) e em outros aplicativos de terminal, usa o comando do Linux e Mac.</p>
+
   <div class="success">
-    <strong>✨ Na primeira vez, o mascote aparece!</strong> Enquanto instala as bibliotecas, o terminal mostra a animação do mascote pulando (o bichinho azul). Quando terminar, ele some e o login aparece.
+    <strong>✨ Na primeira vez, o mascote aparece!</strong> Enquanto instala, o terminal mostra a animação do mascote pulando (o bichinho azul). Quando terminar, ele some e o login aparece.
   </div>
 
   <h2>
@@ -955,28 +962,17 @@ await api.desconectar();</pre>
     <li><strong>Escanear o QR Code</strong> com o celular, ou</li>
     <li><strong>Clicar no link</strong> (no terminal do Android ou no Windows, o link já aparece clicável) — ele abre a página de autenticação.</li>
   </ul>
-  <p>Entre com o Google e o CLI fica conectado. A sessão fica guardada em <code>~/.kloewa-code/sessao.json</code> e ele renova sozinho quando expirar. Para sair: <code>Ctrl+C</code>.</p>
+  <p>Entre com o Google e o CLI fica conectado. Ele renova sozinho quando precisar. Para sair: <code>Ctrl+C</code>.</p>
 
   <div class="note">
-    <strong>🔑 Token do aplicativo.</strong> O CLI precisa do token do aplicativo para criar o AuthID. Crie o token no painel do desenvolvedor, autorizando o domínio <code>kloewa.ooguy.com</code>. O CLI lê o token de <code>KLOEWA_APP_TOKEN</code>, do arquivo <code>kloewa-code.json</code> (junto do CLI) ou de <code>~/.kloewa-code/config.json</code> — se não tiver em nenhum lugar, ele pergunta e salva.
+    <strong>Código do aplicativo.</strong> O CLI precisa do código do aplicativo. Crie um no Kloewa e cole quando ele pedir.
   </div>
-
-  <h2>
-    <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-    Bibliotecas (pasta bibliotecas/)
-  </h2>
-  <p>O <code>start.cmd</code> / <code>start.sh</code> instala as bibliotecas na primeira vez. São estas:</p>
-  <ul>
-    <li><code>qrcode-terminal</code> (0.12.0) — mostra o QR Code dentro do terminal.</li>
-    <li><code>screenshot-desktop</code> (1.15.8) — tira o print da tela. No Windows e no Mac não precisa de mais nada. No Linux precisa do ImageMagick: <code>sudo apt install imagemagick</code>.</li>
-    <li><code>robotjs</code> (0.9.1) — move o mouse, clica e escreve na tela. Já vem com os arquivos prontos para Windows, Mac e Linux.</li>
-  </ul>
 
   <h2>
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2v20M2 12h20"/></svg>
     O que o CLI faz
   </h2>
-  <p>Depois de logado, o CLI fica perguntando ao servidor (a cada 5 segundos) se há comandos pendentes e executa cada um, mandando o resultado de volta:</p>
+  <p>Depois de logado, o CLI fica esperando os comandos da IA e executa cada um, mandando o resultado de volta:</p>
   <ul>
     <li><code>screenshot</code> — tira um print da tela e manda a imagem para a IA ver.</li>
     <li><code>click</code> — move o mouse e clica na posição (x, y) que a IA mandar.</li>

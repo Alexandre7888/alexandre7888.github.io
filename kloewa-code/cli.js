@@ -95,15 +95,15 @@ let screenshot = null; // print da tela (obrigatório para o comando screenshot)
 let robot = null; // mouse + teclado (opcional: se falhar, click/type devolvem erro)
 
 try { qrcode = requireBib('qrcode-terminal'); }
-catch (e) { console.log('Aviso: qrcode-terminal não carregou. Rode o start.cmd / start.sh de novo.'); }
+catch (e) { console.log('O QR Code não apareceu. Rode o start.cmd / start.sh de novo.'); }
 
 try { screenshot = requireBib('screenshot-desktop'); }
-catch (e) { console.log('Aviso: screenshot-desktop não carregou. O comando de print não vai funcionar.'); }
+catch (e) { console.log('O print da tela não vai funcionar agora.'); }
 
 try { robot = requireBib('robotjs'); }
 catch (e) {
   // Não trava o CLI: só os comandos de clique e de escrever ficam indisponíveis.
-  console.log('Aviso: robotjs não carregou. Clique e escrever não vão funcionar até ele instalar direito.');
+  console.log('Clicar e escrever na tela não vão funcionar agora.');
 }
 
 // A animação do mascote (o bichinho azul que pula)
@@ -172,13 +172,12 @@ async function lerAppToken() {
   if (casa && casa.appToken) return String(casa.appToken).trim();
 
   console.log('');
-  console.log('Falta o token do aplicativo (appToken) do Kloewa Code IA.');
-  console.log('Crie um no painel de desenvolvedor do Kloewa (criador de tokens).');
-  console.log('Ele precisa autorizar o domínio kloewa.ooguy.com.');
-  const token = await pergunta('Cole o token do aplicativo aqui: ');
-  if (!token) throw new Error('Sem o token do aplicativo não dá para entrar.');
+  console.log('Falta o código do aplicativo Kloewa Code IA.');
+  console.log('Crie um no Kloewa e cole aqui.');
+  const token = await pergunta('Cole o código do aplicativo aqui: ');
+  if (!token) throw new Error('Sem o código do aplicativo não dá para entrar.');
   salvarJson(ARQ_CONFIG, { appToken: token });
-  console.log('Token guardado em ' + ARQ_CONFIG);
+  console.log('Código guardado.');
   return token;
 }
 
@@ -205,7 +204,7 @@ async function garantirBibliotecas() {
     return; // já instalado
   }
 
-  console.log('Instalando as bibliotecas do Kloewa Code IA...');
+  console.log('Instalando o Kloewa Code IA...');
   console.log('(só na primeira vez; o mascote vai pular enquanto instala)');
   const parar = animacao.iniciar();
 
@@ -223,14 +222,10 @@ async function garantirBibliotecas() {
   parar(); // para o mascote e restaura o terminal
 
   if (!ok.ok) {
-    console.log('Não consegui instalar as bibliotecas:');
-    console.log(ok.saida.slice(-2000));
-    console.log('');
-    console.log('Tente rodar na mão, dentro da pasta bibliotecas/:');
-    console.log('  npm install');
-    throw new Error('Falha ao instalar as bibliotecas.');
+    console.log('Não consegui instalar. Tente rodar o start.cmd / start.sh de novo.');
+    throw new Error('Falha ao instalar.');
   }
-  console.log('Bibliotecas instaladas.');
+  console.log('Pronto.');
 }
 
 // ---------- Autenticação (igual ao SDK: sdk.js) ----------
@@ -368,7 +363,7 @@ async function fazerLogin(appToken) {
     // QR Code dentro do terminal (qrcode-terminal).
     qrcode.generate(url, { small: true });
   } else {
-    console.log('(o QR Code não apareceu porque o qrcode-terminal não carregou)');
+    console.log('(o QR Code não apareceu — use o link abaixo)');
   }
   console.log('');
   // O link destacado (o terminal deixa clicável). No Android (Termux)
@@ -414,7 +409,7 @@ async function garantirSessao(appToken) {
   if (st === 'confirmed') return sessao;
   if (st === 'expirado' && sessao.refreshId) {
     try {
-      console.log('Sessão expirada. Renovando...');
+      console.log('Renovando...');
       return await renovarSessao(appToken, sessao);
     } catch (e) {
       console.log('Não consegui renovar. Vou pedir para entrar de novo.');
@@ -603,10 +598,9 @@ async function main() {
     } catch (e) {
       if (e && e.message === 'nao-autorizado') {
         // O token não vale mais: tenta renovar, senão pede login de novo.
-        console.log('Sessão inválida. Tentando renovar...');
+        console.log('Tentando entrar de novo...');
         try {
           sessao = await renovarSessao(appToken, sessao);
-          console.log('Sessão renovada.');
         } catch {
           console.log('Preciso que você entre de novo.');
           apagarArquivo(ARQ_SESSAO);
