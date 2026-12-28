@@ -493,8 +493,8 @@
       cTk.appendChild(el('label', '', 'Tokens'));
       const inputTk = document.createElement('input');
       inputTk.type = 'number';
-      inputTk.min = '0';
-      inputTk.step = '1000';
+      inputTk.min = '1000';
+      inputTk.step = '1';
       inputTk.value = '0';
       inputTk.inputMode = 'numeric';
       cTk.appendChild(inputTk);
@@ -508,9 +508,11 @@
 
       const atualizarTotal = () => {
         const gb = Math.max(0, Math.floor(Number(inputGb.value) || 0));
-        let tokens = Math.max(0, Math.floor(Number(inputTk.value) || 0));
-        tokens = Math.floor(tokens / 1000) * 1000;
-        totalEl.textContent = 'Total: ' + formatarValor(totalExtras(gb, tokens), 'brl');
+        const tokens = Math.max(0, Math.floor(Number(inputTk.value) || 0));
+        const gratis = tokens % 1000;
+        let texto = 'Total: ' + formatarValor(totalExtras(gb, tokens), 'brl');
+        if (tokens >= 1000 && gratis > 0) texto += '  •  ' + formatarTokensNumero(gratis) + ' tokens grátis';
+        totalEl.textContent = texto;
       };
       inputGb.addEventListener('input', atualizarTotal);
       inputTk.addEventListener('input', atualizarTotal);
@@ -534,10 +536,13 @@
     async function comprarExtras(inputGb, inputTk, botao) {
       limparErro();
       const gb = Math.max(0, Math.floor(Number(inputGb.value) || 0));
-      let tokens = Math.max(0, Math.floor(Number(inputTk.value) || 0));
-      tokens = Math.floor(tokens / 1000) * 1000;
+      const tokens = Math.max(0, Math.floor(Number(inputTk.value) || 0));
       if (gb <= 0 && tokens <= 0) {
         mostrarErro('Escolha pelo menos 1 GB ou 1000 tokens.');
+        return;
+      }
+      if (tokens > 0 && tokens < 1000) {
+        mostrarErro('O mínimo é 1000 tokens.');
         return;
       }
       botao.disabled = true;
