@@ -512,9 +512,13 @@ async function executarComando(cmd) {
 // ---------- Falar com o Worker (comandos da IA) ----------
 
 // Busca os comandos pendentes (GET /api/code/comandos).
-async function buscarComandos(authId) {
+// O authId vai no Bearer e a assinatura HMAC (authId|ts, igual ao SDK)
+// vai nos headers — o authId sozinho não basta no Worker.
+async function buscarComandos(sessao) {
+  const chave = sessao.assinatura || appToken;
+  const a = assinaturaHmac(chave, '', sessao.authId);
   const { status, corpo } = await chamarWorker('/api/code/comandos', {
-    headers: { 'Authorization': 'Bearer ' + authId }
+    headers: { 'Authorization': 'Bearer ' + sessao.authId, 'X-Kloewa-Ts': String(a.ts), 'X-Kloewa-Sig': a.sig }
   });
   if (status === 401 || status === 403) throw new Error('nao-autorizado');
   if (status !== 200 || !corpo) return [];
@@ -525,13 +529,16 @@ async function buscarComandos(authId) {
 }
 
 // Manda o resultado de um comando (POST /api/code/comandos/<id>/resultado).
-async function enviarResultado(authId, id, resultado) {
+// Mesma assinatura HMAC do buscarComandos (authId|ts).
+async function enviarResultado(sessao, id, resultado) {
   const corpo = { ok: !!resultado.ok };
   if (resultado.imagemBase64) corpo.imagemBase64 = resultado.imagemBase64;
   if (resultado.mensagem) corpo.mensagem = resultado.mensagem;
+  const chave = sessao.assinatura || appToken;
+  const a = assinaturaHmac(chave, '', sessao.authId);
   const { status } = await chamarWorker('/api/code/comandos/' + encodeURIComponent(id) + '/resultado', {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + authId, 'Content-Type': 'application/json' },
+    headers: { 'Authorization': 'Bearer ' + sessao.authId, 'X-Kloewa-Ts': String(a.ts), 'X-Kloewa-Sig': a.sig, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo)
   });
   return status === 200;
@@ -581,14 +588,14 @@ async function main() {
 
   while (rodando) {
     try {
-      const comandos = await buscarComandos(sessao.authId);
+      const comandos = await buscarComandos(sessao);
       for (const cmd of comandos) {
         if (!cmd || !cmd.id || !cmd.tipo) continue;
         console.log('[' + new Date().toLocaleTimeString() + '] Comando: ' + cmd.tipo +
           (cmd.tipo === 'click' ? ' (' + cmd.x + ', ' + cmd.y + ')' : '') +
           (cmd.tipo === 'run' ? ' "' + String(cmd.comando || '').slice(0, 60) + '"' : ''));
         const resultado = await executarComando(cmd);
-        const enviado = await enviarResultado(sessao.authId, cmd.id, resultado);
+        const enviado = await enviarResultado(sessao, cmd.id, resultado);
         console.log('  -> ' + (resultado.ok ? 'feito' : 'falhou') +
           (enviado ? '' : ' (não consegui avisar o Worker)') +
           (resultado.mensagem && cmd.tipo !== 'screenshot' ? ': ' + String(resultado.mensagem).split('\n')[0].slice(0, 120) : ''));

@@ -80,6 +80,7 @@ const CONN_ICONES = {
   home: `<svg class="ico" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>`,
   portos: `<svg class="ico" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M13 8l-3 4h2l-1 3 3-4h-2l1-3z"/></svg>`,
   tuya: `<svg class="ico" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>`,
+  codeia: `<svg class="ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
   padrao: `<svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>`
 };
 // Ícone do conector em SVG (nunca emoji): usado quando a API não devolve
@@ -90,6 +91,11 @@ function iconeConector(nome) {
   d.innerHTML = CONN_ICONES[nome] || CONN_ICONES.padrao;
   return d;
 }
+// Compartilhamento de tela do Kloewa Code IA: guardado no aparelho.
+function telaCompartilhadaCodeIA() {
+  try { return localStorage.getItem("kloewa-codeia-tela") === "1"; } catch { return false; }
+}
+
 function renderConectores(lista) {
   const wrap = $("connLista");
   if (!wrap) return;
@@ -182,6 +188,22 @@ function renderConectores(lista) {
       };
       card.appendChild(toggle);
       card.appendChild(listaPerm);
+    }
+    // Kloewa Code IA: botão "Compartilhar a tela" — liga/desliga o
+    // compartilhamento da tela (guardado no aparelho). Ligado, a IA
+    // pode tirar prints e clicar/escrever na tela; desligado, ela
+    // avisa que está desligado.
+    if (c.nome === "codeia" && c.ativo) {
+      const ligado = telaCompartilhadaCodeIA();
+      const btnTela = el("button", "btn" + (ligado ? " pri" : ""), ligado ? "Compartilhar a tela: ligado ✓" : "Compartilhar a tela");
+      btnTela.onclick = () => {
+        const novo = !telaCompartilhadaCodeIA();
+        try { localStorage.setItem("kloewa-codeia-tela", novo ? "1" : "0"); } catch {}
+        btnTela.textContent = novo ? "Compartilhar a tela: ligado ✓" : "Compartilhar a tela";
+        btnTela.classList.toggle("pri", novo);
+        mostrarToast(novo ? "Compartilhamento de tela ligado. A IA já pode ver e clicar na sua tela." : "Compartilhamento de tela desligado.", "sucesso");
+      };
+      card.appendChild(btnTela);
     }
     wrap.appendChild(card);
   }
@@ -3201,6 +3223,7 @@ async function enviarMensagem() {
     message: msg,
     fileId: fileId || undefined,
     projetoId: S.projetoId || undefined,
+    telaCompartilhada: telaCompartilhadaCodeIA(),
     ...(editar && editar.id ? { editarId: editar.id } : {}),
     ...(editar && Number.isInteger(editar.indice) ? { editarIndice: editar.indice } : {}),
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
