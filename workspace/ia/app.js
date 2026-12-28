@@ -667,6 +667,171 @@ function fecharNotificacoes() {
   if (p) p.classList.add("hidden");
   document.body.classList.remove("pagina-aberta");
 }
+/* ---------- Artefato (link público #artefato=<id>) ---------- */
+function artefatoIdDaUrl() {
+  const h = location.hash.slice(1);
+  if (!h.startsWith("artefato=")) return null;
+  try { return decodeURIComponent(h.slice("artefato=".length)) || null; } catch { return null; }
+}
+let artefatoAtual = null; // { id, titulo, arquivos, expiraEm } do link aberto
+let artefatoUrls = []; // links dos arquivos (para apagar quando sair)
+function mostrarPaginaArtefato() {
+  const app = $("app"); if (app) app.classList.add("hidden");
+  const p = $("paginaArtefato"); if (p) p.classList.remove("hidden");
+  document.body.classList.add("pagina-aberta");
+}
+function fecharArtefato() {
+  const p = $("paginaArtefato");
+  if (!p || p.classList.contains("hidden")) return;
+  p.classList.add("hidden");
+  const app = $("app"); if (app) app.classList.remove("hidden");
+  document.body.classList.remove("pagina-aberta");
+  artefatoAtual = null;
+  artefatoUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
+  artefatoUrls = [];
+}
+function voltarParaChat() {
+  fecharArtefato();
+  if (!S.user) { location.replace(LOGIN_URL); return; }
+  location.hash = CHAT_PRINCIPAL_ID;
+}
+async function abrirArtefato(id) {
+  mostrarPaginaArtefato();
+  const carregando = $("artefatoCarregando"), erro = $("artefatoErro"), frame = $("artefatoFrame"), info = $("artefatoInfo");
+  if (carregando) carregando.classList.remove("hidden");
+  if (erro) erro.classList.add("hidden");
+  if (frame) { frame.classList.add("hidden"); frame.removeAttribute("srcdoc"); }
+  if (info) info.classList.add("hidden");
+  let d;
+  try {
+    const r = await fetch(API + "/api/artefato/" + encodeURIComponent(id));
+    d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.erro || ("Erro " + r.status));
+  } catch (e) {
+    if (carregando) carregando.classList.add("hidden");
+    if (erro) erro.classList.remove("hidden");
+    const t = $("artefatoErroTexto");
+    if (t) t.textContent = (e.message === "expirado") ? "Este link expirou. Peça para a IA gerar outro link." : "Não consegui abrir este artefato. O link pode estar errado ou o artefato foi apagado.";
+    return;
+  }
+  artefatoAtual = d;
+  const titulo = $("artefatoTitulo"); if (titulo) titulo.textContent = d.titulo || "Artefato";
+  const val = $("artefatoValidade");
+  if (val) val.textContent = d.expiraEm ? "Link válido até " + new Date(d.expiraEm).toLocaleDateString("pt-BR") : "";
+  const btnRenovar = $("btnRenovarArtefato");
+  if (btnRenovar) btnRenovar.classList.toggle("hidden", !S.user);
+  if (info) info.classList.remove("hidden");
+  renderizarArtefato(d);
+}
+function tipoPorExtensao(nome) {
+  const n = String(nome || "").toLowerCase();
+  if (n.endsWith(".html") || n.endsWith(".htm")) return "text/html";
+  if (n.endsWith(".css")) return "text/css";
+  if (n.endsWith(".js") || n.endsWith(".mjs")) return "text/javascript";
+  if (n.endsWith(".json")) return "application/json";
+  if (n.endsWith(".svg")) return "image/svg+xml";
+  if (n.endsWith(".png")) return "image/png";
+  if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+  if (n.endsWith(".gif")) return "image/gif";
+  if (n.endsWith(".webp")) return "image/webp";
+  return "text/plain";
+}
+// Monta o artefato para jogar: cada arquivo vira um link próprio e o
+// index.html passa a apontar para eles; CSS e JS que o index não chama
+// entram direto na página. O jogo roda isolado (não toca no chat).
+function renderizarArtefato(d) {
+  const arquivos = Array.isArray(d.arquivos) ? d.arquivos : [];
+  artefatoUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
+  artefatoUrls = [];
+  const porNome = {};
+  for (const a of arquivos) {
+    if (!a || !a.nome) continue;
+    const url = URL.createObjectURL(new Blob([String(a.conteudo || "")], { type: tipoPorExtensao(a.nome) }));
+    artefatoUrls.push(url);
+    porNome[String(a.nome).toLowerCase()] = url;
+    porNome[String(a.nome).split("/").pop().toLowerCase()] = url;
+  }
+  const indice = arquivos.find(a => a && /index\.html?$/i.test(a.nome));
+  let html = "";
+  if (indice) {
+    html = String(indice.conteudo || "");
+    html = html.replace(/(src|href)\s*=\s*(["'])([^"']+)\2/gi, (m, attr, q, alvo) => {
+      const base = String(alvo).split("/").pop().split("?")[0].split("#")[0].toLowerCase();
+      if (!base || /^(https?:|data:|blob:|#)/i.test(alvo)) return m;
+      const url = porNome[base];
+      return url ? attr + "=" + q + url + q : m;
+    });
+    const usado = (nome) => { const u = porNome[String(nome).toLowerCase()]; return u ? html.includes(u) : false; };
+    const cssExtra = arquivos.filter(a => /\.css$/i.test(a.nome) && !usado(a.nome)).map(a => String(a.conteudo || "").replace(/<\/style/gi, "<\\/style")).join("\n");
+    const jsExtra = arquivos.filter(a => /\.(js|mjs)$/i.test(a.nome) && !usado(a.nome)).map(a => String(a.conteudo || "").replace(/<\/script/gi, "<\\/script")).join("\n");
+    if (cssExtra) html = html.includes("</head>") ? html.replace("</head>", "<style>\n" + cssExtra + "\n</style>\n</head>") : "<style>\n" + cssExtra + "\n</style>\n" + html;
+    if (jsExtra) html = html.includes("</body>") ? html.replace("</body>", "<script>\n" + jsExtra + "\n</script>\n</body>") : html + "\n<script>\n" + jsExtra + "\n</script>\n";
+  } else {
+    const css = arquivos.filter(a => /\.css$/i.test(a.nome)).map(a => String(a.conteudo || "").replace(/<\/style/gi, "<\\/style")).join("\n");
+    const js = arquivos.filter(a => /\.(js|mjs)$/i.test(a.nome)).map(a => String(a.conteudo || "").replace(/<\/script/gi, "<\\/script")).join("\n");
+    const corpo = arquivos.find(a => /\.html?$/i.test(a.nome));
+    html = "<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" + (css ? "<style>\n" + css + "\n</style>\n" : "") + "</head>\n<body>\n" + (corpo ? String(corpo.conteudo || "") : "") + (js ? "\n<script>\n" + js + "\n</script>\n" : "") + "</body>\n</html>";
+  }
+  const frame = $("artefatoFrame"), carregando = $("artefatoCarregando");
+  if (!frame) return;
+  frame.onload = () => { if (carregando) carregando.classList.add("hidden"); frame.classList.remove("hidden"); };
+  frame.srcdoc = html;
+  setTimeout(() => { if (carregando && !carregando.classList.contains("hidden") && frame.contentDocument && frame.contentDocument.readyState === "complete") { carregando.classList.add("hidden"); frame.classList.remove("hidden"); } }, 2000);
+}
+let jszipCarregando = null;
+function carregarJSZip() {
+  if (window.JSZip) return Promise.resolve();
+  if (jszipCarregando) return jszipCarregando;
+  jszipCarregando = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("Não consegui carregar o gerador de ZIP."));
+    document.head.appendChild(s);
+  });
+  return jszipCarregando;
+}
+async function baixarZipArtefato() {
+  const a = artefatoAtual;
+  if (!a || !Array.isArray(a.arquivos) || !a.arquivos.length) return;
+  const btn = $("btnBaixarZip");
+  if (btn) btn.disabled = true;
+  try {
+    await carregarJSZip();
+    const zip = new JSZip();
+    for (const f of a.arquivos) zip.file(f.nome, String(f.conteudo || ""));
+    const blob = await zip.generateAsync({ type: "blob" });
+    const nome = (String(a.titulo || "artefato").replace(/[\\/:*?"<>|]/g, "_").trim() || "artefato") + ".zip";
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = nome;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 5000);
+  } catch (e) {
+    mostrarToast("Não consegui baixar o ZIP: " + (e.message || "erro"), "erro");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function renovarArtefato() {
+  const a = artefatoAtual;
+  if (!a || !a.id) return;
+  if (!S.user) { mostrarToast("Faça login para gerar outro link.", "erro"); return; }
+  const btn = $("btnRenovarArtefato");
+  if (btn) btn.disabled = true;
+  try {
+    const d = await apiPost("/api/ia/artefatos/" + encodeURIComponent(a.id) + "/renovar", {});
+    if (d && d.id) {
+      history.replaceState(null, "", location.pathname + "#artefato=" + d.id);
+      abrirArtefato(d.id);
+      mostrarToast("Outro link gerado, válido por 15 dias.", "sucesso");
+    }
+  } catch (e) {
+    mostrarToast(e.message || "Não consegui gerar outro link.", "erro");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 function rotuloNotif(btn, ligado) { if (btn) { btn.textContent = ligado ? "Ligado" : "Desligado"; btn.classList.toggle("desligado", !ligado); } }
 async function carregarNotificacoes() {
   const erro = $("notifErro");
@@ -3212,6 +3377,14 @@ barraSelecaoEl.style.display = "none";
 
 onAuthStateChanged(auth, async u => {
   S.user = u;
+  // Link público de artefato (#artefato=<id>): abre o visualizador sem
+  // exigir login — qualquer pessoa abre o link.
+  const artId = artefatoIdDaUrl();
+  if (artId) {
+    if (u) { renderMensagens(); carregarChats(); carregarUso(); }
+    abrirArtefato(artId);
+    return;
+  }
   if (!u) {
     if (EM_IFRAME) {
       avisarPai("kloewa-ia-need-login");
@@ -3237,6 +3410,9 @@ onAuthStateChanged(auth, async u => {
 });
 
 window.addEventListener("hashchange", () => {
+  const artId = artefatoIdDaUrl();
+  if (artId) { abrirArtefato(artId); return; }
+  fecharArtefato();
   const h = chatIdDaUrl();
   if (h && h !== S.chatId) abrirChat(h);
   else if (!h && S.chatId) novoChat();
@@ -3293,6 +3469,11 @@ ligar("btnNotifCuriosidades", () => alternarNotificacao("curiosidades", $("btnNo
 ligar("btnNotifComerciais", () => alternarNotificacao("comerciais", $("btnNotifComerciais")));
 ligar("btnBannerPermitir", () => responderBannerComerciais(true));
 ligar("btnBannerRecusar", () => responderBannerComerciais(false));
+// Artefato (link público #artefato=<id>): visualizador + ZIP + renovar.
+ligar("btnVoltarArtefato", voltarParaChat);
+ligar("btnArtefatoVoltarChat", voltarParaChat);
+ligar("btnBaixarZip", baixarZipArtefato);
+ligar("btnRenovarArtefato", renovarArtefato);
 // Seletores próprios (não o dropdown nativo): criados antes do wiring,
 // porque o onchange é uma propriedade do componente.
 criarSeletor($("selFuso"), [], "America/Sao_Paulo");
