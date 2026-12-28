@@ -62,6 +62,7 @@ const os = require('os');
 const path = require('path');
 const { exec, spawn } = require('child_process');
 const { createRequire } = require('module');
+const readline = require('readline');
 
 // ---------- URLs do Kloewa ----------
 // O login é igual ao QR Code da página de login do site (auth.html):
@@ -113,6 +114,14 @@ const animacao = require('./animacao.js');
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+function pergunta(texto) {
+  if (!process.stdin.isTTY) return Promise.resolve('');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => {
+    rl.question(texto, (resposta) => { rl.close(); resolve(resposta.trim()); });
+  });
 }
 
 function lerJson(caminho) {
@@ -401,7 +410,15 @@ function executarRun(cmd) {
 }
 
 // Executa um comando pelo tipo e devolve o resultado.
+// Se o tipo não foi escolhido no menu, devolve um erro explicando
+// (a IA avisa você e diz como ligar).
 async function executarComando(cmd) {
+  if (!TIPOS_PERMITIDOS.has(cmd.tipo)) {
+    const info = TIPO_INFO[cmd.tipo];
+    const nome = info ? info.nome : ('o comando ' + cmd.tipo);
+    const opcoes = info ? info.opcoes : "'Tudo'";
+    return { ok: false, mensagem: 'Isso está desligado aqui no programa (' + nome + '). Para ligar, escolha ' + opcoes + ' no menu quando abrir o programa.' };
+  }
   switch (cmd.tipo) {
     case 'screenshot': return executarScreenshot();
     case 'click': return executarClick(cmd);
@@ -444,6 +461,51 @@ async function enviarResultado(sessao, id, resultado) {
   return status === 200;
 }
 
+// ---------- O que o programa vai fazer (menu depois do login) ----------
+// Depois de entrar, você escolhe o que o programa deixa a IA fazer
+// aqui: compartilhar a tela, fazer builds, fazer aplicativos, ou tudo.
+// A escolha fica guardada e vale da próxima vez também (é só apertar
+// Enter para manter).
+const ARQ_FUNCOES = path.join(PASTA_CASA, 'funcoes.json');
+const FUNCOES = {
+  '1': { nome: 'Compartilhar a tela', tipos: ['screenshot', 'click', 'type'] },
+  '2': { nome: 'Fazer builds', tipos: ['run'] },
+  '3': { nome: 'Fazer aplicativos', tipos: ['run', 'screenshot'] },
+  '4': { nome: 'Tudo', tipos: ['screenshot', 'click', 'type', 'run'] }
+};
+const TIPO_INFO = {
+  screenshot: { nome: 'o print da tela', opcoes: "'Compartilhar a tela', 'Fazer aplicativos' ou 'Tudo'" },
+  click: { nome: 'clicar na tela', opcoes: "'Compartilhar a tela' ou 'Tudo'" },
+  type: { nome: 'escrever na tela', opcoes: "'Compartilhar a tela' ou 'Tudo'" },
+  run: { nome: 'rodar comandos', opcoes: "'Fazer builds', 'Fazer aplicativos' ou 'Tudo'" }
+};
+let TIPOS_PERMITIDOS = new Set(FUNCOES['4'].tipos);
+let FUNCAO_ESCOLHIDA = '4';
+
+function aplicarFuncoes(escolha) {
+  const e = FUNCOES[escolha] ? escolha : '4';
+  FUNCAO_ESCOLHIDA = e;
+  TIPOS_PERMITIDOS = new Set(FUNCOES[e].tipos);
+  salvarJson(ARQ_FUNCOES, { escolha: e });
+  return e;
+}
+
+async function escolherFuncoes() {
+  const salvo = lerJson(ARQ_FUNCOES);
+  const padrao = (salvo && FUNCOES[salvo.escolha]) ? salvo.escolha : '4';
+  console.log('');
+  console.log('O que você quer que eu faça aqui?');
+  console.log('  1) Compartilhar a tela — a IA vê a tela, clica e escreve');
+  console.log('  2) Fazer builds — a IA roda comandos e builds (recomendado no celular)');
+  console.log('  3) Fazer aplicativos — a IA cria aplicativos');
+  console.log('  4) Tudo — tela, builds e aplicativos');
+  console.log('');
+  const resp = await pergunta('Escolha um número (1-4) ou aperte Enter para manter [' + FUNCOES[padrao].nome + ']: ');
+  const escolha = aplicarFuncoes(FUNCOES[resp] ? resp : padrao);
+  console.log('Ok: ' + FUNCOES[escolha].nome + '.');
+  return escolha;
+}
+
 // ---------- Loop principal ----------
 
 async function main() {
@@ -472,9 +534,12 @@ async function main() {
   // escanear o QR Code e entrar com o Google na página.
   let sessao = await garantirSessao();
 
-  // 3) Fica conectado: pergunta de tempos em tempos se há comandos.
+  // 3) Escolhe o que o programa vai fazer aqui.
+  await escolherFuncoes();
+
+  // 4) Fica conectado: pergunta de tempos em tempos se há comandos.
   console.log('');
-  console.log('Conectado. Aguardando comandos da IA...');
+  console.log('Conectado (' + FUNCOES[FUNCAO_ESCOLHIDA].nome + '). Aguardando comandos da IA...');
   console.log('Deixe esta janela aberta. Ctrl+C para sair.');
   console.log('');
 
@@ -525,4 +590,4 @@ if (require.main === module) {
 
 // Exporta as funções puras para teste (node teste-cli.js).
 // Quando roda direto (node cli.js), o main() acima é que roda.
-module.exports = { trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, WORKER, PAGINA_CONTA };
+module.exports = { trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, FUNCOES, WORKER, PAGINA_CONTA };
