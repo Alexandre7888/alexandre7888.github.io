@@ -20,7 +20,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.1.0';
+let VERSAO = '1.2.0';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -448,6 +448,13 @@ let responder = null;
 let spin = null;
 let conversando = false;
 let chatId = null;
+// Fila de mensagens digitadas enquanto a IA responde + estado de digitação.
+let filaMensagens = [];
+let digitando = false;
+let pausarSaida = false;
+let textoPausado = '';
+let pararRostoAtual = null;
+let processandoLinha = false;
 
 const AJUDA = [
   ['/ajuda', 'mostra esta lista'],
@@ -465,7 +472,26 @@ const AJUDA = [
 ];
 
 function mostrarPrompt() {
-  if (rl && !conversando && !responder) rl.prompt();
+  if (rl && !responder && (!conversando || digitando)) rl.prompt();
+}
+
+// Escreve um pedaço da resposta; enquanto o usuário digita, o texto
+// acumula num buffer para não apagar o que ele está escrevendo.
+function escreverResposta(texto) {
+  if (pausarSaida) { textoPausado += texto; return; }
+  process.stdout.write(texto);
+}
+
+// Descarrega o texto acumulado enquanto ele digitava, numa linha nova.
+function descarregarPausa() {
+  if (!textoPausado) return;
+  const t = textoPausado; textoPausado = '';
+  if (rl && digitando) {
+    readline.clearLine(process.stdout, 0);
+    readline.cursorTo(process.stdout, 0);
+  }
+  process.stdout.write(t);
+  if (!t.endsWith('\n')) process.stdout.write('\n');
 }
 
 function avisarNaTela(fn) {
@@ -639,7 +665,7 @@ async function conversar(sessao, mensagem) {
     }
   }
   function redesenharRosto(olhosAbertos, boca) {
-    if (!rostoAtivo || deslocamento > 25) return;
+    if (!rostoAtivo || deslocamento > 25 || digitando) return;
     process.stdout.write('\r\x1b[' + deslocamento + 'A');
     process.stdout.write(animacao.desenharRosto(olhosAbertos, boca) + '\n');
     const descer = deslocamento - animacao.ALTURA_ROSTO;
@@ -648,27 +674,29 @@ async function conversar(sessao, mensagem) {
   }
   function pararRosto() {
     if (rostoTimer) { clearInterval(rostoTimer); rostoTimer = null; }
+    pararRostoAtual = null;
   }
+  pararRostoAtual = pararRosto;
 
   const pedidos = [], baixar = [];
   const filtro = filtrarBlocos((t) => {
     if (!t || (!escreveu && !t.trim())) return;
     pararGirador();
     if (!escreveu) {
-      if (rostoAtivo) {
+      if (rostoAtivo && !pausarSaida) {
         // a IA começa a falar: mostra o rosto (olho aberto, boca mexendo)
         process.stdout.write('\n' + animacao.desenharRosto(true, true) + '\n');
         deslocamento = animacao.ALTURA_ROSTO; colunaAtual = 0;
         rostoTimer = setInterval(() => { bocaAberta = !bocaAberta; redesenharRosto(true, bocaAberta); }, 500);
       } else {
-        process.stdout.write('\n');
+        escreverResposta('\n');
       }
-      process.stdout.write(c.rosa('◆ '));
+      escreverResposta(c.rosa('◆ '));
       escreveu = true;
       acompanharTexto('◆ ');
     }
     const limpo = t.replace(/\x1b/g, '');
-    process.stdout.write(limpo);
+    escreverResposta(limpo);
     acompanharTexto(limpo);
   }, (tipo, corpo) => {
     let d;
@@ -692,7 +720,7 @@ async function conversar(sessao, mensagem) {
       if (spin) spin.texto(d.text || 'Trabalhando...');
     } else if (evento === 'tool') {
       pararGirador();
-      console.log((d.ok ? c.verde('● ') : c.vermelho('● ')) + c.cinza(d.name));
+      escreverResposta((d.ok ? c.verde('● ') : c.vermelho('● ')) + c.cinza(d.name) + '\n');
       escreveu = false;
       spin = girador('Pensando...');
     } else if (evento === 'error' || evento === 'warn') {
@@ -710,8 +738,11 @@ async function conversar(sessao, mensagem) {
       clearTimeout(vigia);
       pararGirador();
       pararRosto();
+      // mostra o que ficou acumulado enquanto ele digitava
+      pausarSaida = false;
+      descarregarPausa();
       // a IA terminou de falar: o mascote descansa de olho fechado
-      if (rostoAtivo && escreveu) redesenharRosto(false, false);
+      if (rostoAtivo && escreveu && !digitando) redesenharRosto(false, false);
       if (falha) erro(falha);
       try { ws.close(); } catch {}
       resolve();
@@ -743,6 +774,9 @@ async function conversar(sessao, mensagem) {
   let liberou = false;
   for (const p of pedidos) if (await liberarPermissao(sessao, p)) liberou = true;
   conversando = false;
+  digitando = false;
+  pausarSaida = false;
+  pararRostoAtual = null;
   if (liberou) await conversar(sessao, 'Permissão liberada. Pode continuar.');
 }
 
@@ -782,6 +816,15 @@ async function atualizar() {
   try { nova = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || nova; } catch {}
   ok('Atualizado para a versão ' + nova + '. Feche e rode kloewa de novo.');
   process.exit(0);
+}
+
+// Manda as mensagens que ele digitou enquanto a IA respondia, uma por vez.
+async function drenarFila(estado) {
+  while (filaMensagens.length) {
+    const prox = filaMensagens.shift();
+    try { await tratarLinha(estado, prox); }
+    catch (e) { conversando = false; erro(e.message); }
+  }
 }
 
 async function tratarLinha(estado, linha) {
@@ -874,11 +917,41 @@ async function main() {
         return [l.startsWith('/') ? nomes.filter((n) => n.startsWith(l)) : [], l];
       }
     });
+    rl.input.on('keypress', () => {
+      // Começou a digitar enquanto a IA fala: para a boca e o girador
+      // para não apagar o que ele escreve, e a resposta acumula num
+      // buffer até ele enviar a mensagem.
+      if (!conversando || digitando) return;
+      digitando = true;
+      pausarSaida = true;
+      if (spin) { spin.parar(); spin = null; }
+      if (pararRostoAtual) pararRostoAtual();
+      // sem rl.prompt() aqui: o readline redesenha a linha sozinho;
+      // chamar prompt() dentro do keypress embaralha o cursor e a
+      // primeira letra digitada vai parar no fim da mensagem.
+    });
     rl.on('line', async (linha) => {
       if (responder) return responder(linha);
-      if (conversando) return;
+      if (conversando || processandoLinha) {
+        // A IA ainda está respondendo: mostra o que acumulou e guarda
+        // a mensagem na fila para mandar quando ela terminar.
+        pausarSaida = false;
+        descarregarPausa();
+        digitando = false;
+        const t = linha.trim();
+        if (t) {
+          filaMensagens.push(t);
+          console.log(c.cinza('  (na fila, vai depois dessa resposta)'));
+        }
+        mostrarPrompt();
+        return;
+      }
+      processandoLinha = true;
       try { await tratarLinha(estado, linha); }
       catch (e) { conversando = false; erro(e.message); }
+      try { await drenarFila(estado); }
+      catch (e) { conversando = false; erro(e.message); }
+      processandoLinha = false;
       mostrarPrompt();
     });
     rl.on('close', () => { console.log('\n' + c.roxo('Até mais!')); process.exit(0); });

@@ -1,1 +1,7 @@
-{"description":"Kloewa Code IA - terminal do computador conectado à IA.","name":"kloewa-code","private":true,"type":"commonjs","version":"1.1.0"}
+{
+  "description": "Kloewa Code IA - terminal do computador conectado \u00e0 IA.",
+  "name": "kloewa-code",
+  "private": true,
+  "type": "commonjs",
+  "version": "1.2.0"
+}
