@@ -177,6 +177,12 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
       <h2>Dispositivos Conectados</h2>
       <div id="devicesList"></div>
     </div>
+
+    <div class="card">
+      <h2>Senha</h2>
+      <p style="font-size: 0.9rem; color: var(--text-2); margin-bottom: 16px;">Adicione uma senha à sua conta para entrar também com e-mail e senha, além do Google.</p>
+      <button class="btn btn-primary" id="btnAdicionarSenha" style="width: 100%; justify-content: center;">Adicionar senha</button>
+    </div>
   </div>
 
   <div id="aba-chaves" class="hidden">
@@ -200,7 +206,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:radial-gradient(circle a
           <label>Senha da Conta</label>
           <input type="password" id="passwordInput" class="form-control" placeholder="Digite sua senha para confirmar...">
         </div>
-        <a id="linkCriarSenha" class="link-senha hidden">Não tem senha? Clique aqui para criar uma.</a>
+        <a id="linkCriarSenha" class="link-senha">Não tem senha? Clique aqui para criar uma.</a>
         <button class="btn btn-primary" id="btnGenerateKey" style="width: 100%; justify-content: center; margin-top: 10px;">Gerar Chave de Acesso</button>
         <button class="btn btn-outline" id="btnBackStep" style="width: 100%; justify-content: center; margin-top: 8px;">Voltar</button>
       </div>
@@ -597,7 +603,17 @@ $("btnConfirmDelete").onclick = async () => {
 
 $("btnNextStep").onclick = () => { const name = $("deviceNameInput").value.trim(); if (!name) return showStatus("Dê um nome.", "err"); hideStatus(); $("step1").classList.remove("active"); $("step2").classList.add("active"); };
 $("btnBackStep").onclick = () => { hideStatus(); $("step2").classList.remove("active"); $("step1").classList.add("active"); };
-$("linkCriarSenha").onclick = async () => { const email = auth.currentUser.email; if (!email) return; try { await auth.sendPasswordResetEmail(email); showStatus("Link enviado.", "ok"); } catch (e) { showStatus("Erro: " + e.message, "err"); } };
+async function enviarEmailSenha() {
+  const user = auth.currentUser;
+  if (!user || !user.email) return;
+  try {
+    auth.languageCode = "pt-BR";
+    await auth.sendPasswordResetEmail(user.email);
+    showStatus("Enviamos um e-mail para " + user.email + " com o link para criar sua senha. Confira a caixa de entrada — o e-mail pode estar no spam.", "ok");
+  } catch (e) { showStatus("Erro: " + e.message, "err"); }
+}
+$("btnAdicionarSenha").onclick = enviarEmailSenha;
+$("linkCriarSenha").onclick = enviarEmailSenha;
 
 $("btnGenerateKey").onclick = async () => {
   const deviceName = $("deviceNameInput").value.trim();
