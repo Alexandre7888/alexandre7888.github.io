@@ -1423,7 +1423,15 @@ function avisarPai(tipo, extra) {
 /* ---------- API ---------- */
 async function token() {
   if (!auth.currentUser) throw new Error("Sessão expirada");
-  return await auth.currentUser.getIdToken();
+  // O getIdToken pode travar (renovação do token presa na rede) e
+  // travar a página no "carregando" para sempre, porque o apiGet só
+  // cria o timeout DEPOIS do token. Limita a espera a 10s: se travar,
+  // o erro cai no retry do abrirChat / carregarChats em vez de travar
+  // a tela.
+  return await Promise.race([
+    auth.currentUser.getIdToken(),
+    new Promise((_, rej) => setTimeout(() => rej(new Error("Tempo esgotado ao renovar a sessão")), 10000))
+  ]);
 }
 const JSON_H = { "Content-Type": "application/json" };
 
