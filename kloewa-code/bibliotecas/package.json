@@ -1,0 +1,12 @@
+{
+  "name": "kloewa-code-bibliotecas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bibliotecas do Kloewa Code IA (terminal). Instaladas pelo start.cmd / start.sh na primeira vez. A explicação de cada escolha está nos comentários do cli.js.",
+  "license": "MIT",
+  "dependencies": {
+    "qrcode-terminal": "0.12.0",
+    "screenshot-desktop": "1.15.8",
+    "robotjs": "0.9.1"
+  }
+}
