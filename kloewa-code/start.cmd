@@ -3,6 +3,11 @@ REM ============================================================
 REM  Kloewa Code IA - iniciar no Windows
 REM  Clique duas vezes neste arquivo (start.cmd).
 REM
+REM  Jeito recomendado: depois de instalar, é só digitar "kloewa"
+REM  no terminal, de qualquer pasta (ou "kloewa --auto" para pular
+REM  o menu). Este start.cmd também funciona, e os argumentos
+REM  (como --auto) passam para o CLI.
+REM
 REM  O que ele faz:
 REM    1) Verifica se o Node.js existe (precisa do 18 ou mais novo).
 REM    2) Roda o CLI (node cli.js).
@@ -39,7 +44,8 @@ echo.
 
 REM 2) Roda o CLI (o unico Node.js; o start.sh roda o mesmo).
 REM    Na primeira vez ele instala as bibliotecas e mostra o mascote.
-node cli.js
+REM    Os argumentos passam para o CLI (ex.: start.cmd --auto).
+node cli.js %*
 
 REM Se o CLI sair com erro, nao fecha a janela na hora.
 if errorlevel 1 (

@@ -1,0 +1,258 @@
+#!/bin/sh
+# ============================================================
+#  Kloewa Code IA - comando "kloewa" (Linux, Mac e Android/Termux)
+#
+#  Uso: kloewa [--auto]
+#    kloewa        abre o CLI e mostra o menu de funções
+#    kloewa --auto pula o menu e usa a escolha guardada
+#
+#  Pode rodar de qualquer pasta: ele mesmo acha onde está o
+#  cli.js, chama o Node.js, verifica o ambiente e, se der um
+#  erro que dá para corrigir, tenta corrigir e roda de novo.
+#
+#  O que ele faz:
+#    1) Acha o cli.js (lugar guardado, pasta do comando,
+#       ~/kloewa-code, $PREFIX/kloewa-code, ./kloewa-code,
+#       ou procurando na pasta do usuário).
+#    2) Verifica se o Node.js existe (precisa do 18 ou mais novo).
+#    3) Confere os arquivos essenciais e baixa de novo os que
+#       estiverem faltando.
+#    4) Roda o CLI passando todos os argumentos (--auto, etc.).
+#    5) Se der "Cannot find module", procura o cli.js de novo
+#       e tenta outra vez (no máximo 3 tentativas).
+#
+#  Ele nunca apaga nem mexe na sessão, nas configurações ou
+#  em arquivos pessoais (só guarda onde está o programa).
+# ============================================================
+
+BASE_RAW="https://raw.githubusercontent.com/Alexandre7888/alexandre7888.github.io/main/kloewa-code"
+MAX_TENTATIVAS=3
+IGNORAR=""
+
+if [ -z "$HOME" ]; then
+  HOME=$(eval echo ~)
+fi
+ARQ_LOCAL="$HOME/.kloewa-code/instalacao.json"
+
+# --- lê o caminho guardado no instalacao.json ---
+ler_local_guardado() {
+  [ -f "$ARQ_LOCAL" ] || return 1
+  DIR=$(sed -n 's/.*"caminho"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ARQ_LOCAL" 2>/dev/null | head -n 1)
+  [ -n "$DIR" ] || return 1
+  printf '%s' "$DIR"
+}
+
+# --- guarda o caminho certo no instalacao.json ---
+guardar_local() {
+  # $1 = pasta do kloewa-code
+  mkdir -p "$HOME/.kloewa-code" 2>/dev/null
+  printf '{"caminho": "%s"}\n' "$1" > "$ARQ_LOCAL" 2>/dev/null
+}
+
+# --- pasta onde está este comando (resolve atalho, se der) ---
+pasta_do_comando() {
+  CAMINHO="$0"
+  if command -v readlink >/dev/null 2>&1; then
+    RESOLVIDO=$(readlink -f "$CAMINHO" 2>/dev/null)
+    [ -n "$RESOLVIDO" ] && CAMINHO="$RESOLVIDO"
+  fi
+  case "$CAMINHO" in
+    */*) DIR=$(dirname "$CAMINHO") ;;
+    *) DIR="." ;;
+  esac
+  (cd "$DIR" 2>/dev/null && pwd -P) 2>/dev/null
+}
+
+# --- acha o cli.js; devolve o caminho completo ou nada ---
+localizar_cli() {
+  # (a) lugar guardado
+  GUARDADO=$(ler_local_guardado)
+  if [ -n "$GUARDADO" ]; then
+    CAND="$GUARDADO/cli.js"
+    if [ "$CAND" != "$IGNORAR" ] && [ -f "$CAND" ] && [ -r "$CAND" ]; then
+      printf '%s' "$CAND"
+      return 0
+    fi
+  fi
+  # (b) pasta deste comando
+  DIR_CMD=$(pasta_do_comando)
+  if [ -n "$DIR_CMD" ]; then
+    CAND="$DIR_CMD/cli.js"
+    if [ "$CAND" != "$IGNORAR" ] && [ -f "$CAND" ] && [ -r "$CAND" ]; then
+      printf '%s' "$CAND"
+      return 0
+    fi
+  fi
+  # (c) ~/kloewa-code/cli.js
+  CAND="$HOME/kloewa-code/cli.js"
+  if [ "$CAND" != "$IGNORAR" ] && [ -f "$CAND" ] && [ -r "$CAND" ]; then
+    printf '%s' "$CAND"
+    return 0
+  fi
+  # (d) $PREFIX/kloewa-code/cli.js (Termux)
+  if [ -n "$PREFIX" ]; then
+    CAND="$PREFIX/kloewa-code/cli.js"
+    if [ "$CAND" != "$IGNORAR" ] && [ -f "$CAND" ] && [ -r "$CAND" ]; then
+      printf '%s' "$CAND"
+      return 0
+    fi
+  fi
+  # (e) ./kloewa-code/cli.js
+  if [ -f "./kloewa-code/cli.js" ] && [ -r "./kloewa-code/cli.js" ]; then
+    CAND="$(pwd)/kloewa-code/cli.js"
+    if [ "$CAND" != "$IGNORAR" ]; then
+      printf '%s' "$CAND"
+      return 0
+    fi
+  fi
+  # (f) procura até 3 níveis dentro da pasta do usuário
+  ACHADO=$(find "$HOME" -maxdepth 3 -name cli.js -path '*/kloewa-code/*' 2>/dev/null | grep -v -F -x "$IGNORAR" | head -n 1)
+  if [ -n "$ACHADO" ] && [ -f "$ACHADO" ] && [ -r "$ACHADO" ]; then
+    printf '%s' "$ACHADO"
+    return 0
+  fi
+  return 1
+}
+
+# --- verifica se o Node.js existe (no Termux, tenta instalar uma vez) ---
+verificar_node() {
+  if command -v node >/dev/null 2>&1; then
+    return 0
+  fi
+  case "${PREFIX:-}" in
+    *com.termux*)
+      if command -v pkg >/dev/null 2>&1; then
+        echo "Node.js não encontrado. Tentando instalar no Termux..."
+        pkg install nodejs -y >/dev/null 2>&1
+        if command -v node >/dev/null 2>&1; then
+          return 0
+        fi
+      fi
+      ;;
+  esac
+  return 1
+}
+
+# --- confere os arquivos essenciais; baixa de novo os que faltarem ---
+conferir_arquivos() {
+  # $1 = pasta do kloewa-code
+  PASTA="$1"
+  mkdir -p "$PASTA/bibliotecas" 2>/dev/null
+  for ARQ in cli.js package.json animacao.js bibliotecas/package.json; do
+    if [ ! -s "$PASTA/$ARQ" ]; then
+      echo "Falta o arquivo $ARQ. Baixando de novo..."
+      if command -v curl >/dev/null 2>&1; then
+        curl -sL "$BASE_RAW/$ARQ" -o "$PASTA/$ARQ" 2>/dev/null
+      elif command -v wget >/dev/null 2>&1; then
+        wget -q "$BASE_RAW/$ARQ" -O "$PASTA/$ARQ" 2>/dev/null
+      fi
+      if [ ! -s "$PASTA/$ARQ" ]; then
+        echo "Não consegui baixar o arquivo $ARQ. Veja se tem internet e tente de novo."
+        return 1
+      fi
+    fi
+  done
+  return 0
+}
+
+echo "=============================================="
+echo "  Kloewa Code IA - terminal"
+echo "=============================================="
+echo ""
+
+# 1) Node.js
+if ! verificar_node; then
+  echo "Não achei o Node.js instalado."
+  echo "Para instalar o Node.js 18 ou mais novo:"
+  echo "  Termux: pkg install nodejs"
+  echo "  Linux:  sudo apt install nodejs  (ou baixe em https://nodejs.org)"
+  echo "  Mac:    baixe em https://nodejs.org"
+  echo "Depois rode kloewa de novo."
+  echo ""
+  exit 1
+fi
+
+VERSAO_NODE=$(node -v 2>/dev/null | sed 's/^v//')
+MAIOR=${VERSAO_NODE%%.*}
+case "$MAIOR" in
+  ''|*[!0-9]*) MAIOR=0 ;;
+esac
+if [ "$MAIOR" -lt 18 ]; then
+  echo "O Node.js instalado é muito antigo (versão $VERSAO_NODE). Precisa do 18 ou mais novo."
+  echo "Baixe em https://nodejs.org e rode kloewa de novo."
+  echo ""
+  exit 1
+fi
+echo "Node.js $VERSAO_NODE encontrado."
+echo ""
+
+# 2) Acha o cli.js, confere os arquivos e roda (até 3 tentativas)
+TENTATIVA=1
+ULTIMA_LINHA=""
+while [ "$TENTATIVA" -le "$MAX_TENTATIVAS" ]; do
+  CLI_JS=$(localizar_cli)
+  if [ -z "$CLI_JS" ]; then
+    if [ "$TENTATIVA" -gt 1 ]; then
+      # Já rodou e falhou antes, e não há outra cópia do programa:
+      # mostra o erro da última tentativa em vez de "não achei".
+      echo ""
+      echo "Não consegui abrir o programa."
+      [ -n "$ULTIMA_LINHA" ] && echo "Último erro: $ULTIMA_LINHA"
+      echo "Reinstale com o comando da documentação e tente de novo."
+      echo ""
+      exit 1
+    fi
+    echo "Não achei o programa (cli.js) em nenhum lugar."
+    echo "Baixe de novo com o comando de instalação da documentação"
+    echo "e tente outra vez."
+    echo ""
+    exit 1
+  fi
+  PASTA_CLI=$(dirname "$CLI_JS")
+  # Guarda o lugar certo (corrige a referência guardada, se mudou).
+  GUARDADO=$(ler_local_guardado)
+  if [ "$GUARDADO" != "$PASTA_CLI" ]; then
+    guardar_local "$PASTA_CLI"
+  fi
+  if ! conferir_arquivos "$PASTA_CLI"; then
+    exit 1
+  fi
+
+  ERRO_TMP="${TMPDIR:-/tmp}/kloewa-erro-$$.log"
+  node "$CLI_JS" "$@" 2>"$ERRO_TMP"
+  CODIGO=$?
+  if [ "$CODIGO" -eq 0 ]; then
+    rm -f "$ERRO_TMP"
+    exit 0
+  fi
+
+  # Falhou: foi "Cannot find module"? O caminho guardado pode estar
+  # errado — procura o cli.js de novo e tenta outra vez.
+  if grep -q "Cannot find module" "$ERRO_TMP" 2>/dev/null; then
+    ULTIMA_LINHA=$(grep "Cannot find module" "$ERRO_TMP" 2>/dev/null | head -n 1)
+    echo "O caminho guardado estava errado. Procurando o programa de novo... (tentativa $TENTATIVA de $MAX_TENTATIVAS)"
+    IGNORAR="$CLI_JS"
+    # A referência guardada estava errada: apaga para não usar de novo.
+    if [ "$GUARDADO" = "$PASTA_CLI" ]; then
+      rm -f "$ARQ_LOCAL"
+    fi
+    rm -f "$ERRO_TMP"
+    TENTATIVA=$((TENTATIVA + 1))
+    continue
+  fi
+
+  # Outro erro: mostra e sai com o mesmo código.
+  ULTIMA_LINHA=$(tail -n 1 "$ERRO_TMP" 2>/dev/null)
+  echo ""
+  echo "O programa parou com um erro."
+  [ -n "$ULTIMA_LINHA" ] && echo "$ULTIMA_LINHA"
+  echo "Tente rodar kloewa de novo. Se continuar, reinstale com o comando da documentação."
+  rm -f "$ERRO_TMP"
+  exit "$CODIGO"
+done
+
+echo ""
+echo "Tentei $MAX_TENTATIVAS vezes e não consegui abrir o programa."
+[ -n "$ULTIMA_LINHA" ] && echo "Último erro: $ULTIMA_LINHA"
+echo "Reinstale com o comando da documentação e tente de novo."
+exit 1

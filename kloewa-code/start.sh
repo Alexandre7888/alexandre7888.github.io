@@ -4,6 +4,11 @@
 #  Primeira vez: chmod +x start.sh
 #  Depois: ./start.sh
 #
+#  Jeito recomendado: depois de instalar, é só digitar "kloewa"
+#  no terminal, de qualquer pasta (ou "kloewa --auto" para pular
+#  o menu). Este start.sh também funciona, e os argumentos
+#  (como --auto) passam para o CLI.
+#
 #  O que ele faz:
 #    1) Verifica se o Node.js existe (precisa do 18 ou mais novo).
 #    2) Roda o CLI (node cli.js).
@@ -53,4 +58,5 @@ fi
 
 # 2) Roda o CLI (o único Node.js; o start.cmd roda o mesmo).
 #    Na primeira vez ele instala as bibliotecas e mostra o mascote.
-node cli.js
+#    Os argumentos passam para o CLI (ex.: ./start.sh --auto).
+node cli.js "$@"
