@@ -193,10 +193,30 @@ function renderConectores(lista) {
     // compartilhamento da tela (guardado no aparelho). Ligado, a IA
     // pode tirar prints e clicar/escrever na tela; desligado, ela
     // avisa que está desligado.
-    if (c.nome === "codeia" && c.ativo) {
+    // Mostra sempre (mesmo com o conector desligado): antes o botão
+    // só aparecia depois de ativar o conector, e ninguém achava.
+    if (c.nome === "codeia") {
       const ligado = telaCompartilhadaCodeIA();
       const btnTela = el("button", "btn" + (ligado ? " pri" : ""), ligado ? "Compartilhar a tela: ligado ✓" : "Compartilhar a tela");
-      btnTela.onclick = () => {
+      btnTela.onclick = async () => {
+        // Se o conector ainda está desligado, liga ele primeiro para
+        // o botão funcionar de primeira (sem precisar voltar e ativar).
+        if (!c.ativo) {
+          btnTela.disabled = true;
+          try {
+            const d = await apiPostComRetry("/api/ia/connectors", { name: c.nome, active: true });
+            c.ativo = true;
+            btn.textContent = "Ativo ✓";
+            btn.classList.add("pri");
+            if (d && d.conectores) { /* lista atualizada na próxima abertura */ }
+            carregarChats();
+          } catch (e) {
+            btnTela.disabled = false;
+            mostrarToast("Não consegui ativar o conector: " + erroAmigavel(e), "erro");
+            return;
+          }
+          btnTela.disabled = false;
+        }
         const novo = !telaCompartilhadaCodeIA();
         try { localStorage.setItem("kloewa-codeia-tela", novo ? "1" : "0"); } catch {}
         btnTela.textContent = novo ? "Compartilhar a tela: ligado ✓" : "Compartilhar a tela";

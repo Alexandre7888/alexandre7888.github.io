@@ -20,7 +20,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.0';
+let VERSAO = '1.2.1';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -608,7 +608,7 @@ async function tratarComando(sessao, cmd) {
   avisarNaTela(() => {
     const linha = resultado.mensagem && cmd.tipo !== 'screenshot' ? String(resultado.mensagem).split('\n')[0].slice(0, 100) : '';
     console.log('  ' + (resultado.ok ? c.verde('⎿ feito ') : c.vermelho('⎿ falhou ')) + c.cinza(linha) +
-      (enviado ? '' : c.amarelo(' (não consegui avisar o Worker)')));
+      (enviado ? '' : c.amarelo(' (não consegui avisar o servidor)')));
   });
 }
 
@@ -632,7 +632,7 @@ async function ouvirComandos(estado) {
         apagarArquivo(ARQ_SESSAO);
         estado.sessao = await fazerLogin();
       } else if (++falhas === 1) {
-        avisarNaTela(() => aviso('Sem conexão com o Worker (' + e.message + '). Vou continuar tentando.'));
+        avisarNaTela(() => aviso('Sem conexão com o servidor (' + e.message + '). Vou continuar tentando.'));
       }
     }
     await sleep(Date.now() - ultimoComando < 60000 ? 2000 : INTERVALO_COMANDOS);
@@ -717,7 +717,13 @@ async function conversar(sessao, mensagem) {
     else if (evento === 'delta' && d.text) {
       filtro.juntar(String(d.text));
     } else if (evento === 'step' || evento === 'status') {
-      if (spin) spin.texto(d.text || 'Trabalhando...');
+      // Mostra o que a IA está fazendo (ex.: "Lendo o arquivo...") em
+      // vez de só "Pensando...". Antes o rótulo era descartado porque o
+      // primeiro texto da resposta já tinha matado o spinner.
+      const textoPasso = d.text || 'Trabalhando...';
+      if (spin) spin.texto(textoPasso);
+      else if (!escreveu) spin = girador(textoPasso);
+      else escreverResposta('\n' + c.cinza('○ ' + textoPasso) + '\n');
     } else if (evento === 'tool') {
       pararGirador();
       escreverResposta((d.ok ? c.verde('● ') : c.vermelho('● ')) + c.cinza(d.name) + '\n');
