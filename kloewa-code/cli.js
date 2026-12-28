@@ -21,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.6';
+let VERSAO = '1.2.7';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -1058,12 +1058,16 @@ async function conversar(sessao, mensagem) {
     }
   }
   function redesenharRosto(olhosAbertos, boca) {
-    if (!rostoAtivo || deslocamento > 25 || digitando) return;
+    if (!rostoAtivo || deslocamento > 25) return;
+    // Salva o cursor e restaura no fim: a boca pode mexer enquanto
+    // ele digita, sem apagar o que ele está escrevendo na linha de baixo.
+    process.stdout.write('\x1b[s');
     process.stdout.write('\r\x1b[' + deslocamento + 'A');
     process.stdout.write(animacao.desenharRosto(olhosAbertos, boca) + '\n');
     const descer = deslocamento - animacao.ALTURA_ROSTO;
     if (descer > 0) process.stdout.write('\x1b[' + descer + 'B');
     if (colunaAtual > 0) process.stdout.write('\x1b[' + colunaAtual + 'C');
+    process.stdout.write('\x1b[u');
   }
   function pararRosto() {
     if (rostoTimer) { clearInterval(rostoTimer); rostoTimer = null; }
@@ -1141,7 +1145,7 @@ async function conversar(sessao, mensagem) {
       pausarSaida = false;
       descarregarPausa();
       // a IA terminou de falar: o mascote descansa de olho fechado
-      if (rostoAtivo && escreveu && !digitando) redesenharRosto(false, false);
+      if (rostoAtivo && escreveu) redesenharRosto(false, false);
       if (falha) erro(falha);
       try { ws.close(); } catch {}
       resolve();
@@ -1317,14 +1321,14 @@ async function main() {
       }
     });
     rl.input.on('keypress', () => {
-      // Começou a digitar enquanto a IA fala: para a boca e o girador
-      // para não apagar o que ele escreve, e a resposta acumula num
-      // buffer até ele enviar a mensagem.
+      // Começou a digitar enquanto a IA fala: para o girador e a
+      // resposta acumula num buffer até ele enviar a mensagem. A boca
+      // continua mexendo — o redesenho do rosto salva e restaura o
+      // cursor, então não apaga o que ele está escrevendo.
       if (!conversando || digitando) return;
       digitando = true;
       pausarSaida = true;
       if (spin) { spin.parar(); spin = null; }
-      if (pararRostoAtual) pararRostoAtual();
       // sem rl.prompt() aqui: o readline redesenha a linha sozinho;
       // chamar prompt() dentro do keypress embaralha o cursor e a
       // primeira letra digitada vai parar no fim da mensagem.
