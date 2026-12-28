@@ -41,6 +41,13 @@
   .msg-bar { display:flex; gap:8px; align-items:center; justify-content:center; padding:8px 4px; }
   .msg-bar-btn { padding:8px 14px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:.85rem; cursor:pointer; }
   .msg-bar-btn:active { transform:scale(.97); }
+  /* Banner de notificações comerciais + interruptores */
+  .notif-banner { display:flex; flex-direction:column; gap:10px; padding:14px; margin:10px 12px 0; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+  .notif-banner-texto { display:flex; flex-direction:column; gap:2px; }
+  .notif-banner-texto small { color:var(--text-2); }
+  .notif-banner-botoes { display:flex; gap:8px; }
+  .notif-banner-botoes .btn { flex:1; }
+  .btn.desligado { opacity:.55; }
 </style>
 
 <!-- React de volta, mas só UMD com defer (não bloqueia o carregamento):
@@ -104,6 +111,14 @@
       </div>
     </header>
 
+    <div class="notif-banner hidden" id="bannerComerciais">
+      <div class="notif-banner-texto"><strong>Você deseja se inscrever nas nossas notificações comerciais?</strong><small>A IA avisa quando tiver uma oferta de plano para você.</small></div>
+      <div class="notif-banner-botoes">
+        <button class="btn" id="btnBannerPermitir">Permitir</button>
+        <button class="btn" id="btnBannerRecusar">Não quero</button>
+      </div>
+    </div>
+
     <div class="ia-messages" id="messages"><div class="ia-empty" id="ia-static-hero"><div class="hero-dot"></div><h2>Como posso ajudar?</h2><p>Pergunte algo ou anexe um arquivo com o clipe.</p></div></div>
 
     <div class="composer-wrap">
@@ -120,6 +135,9 @@
           <textarea id="inputMsg" rows="1" placeholder="Pergunte algo à Kloewa IA..."></textarea>
           <button class="ia-send" id="btnSend" title="Enviar">
             <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+          <button class="ia-send hidden" id="btnParar" title="Parar">
+            <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
           </button>
         </div>
       </div>
@@ -217,6 +235,11 @@
           <div class="conn-info"><strong>Carteiras</strong><small id="carteirasSub">Cartões salvos e assinaturas.</small></div>
           <button class="btn" id="btnCfgCarteiras">Abrir</button>
         </div>
+        <div class="cfg-card">
+          <div class="conn-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
+          <div class="conn-info"><strong>Notificações</strong><small>Avisos da IA: eventos da agenda, curiosidades e ofertas.</small></div>
+          <button class="btn" id="btnCfgNotificacoes">Abrir</button>
+        </div>
       </div>
     </div>
   </div>
@@ -302,6 +325,36 @@
       </div>
     </div>
   </div>
+
+  <!-- Página de notificações (mesmo HTML, não é modal): abre do cartão
+       de Notificações nas Configurações -->
+  <div class="pagina-config hidden" id="paginaNotificacoes">
+    <header class="topbar">
+      <button class="icon-btn" id="btnVoltarNotificacoes" title="Voltar">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="topbar-title"><span>Notificações</span></div>
+    </header>
+    <div class="conn-pagina">
+      <p class="modal-sub">A IA avisa você no chat principal. As mensagens são escritas por ela na hora.</p>
+      <div class="cfg-lista">
+        <div class="cfg-card">
+          <div class="conn-info"><strong>Eventos da agenda</strong><small>Avisa quando surgir um evento novo no Google Agenda.</small></div>
+          <button class="btn" id="btnNotifCalendario">Ligado</button>
+        </div>
+        <div class="cfg-card">
+          <div class="conn-info"><strong>Curiosidades</strong><small>Uma curiosidade por dia, sobre algo interessante.</small></div>
+          <button class="btn" id="btnNotifCuriosidades">Ligado</button>
+        </div>
+        <div class="cfg-card">
+          <div class="conn-info"><strong>Ofertas de plano</strong><small>Uma oferta por semana, só do próximo plano.</small></div>
+          <button class="btn" id="btnNotifComerciais">Ligado</button>
+        </div>
+      </div>
+      <p class="cfg-estado" id="notifEstado"></p>
+      <p class="conn-erro hidden" id="notifErro"></p>
+    </div>
+  </div>
 </div>
 
 <!-- Menu hambúrguer sem esperar o app.js nem a API: abre e fecha na hora -->
@@ -381,6 +434,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=46"></script>
+<script type="module" src="/workspace/ia/app.js?v=48"></script>
 </body>
 </html>

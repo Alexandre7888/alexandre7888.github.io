@@ -45,6 +45,10 @@ const S = {
   // Resposta rodando em segundo plano (ex.: tarefa foi para um
   // trabalhador): mostra a linha embaixo da mensagem do usuário.
   respostaEmSegundoPlano:false,
+  // Envios em paralelo: quantos estão gerando agora (0, 1, 2...).
+  // sending continua valendo "tem pelo menos um envio ativo".
+  enviosAtivos:0,
+  segundoPlanoN:0,
   // Menu: estados de carregamento independentes por operação (nunca
   // bloqueiam o menu inteiro) e estado da lista em si.
   carregandoLista:false, erroLista:null,
@@ -635,6 +639,69 @@ function fecharAparencia() {
   if (p) p.classList.add("hidden");
   document.body.classList.remove("pagina-aberta");
 }
+
+/* ---------- Notificações proativas ---------- */
+// Banner de notificações comerciais: aparece ao entrar na IA enquanto
+// o usuário ainda não respondeu (comerciais null). A resposta é salva
+// no servidor e o banner some.
+async function verificarBannerComerciais() {
+  const banner = $("bannerComerciais");
+  if (!banner) return;
+  let cfg = null;
+  try { cfg = await apiGet("/api/ia/notificacoes"); } catch { return; }
+  if (!cfg || cfg.comerciais !== null) { banner.classList.add("hidden"); return; }
+  banner.classList.remove("hidden");
+}
+async function responderBannerComerciais(aceitou) {
+  const banner = $("bannerComerciais");
+  try { await apiPost("/api/ia/notificacoes", { comerciais: aceitou }); } catch (e) { mostrarToast("Não consegui salvar: " + erroAmigavel(e), "erro"); return; }
+  if (banner) banner.classList.add("hidden");
+  mostrarToast(aceitou ? "Notificações comerciais ativadas." : "Tudo bem, sem ofertas.", "sucesso");
+}
+// Página de Notificações nas Configurações: três interruptores
+// (calendário, curiosidades, comerciais), salvos no servidor na hora.
+let notifSalva = { comerciais: null, calendario: true, curiosidades: true };
+function abrirNotificacoes() { $("paginaNotificacoes").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarNotificacoes(); }
+function fecharNotificacoes() {
+  const p = $("paginaNotificacoes");
+  if (p) p.classList.add("hidden");
+  document.body.classList.remove("pagina-aberta");
+}
+function rotuloNotif(btn, ligado) { if (btn) { btn.textContent = ligado ? "Ligado" : "Desligado"; btn.classList.toggle("desligado", !ligado); } }
+async function carregarNotificacoes() {
+  const erro = $("notifErro");
+  if (erro) erro.classList.add("hidden");
+  try {
+    const d = await apiGet("/api/ia/notificacoes");
+    notifSalva = { comerciais: d.comerciais === true ? true : (d.comerciais === false ? false : null), calendario: d.calendario !== false, curiosidades: d.curiosidades !== false };
+    rotuloNotif($("btnNotifCalendario"), notifSalva.calendario);
+    rotuloNotif($("btnNotifCuriosidades"), notifSalva.curiosidades);
+    rotuloNotif($("btnNotifComerciais"), notifSalva.comerciais === true);
+  } catch (e) {
+    if (erro) { erro.textContent = "Não consegui carregar as notificações: " + erroAmigavel(e); erro.classList.remove("hidden"); }
+  }
+}
+async function alternarNotificacao(chave, btn) {
+  const atual = chave === "comerciais" ? (notifSalva.comerciais === true) : !!notifSalva[chave];
+  const novo = !atual;
+  const estado = $("notifEstado"), erro = $("notifErro");
+  if (erro) erro.classList.add("hidden");
+  if (estado) estado.textContent = "Salvando…";
+  if (btn) btn.disabled = true;
+  try {
+    const corpo = {}; corpo[chave] = novo;
+    const d = await apiPost("/api/ia/notificacoes", corpo);
+    notifSalva = { comerciais: d.comerciais === true ? true : (d.comerciais === false ? false : null), calendario: d.calendario !== false, curiosidades: d.curiosidades !== false };
+    rotuloNotif($("btnNotifCalendario"), notifSalva.calendario);
+    rotuloNotif($("btnNotifCuriosidades"), notifSalva.curiosidades);
+    rotuloNotif($("btnNotifComerciais"), notifSalva.comerciais === true);
+    if (estado) estado.textContent = "Salvo ✓";
+  } catch (e) {
+    rotuloNotif(btn, atual);
+    if (erro) { erro.textContent = "Não consegui salvar: " + erroAmigavel(e); erro.classList.remove("hidden"); }
+    if (estado) estado.textContent = "";
+  } finally { if (btn) btn.disabled = false; }
+}
 /* ---------- Seletor próprio (dropdown do app, não o nativo) ---------- */
 // Substitui o <select> nativo: o botão mostra o valor atual e o painel
 // abre com as opções no visual do app. Expõe .value (getter/setter),
@@ -928,6 +995,11 @@ function deviceId() {
 // É assim que a mensagem continua no outro aparelho mesmo que o aparelho
 // que enviou saia do ar — a tarefa roda no servidor, não no aparelho.
 const remoto = {};
+// Balões das respostas que estão sendo geradas agora, por mensagem de
+// usuário (a chave é o objeto da mensagem em S.messages): o re-render
+// da tela (replaceChildren) tira o balão do ar, e o registro põe ele
+// de volta no lugar certo — depois da pergunta dele, não no fim.
+const bolhasAoVivo = new Map();
 function mostrarRespostaRemota(ev, obj, tid) {
   if (!obj || !tid) return;
   if (ev === "delta") {
@@ -991,8 +1063,13 @@ async function abrirStreamChatComTentativas(chatId, tentativas) {
 let streamChatId = null;       // chatId do SSE aberto
 let streamChatLeitor = null;   // leitor do SSE do chat
 let streamChatBuf = "";        // resto do SSE ainda sem "\n\n"
-let streamChatAtual = null;    // controlador do stream da resposta atual
-let streamChatTaskId = null;   // taskId da resposta atual
+// Respostas em paralelo: um stream por tarefa, achado pelo taskId que o
+// SSE único do chat traz em cada evento. O último stream aberto serve
+// de destino para eventos sem taskId (ex.: o replay de uma tarefa
+// rodando quando o SSE reconecta).
+const streamsPorTarefa = new Map(); // taskId -> controlador do stream
+const tarefasLocais = new Set();    // taskIds dos envios deste aparelho
+let ultimoStreamLocal = null;       // controlador do envio mais recente
 let streamChatAbrindo = null;  // promessa da abertura em andamento
 
 function fecharStreamChat() {
@@ -1051,27 +1128,28 @@ async function abrirStreamChat(chatId, tokenid) {
             // evento chega antes do POST voltar com o taskId.
             if (ev === "user") {
               if (obj && obj.text && S.chatId === streamChatId) {
-                const minha = (obj.deviceId && obj.deviceId === deviceId()) || (tid && tid === streamChatTaskId);
+                const minha = (obj.deviceId && obj.deviceId === deviceId()) || (tid && tarefasLocais.has(tid));
                 if (!minha) addMensagem("user", obj.text);
               }
               continue;
             }
             // Evento da resposta que este aparelho está esperando: vai para
-            // o stream da resposta (o bloco de envio lê dele).
-            const ehMinha = !tid || !streamChatTaskId || tid === streamChatTaskId;
-            if (ehMinha) {
-              const atual = streamChatAtual;
-              if (atual) {
-                try { atual.enqueue(enc.encode(bl + "\n\n")); } catch {}
-                // "done" fecha a resposta atual (o SSE do chat fica aberto).
-                if (ev === "done") {
-                  try { atual.close(); } catch {}
-                  streamChatAtual = null; streamChatTaskId = null;
-                }
-                continue;
+            // o stream daquela tarefa (o bloco de envio lê dele). Sem
+            // taskId, vai para o envio mais recente — é o caso do replay
+            // quando o SSE reconecta (o servidor manda o resultado da
+            // tarefa que está rodando, sem o id junto).
+            const atual = (tid && streamsPorTarefa.get(tid)) || (!tid ? ultimoStreamLocal : null);
+            if (atual) {
+              try { atual.enqueue(enc.encode(bl + "\n\n")); } catch {}
+              // "done" fecha a resposta daquela tarefa (o SSE do chat fica aberto).
+              if (ev === "done") {
+                try { atual.close(); } catch {}
+                if (tid) { streamsPorTarefa.delete(tid); tarefasLocais.delete(tid); }
+                if (ultimoStreamLocal === atual) ultimoStreamLocal = streamsPorTarefa.size ? [...streamsPorTarefa.values()].pop() : null;
               }
-              if (!tid) continue;
+              continue;
             }
+            if (!tid) continue;
             // Evento de outra tarefa no mesmo chat (outro aparelho): mostra
             // a resposta dele na tela, em tempo real.
             if (S.chatId === streamChatId) mostrarRespostaRemota(ev, obj, tid);
@@ -1099,9 +1177,17 @@ async function enviarChat(tokenid, body, signal) {
   if (chatId) await abrirStreamChat(chatId, tokenid);
   let controlador = null;
   const stream = new ReadableStream({ start(c) { controlador = c; } });
-  streamChatAtual = controlador;
+  let taskId = null;
+  // Tira este envio do roteamento (mapa e último stream) quando ele
+  // acaba ou é parado — os eventos dele depois disso viram "resposta
+  // remota", como já acontecia ao parar uma tarefa só.
+  const tirar = () => {
+    if (taskId) { streamsPorTarefa.delete(taskId); tarefasLocais.delete(taskId); }
+    if (ultimoStreamLocal === controlador) ultimoStreamLocal = streamsPorTarefa.size ? [...streamsPorTarefa.values()].pop() : null;
+  };
+  ultimoStreamLocal = controlador;
   const aoAbortar = () => {
-    if (streamChatAtual === controlador) { streamChatAtual = null; streamChatTaskId = null; }
+    tirar();
     if (controlador) { const c = controlador; controlador = null; try { c.error(new DOMException("Abortado", "AbortError")); } catch {} }
   };
   if (signal) {
@@ -1115,13 +1201,12 @@ async function enviarChat(tokenid, body, signal) {
   });
   if (!resp.ok) {
     if (signal) signal.removeEventListener("abort", aoAbortar);
-    if (streamChatAtual === controlador) { streamChatAtual = null; streamChatTaskId = null; }
+    tirar();
     try { controlador.error(new Error("HTTP " + resp.status)); } catch {}
     return { ok: false, status: resp.status, body: null, json: async () => { try { return await resp.json(); } catch { return { erro: "Erro " + resp.status }; } } };
   }
-  let taskId = null;
   try { const j = await resp.json(); if (j && j.taskId) taskId = j.taskId; } catch {}
-  streamChatTaskId = taskId;
+  if (taskId) { streamsPorTarefa.set(taskId, controlador); tarefasLocais.add(taskId); }
   if (signal) signal.removeEventListener("abort", aoAbortar);
   return { ok: true, status: 200, body: stream, json: async () => ({}) };
 }
@@ -2019,6 +2104,10 @@ function renderMensagens() {
       aviso.style.cssText = "align-self:flex-end;max-width:92%;font-size:.85rem;color:var(--text-2);padding:2px 4px 8px;text-align:right;";
       box.appendChild(aviso);
     }
+    // Resposta sendo gerada para esta mensagem: o balão ao vivo volta
+    // para cá depois de um re-render (o replaceChildren tira ele do ar).
+    const viva = bolhasAoVivo.get(m);
+    if (viva) box.appendChild(viva);
   }
   // Abrir/trocar de chat e enviar vão para o fim (última mensagem); um
   // re-render qualquer só acompanha o fim se o usuário já estava nele.
@@ -2777,21 +2866,55 @@ async function subirArquivo(file) {
 }
 
 /* ---------- Parar e continuar ---------- */
-const SVG_ENVIAR = `<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
-const SVG_PARAR = `<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>`;
-let controle = null;
 let travaDesde = 0;
+// Envios em paralelo: cada envio tem o seu controle (parar um não para
+// o outro). O botão de parar só aparece com 1 envio ativo; com 2 ou
+// mais, o quadradinho de parar some — e o botão de enviar fica sempre
+// disponível, para mandar a próxima mensagem enquanto a outra gera.
+const controlesEnvio = new Set();
+function atualizarBotoesEnvio() {
+  const b = $("btnSend"), p = $("btnParar");
+  if (b) b.disabled = !!S.uploading;
+  if (p) p.classList.toggle("hidden", S.enviosAtivos !== 1);
+}
+function atualizarIndicadorMultiplo() {
+  // 2 ou mais tarefas ao mesmo tempo: mostra isso embaixo do campo, no
+  // lugar do texto do passo (que volta a aparecer com 1 só).
+  if (S.enviosAtivos >= 2) $("stepsTxt").textContent = "Fazendo " + S.enviosAtivos + " tarefas ao mesmo tempo";
+  else if (!S.statusFixo) $("stepsTxt").textContent = "";
+}
+function envioComecou(ctrl) {
+  S.enviosAtivos++;
+  S.sending = true;
+  if (ctrl) controlesEnvio.add(ctrl);
+  atualizarBotoesEnvio();
+  atualizarIndicadorMultiplo();
+}
+function envioTerminou(ctrl) {
+  // Se este envio já foi descontado (ex.: destravamento geral zerou o
+  // contador e limpou o registro), não mexe no contador — senão zeraria
+  // o envio que começou depois dele.
+  if (ctrl && !controlesEnvio.has(ctrl)) { atualizarBotoesEnvio(); atualizarIndicadorMultiplo(); return; }
+  if (ctrl) controlesEnvio.delete(ctrl);
+  S.enviosAtivos = Math.max(0, S.enviosAtivos - 1);
+  S.sending = S.enviosAtivos > 0;
+  atualizarBotoesEnvio();
+  atualizarIndicadorMultiplo();
+}
+function pararEnvio() {
+  // Só há botão de parar com 1 envio ativo: para ele.
+  if (S.enviosAtivos !== 1) return;
+  for (const c of controlesEnvio) { try { c.abort(); } catch {} }
+}
+function novoIdChat() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16); });
+}
 // Tempo máximo que o envio pode ficar "travado" (sending=true) sem resposta
 // nem erro antes de ser considerado preso e destravado automaticamente.
 // Fica acima do tempo interno que o backend já reserva para IA/imagens.
 const TEMPO_MAX_TRAVADO = 150000;
 
-function modoParar(ativo) {
-  const b = $("btnSend");
-  b.innerHTML = ativo ? SVG_PARAR : SVG_ENVIAR;
-  b.title = ativo ? "Parar" : "Enviar";
-  b.disabled = false;
-}
 function mostrarContinuar() {
   // Evita empilhar vários botões "Continuar" se o usuário tentar
   // enviar de novo e falhar de novo antes de clicar no anterior.
@@ -2817,9 +2940,10 @@ function mostrarContinuar() {
 function destravarSeTravado() {
   if (!S.sending || !travaDesde) return;
   if (Date.now() - travaDesde < TEMPO_MAX_TRAVADO) return;
-  try { controle?.abort(); } catch {}
-  S.sending = false; S.uploading = false; travaDesde = 0;
-  modoParar(false);
+  for (const c of [...controlesEnvio]) { try { c.abort(); } catch {} }
+  controlesEnvio.clear();
+  S.enviosAtivos = 0; S.sending = false; S.uploading = false; travaDesde = 0;
+  atualizarBotoesEnvio();
   removerDigitando();
   esconderArte();
   $("stepsTxt").textContent = "";
@@ -2830,7 +2954,10 @@ function destravarSeTravado() {
 /* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
   destravarSeTravado();
-  if (S.sending || S.uploading) return;
+  // Enviar de novo enquanto uma resposta gera: liberado (o bloqueio
+  // antigo era o que impedia duas tarefas ao mesmo tempo). O envio de
+  // arquivo continua bloqueando, porque o arquivo é um só por vez.
+  if (S.uploading) return;
 
   // ⭐ Garante sessão ativa antes de qualquer coisa
   if (!auth.currentUser) {
@@ -2846,35 +2973,56 @@ async function enviarMensagem() {
   const msg = $("inputMsg").value.trim();
   const file = S.pendingFile;
   if (!msg && !file) return;
-  S.sending = true; travaDesde = Date.now(); fecharMenu(); $("btnSend").disabled = true;
-  controle = new AbortController();
+  const meuControle = new AbortController();
+  envioComecou(meuControle);
+  travaDesde = Date.now(); fecharMenu();
   // Teto de segurança: mesmo que o navegador não detecte a queda da
   // conexão (fetch() pode ficar pendurado para sempre nesse caso), isto
   // garante que o envio sempre acaba se destravando e liberando a tela.
-  const travaMs = setTimeout(() => { try { controle.abort(); } catch {} }, TEMPO_MAX_TRAVADO);
-  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false; $("stepsTxt").textContent = ""; S.statusFixo = false;
+  const travaMs = setTimeout(() => { try { meuControle.abort(); } catch {} }, TEMPO_MAX_TRAVADO);
+  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false, rejeitadoPlano = false; $("stepsTxt").textContent = ""; S.statusFixo = false;
 
   let fileId;
   if (file) {
-    S.uploading = true; $("stepsTxt").textContent = "📤 Enviando arquivo para o Workspace...";
+    S.uploading = true; atualizarBotoesEnvio(); $("stepsTxt").textContent = "📤 Enviando arquivo para o Workspace...";
     try {
       fileId = (await subirArquivo(file)).id;
     } catch (e) {
       alert("Erro ao enviar arquivo: " + e.message);
-      S.uploading = false; S.sending = false; travaDesde = 0; clearTimeout(travaMs); $("btnSend").disabled = false; $("stepsTxt").textContent = "";
+      S.uploading = false; travaDesde = 0; clearTimeout(travaMs); envioTerminou(meuControle); $("stepsTxt").textContent = "";
       return;
     } finally {
-      S.uploading = false;
+      S.uploading = false; atualizarBotoesEnvio();
     }
     $("stepsTxt").textContent = "";
   }
 
-  if (!S.chatId) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
+  // Conversa nova: o id nasce aqui, no aparelho, para dois envios
+  // seguidos caírem na mesma conversa (o servidor aceita o id que vem
+  // no pedido e devolve o mesmo no evento chatId). Antes o id nascia
+  // no servidor e o segundo envio criaria outra conversa.
+  const chatNovo = !S.chatId;
+  if (chatNovo) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
+  if (chatNovo) { S.chatId = novoIdChat(); setHash(S.chatId); }
 
   // Enviar vai para o fim (ver a resposta chegando), mesmo que o usuário
   // estivesse lendo mensagens antigas.
   S.forcarFim = true;
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
+  const msgUsuarioObj = S.messages[S.messages.length - 1];
+  // A resposta deste envio entra logo depois da pergunta dele em
+  // S.messages (não no fim): com dois envios ao mesmo tempo, o fim
+  // seria a ordem errada. A chave é o objeto da mensagem, que não
+  // muda quando outra resposta entra no meio.
+  const inserirResposta = (conteudo) => {
+    const r = { role: "assistant", content: conteudo, ts: Date.now() };
+    const pos = S.messages.indexOf(msgUsuarioObj);
+    if (pos >= 0) S.messages.splice(pos + 1, 0, r);
+    else S.messages.push(r);
+  };
+  // Sai do "segundo plano" só deste envio (o aviso global só some
+  // quando nenhum envio estiver mais em segundo plano).
+  const sairSegundoPlano = () => { if (emSegundoPlano) { emSegundoPlano = false; S.segundoPlanoN = Math.max(0, S.segundoPlanoN - 1); S.respostaEmSegundoPlano = S.segundoPlanoN > 0; } };
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
   limparArquivo();
   mostrarDigitando();
@@ -2897,14 +3045,20 @@ async function enviarMensagem() {
     } : {})
   };
 
-  modoParar(true);
   try {
     const tokenid = await token();
-    const resp = await enviarChat(tokenid, body, controle.signal);
+    const resp = await enviarChat(tokenid, body, meuControle.signal);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      throw new Error(err.erro || "Erro " + resp.status);
-    }
+      // O servidor recusou o envio (ex.: plano gratuito tentando uma
+      // segunda tarefa ao mesmo tempo): a mensagem dele vai para o
+      // chat como resposta, sem o "interrompida" genérico. O botão
+      // "Continuar" não aparece nesse caso (tentar de novo daria o
+      // mesmo erro).
+      falhou = true;
+      if (resp.status === 429) rejeitadoPlano = true;
+      addMensagem("assistant", err.erro || "Erro " + resp.status);
+    } else {
 
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
@@ -2915,9 +3069,10 @@ async function enviarMensagem() {
       // pinta na hora: a resposta aparece palavra por palavra, sem
       // esperar o texto inteiro nem o próximo quadro da tela.
       removerDigitando();
-      $("stepsTxt").textContent = "";
+      if (S.enviosAtivos < 2) $("stepsTxt").textContent = "";
       if (!msgDiv) {
         msgDiv = el("div", "ia-msg assistant");
+        bolhasAoVivo.set(msgUsuarioObj, msgDiv);
         $("messages").appendChild(msgDiv);
       }
       const estavaNoFim = pertoDoFim($("messages"));
@@ -2946,8 +3101,8 @@ async function enviarMensagem() {
             // A tarefa foi para um trabalhador (NDC) e roda em segundo plano:
             // não mostra os textos intermediários, só o aviso.
             emSegundoPlano = true;
-            S.respostaEmSegundoPlano = true;
-            $("stepsTxt").textContent = "Rodando em segundo plano…";
+            S.segundoPlanoN++; S.respostaEmSegundoPlano = true;
+            if (S.enviosAtivos < 2) $("stepsTxt").textContent = "Rodando em segundo plano…";
             // Mostra a linha "rodando em segundo plano" embaixo da mensagem
             // do usuário (a resposta ainda não chegou ao vivo).
             renderMensagens();
@@ -2960,8 +3115,10 @@ async function enviarMensagem() {
           else if (ev === "step") {
             if (emSegundoPlano) continue;
             // A IA parou o texto para trabalhar (ex.: um plugin): mostra
-            // "digitando" de novo até o próximo texto chegar.
-            $("stepsTxt").textContent = obj.text || "";
+            // "digitando" de novo até o próximo texto chegar. Com 2 ou
+            // mais tarefas ao mesmo tempo, o texto do passo não apaga o
+            // indicador de "Fazendo N tarefas ao mesmo tempo".
+            if (S.enviosAtivos < 2) $("stepsTxt").textContent = obj.text || "";
             mostrarDigitando();
           }
           else if (ev === "status") {
@@ -2979,16 +3136,17 @@ async function enviarMensagem() {
           else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
             falhou = true;
-            S.respostaEmSegundoPlano = false;
+            sairSegundoPlano();
             esconderArte();
-            if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
+            if (full) { inserirResposta(full); full = ""; }
+            bolhasAoVivo.delete(msgUsuarioObj);
             msgDiv = null;
             addMensagem("assistant", "Erro: " + obj.erro);
           }
           else if (ev === "done") {
             esconderArte();
-            S.respostaEmSegundoPlano = false;
-            if (!S.statusFixo) $("stepsTxt").textContent = "";
+            sairSegundoPlano();
+            if (!S.statusFixo && S.enviosAtivos < 2) $("stepsTxt").textContent = "";
             concluiu = true;
             // Via trabalhador, nada chegou ao vivo: busca a resposta pronta.
             if (emSegundoPlano && !full) precisaRecarregar = true;
@@ -2998,7 +3156,8 @@ async function enviarMensagem() {
     }
     if (msgDiv) renderConteudoIA(msgDiv, limparTextoIA(full));
     if (full) {
-      S.messages.push({ role:"assistant", content:limparTextoIA(full), ts:Date.now() });
+      inserirResposta(limparTextoIA(full));
+      bolhasAoVivo.delete(msgUsuarioObj);
       // A resposta chegou ao vivo num balão solto: reconstrói a tela para
       // o botão de copiar aparecer embaixo dela também.
       renderMensagens();
@@ -3012,9 +3171,10 @@ async function enviarMensagem() {
         if (d && Array.isArray(d.messages) && d.messages.length) { S.messages = d.messages; renderMensagens(); }
       } catch {}
     }
+    }
   } catch (e) {
-    if (full) S.messages.push({ role:"assistant", content:full, ts:Date.now() });
-    if (!controle.signal.aborted) {
+    if (full) inserirResposta(full);
+    if (!meuControle.signal.aborted) {
       // "Failed to fetch" é o texto genérico que o navegador dá para
       // qualquer falha de rede (sem internet, DNS, CORS, servidor fora
       // do ar etc.) — trocamos por algo que a pessoa entenda, sem
@@ -3032,13 +3192,17 @@ async function enviarMensagem() {
     clearTimeout(travaMs);
     removerDigitando();
     esconderArte();
-    S.respostaEmSegundoPlano = false;
-    S.sending = false; travaDesde = 0; modoParar(false); if (!S.statusFixo) $("stepsTxt").textContent = "";
-    if (!concluiu || falhou) mostrarContinuar();
+    sairSegundoPlano();
+    bolhasAoVivo.delete(msgUsuarioObj);
+    envioTerminou(meuControle);
+    travaDesde = 0; if (!S.statusFixo) $("stepsTxt").textContent = "";
+    if ((!concluiu || falhou) && !rejeitadoPlano) mostrarContinuar();
     carregarChats(); carregarUso();
     // A conversa estava carregando quando o envio começou e o carregamento
     // foi pulado para não apagar a tela: busca a conversa completa agora.
-    if (S.chatPendenteRecarga && S.chatId) { S.chatPendenteRecarga = false; abrirChat(S.chatId, true); }
+    // Só se nenhum outro envio estiver rodando (abrirChat bloqueia a
+    // troca enquanto há envio ativo).
+    if (S.chatPendenteRecarga && S.chatId && !S.sending) { S.chatPendenteRecarga = false; abrirChat(S.chatId, true); }
   }
 }
 
@@ -3062,6 +3226,7 @@ onAuthStateChanged(auth, async u => {
   renderMensagens();
   carregarSugestoes();
   carregarChats(); carregarUso();
+  verificarBannerComerciais();
   concluirOAuthPortOS();
   concluirOAuthTuya();
   concluirOAuthGoogle();
@@ -3120,6 +3285,14 @@ ligar("btnCfgAparencia", () => { fecharConfig(); abrirAparencia(); });
 ligar("btnVoltarAparencia", fecharAparencia);
 // Carteiras: abre a página /pay/ (assinaturas e cartões salvos).
 ligar("btnCfgCarteiras", () => { fecharConfig(); window.location.href = "/pay/"; });
+// Notificações: abre a página de interruptores; banner comercial.
+ligar("btnCfgNotificacoes", () => { fecharConfig(); abrirNotificacoes(); });
+ligar("btnVoltarNotificacoes", fecharNotificacoes);
+ligar("btnNotifCalendario", () => alternarNotificacao("calendario", $("btnNotifCalendario")));
+ligar("btnNotifCuriosidades", () => alternarNotificacao("curiosidades", $("btnNotifCuriosidades")));
+ligar("btnNotifComerciais", () => alternarNotificacao("comerciais", $("btnNotifComerciais")));
+ligar("btnBannerPermitir", () => responderBannerComerciais(true));
+ligar("btnBannerRecusar", () => responderBannerComerciais(false));
 // Seletores próprios (não o dropdown nativo): criados antes do wiring,
 // porque o onchange é uma propriedade do componente.
 criarSeletor($("selFuso"), [], "America/Sao_Paulo");
@@ -3151,6 +3324,7 @@ if ($("paginaConfig") && !$("paginaConfig").classList.contains("hidden")) carreg
 if ($("paginaFuso") && !$("paginaFuso").classList.contains("hidden")) carregarConfig();
 if ($("paginaPersonalizacao") && !$("paginaPersonalizacao").classList.contains("hidden")) carregarPersonalizacao();
 if ($("paginaAparencia") && !$("paginaAparencia").classList.contains("hidden")) aplicarAparencia();
+if ($("paginaNotificacoes") && !$("paginaNotificacoes").classList.contains("hidden")) carregarNotificacoes();
 ligar("btnCloseMenu", fecharMenu);
 ligar("backdrop", fecharMenu);
 ligar("btnConfirmCancelar", cancelarConfirmacao);
@@ -3183,7 +3357,8 @@ document.addEventListener("keydown", e => {
 
 ligar("btnNewChat", novoChat);
 ligar("btnChatPrincipal", () => abrirChat(CHAT_PRINCIPAL_ID));
-ligar("btnSend", () => S.sending ? controle?.abort() : enviarMensagem());
+ligar("btnSend", () => enviarMensagem());
+ligar("btnParar", () => pararEnvio());
 ligar("btnAttach", () => { const f = $("fileInput"); if (f) f.click(); });
 const _fileInput = $("fileInput");
 if (_fileInput) _fileInput.addEventListener("change", e => selecionarArquivo(e.target.files[0]));
