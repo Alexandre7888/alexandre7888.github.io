@@ -970,6 +970,10 @@ await api.desconectar();</pre>
     <strong>Depois de entrar, você escolhe o que ele faz.</strong> O programa pergunta: Compartilhar a tela, Fazer builds (recomendado no celular), Fazer aplicativos, ou Tudo. A escolha fica guardada — é só apertar Enter para manter. Só o que você escolher fica ligado.
   </div>
 
+  <div class="note">
+    <strong>Depois de conectado, o terminal vira uma conversa.</strong> É só escrever para a IA ali mesmo, e ela responde no terminal. Digite <code>/ajuda</code> para ver os comandos: <code>/status</code> (modo, pasta e permissões), <code>/modo 1-4</code> (muda o que a IA pode fazer), <code>/auto</code> (liga/desliga rodar comandos sem perguntar), <code>/pasta &lt;caminho&gt;</code> (muda a pasta onde os comandos rodam), <code>/novo</code> (conversa nova), <code>/limpar</code> (limpa a tela), <code>!comando</code> (roda um comando seu, direto), <code>/logout</code> (apaga o login) e <code>/sair</code> (fecha o programa). Com <code>kloewa --auto</code> ele pula o menu e os comandos da IA rodam sem perguntar.
+  </div>
+
   <h2>
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2v20M2 12h20"/></svg>
     O que o CLI faz
@@ -979,7 +983,7 @@ await api.desconectar();</pre>
     <li><code>screenshot</code> — tira um print da tela e manda a imagem para a IA ver.</li>
     <li><code>click</code> — move o mouse e clica na posição (x, y) que a IA mandar.</li>
     <li><code>type</code> — escreve o texto que a IA mandar.</li>
-    <li><code>run</code> — roda um comando ou build no terminal (no máximo 2 minutos).</li>
+    <li><code>run</code> — roda um comando ou build no terminal (no máximo 30 minutos).</li>
   </ul>
 
   <div class="warning">
