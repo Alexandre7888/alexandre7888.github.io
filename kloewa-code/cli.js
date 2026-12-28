@@ -20,7 +20,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.3';
+let VERSAO = '1.2.4';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -357,6 +357,23 @@ function executarClick(cmd) {
   }
 }
 
+function executarTecla(cmd) {
+  if (!robot) {
+    return { ok: false, mensagem: 'robotjs não carregou. Tecla indisponível até ele instalar direito.' };
+  }
+  const tecla = String(cmd.tecla || '').trim().toLowerCase();
+  if (!tecla) return { ok: false, mensagem: 'Diz qual tecla apertar.' };
+  const modificador = String(cmd.modificador || '').trim().toLowerCase();
+  const mods = modificador ? modificador.split('+').map(function (m) { return m.trim(); }).filter(Boolean) : [];
+  try {
+    if (mods.length) robot.keyTap(tecla, mods);
+    else robot.keyTap(tecla);
+    return { ok: true, mensagem: 'Tecla ' + tecla + (mods.length ? ' + ' + mods.join('+') : '') + ' apertada.' };
+  } catch (e) {
+    return { ok: false, mensagem: 'Não consegui apertar a tecla: ' + (e && e.message ? e.message : e) };
+  }
+}
+
 function executarType(cmd) {
   if (!robot) {
     return { ok: false, mensagem: 'robotjs não carregou. Escrever indisponível até ele instalar direito.' };
@@ -403,6 +420,7 @@ async function executarComando(cmd) {
     case 'screenshot': return executarScreenshot();
     case 'click': return executarClick(cmd);
     case 'type': return executarType(cmd);
+    case 'tecla': return executarTecla(cmd);
     case 'run': return executarRun(cmd);
     default: return { ok: false, mensagem: 'Tipo de comando desconhecido: ' + cmd.tipo };
   }
@@ -437,10 +455,10 @@ async function enviarResultado(sessao, id, resultado) {
 
 const ARQ_FUNCOES = path.join(PASTA_CASA, 'funcoes.json');
 const FUNCOES = {
-  '1': { nome: 'Compartilhar a tela', tipos: ['screenshot', 'click', 'type'] },
+  '1': { nome: 'Compartilhar a tela', tipos: ['screenshot', 'click', 'type', 'tecla'] },
   '2': { nome: 'Usar o computador', tipos: ['run'] },
   '3': { nome: 'Usar o computador e a tela', tipos: ['run', 'screenshot'] },
-  '4': { nome: 'Tudo', tipos: ['screenshot', 'click', 'type', 'run'] }
+  '4': { nome: 'Tudo', tipos: ['screenshot', 'click', 'type', 'tecla', 'run'] }
 };
 const TIPO_INFO = {
   screenshot: { nome: 'o print da tela', opcoes: "'Compartilhar a tela', 'Usar o computador e a tela' ou 'Tudo'" },
