@@ -39,9 +39,12 @@ const S = {
   // Projeto ativo: o chat manda projetoId em toda mensagem e a IA usa a
   // pasta do projeto em todas as operações de arquivo.
   projetoId:null, projetoNome:"",
-  // Rolagem: rolarParaTopo = abrir/trocar de chat vai para o começo;
-  // forcarFim = enviar vai para o fim (ver a resposta chegando).
-  rolarParaTopo:false, forcarFim:false,
+  // Rolagem: forcarFim = abrir/trocar de chat vai para o fim (última
+  // mensagem) e enviar também vai para o fim (ver a resposta chegando).
+  forcarFim:false,
+  // Resposta rodando em segundo plano (ex.: tarefa foi para um
+  // trabalhador): mostra a linha embaixo da mensagem do usuário.
+  respostaEmSegundoPlano:false,
   // Menu: estados de carregamento independentes por operação (nunca
   // bloqueiam o menu inteiro) e estado da lista em si.
   carregandoLista:false, erroLista:null,
@@ -1903,6 +1906,31 @@ function atualizarArte(obj) {
 function pertoDoFim(box) { return box.scrollHeight - box.scrollTop - box.clientHeight < 120; }
 
 /* ---------- Mensagens ---------- */
+// Opções clicáveis de uma mensagem (campo `opcoes`: [{ id, rotulo,
+// valor }]): botões com a letra da opção (A, B, C...), sem emoji, no
+// visual do app (funciona no tema claro e no escuro). Tocar numa opção
+// coloca o `valor` dela no campo de mensagem e dá foco no campo; o
+// usuário envia sozinho — nada é enviado automaticamente.
+const LETRAS_OPCAO = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function criarOpcoesMsg(opcoes) {
+  const wrap = el("div", "msg-opcoes");
+  wrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px;align-self:flex-start;";
+  opcoes.forEach((op, idx) => {
+    const letra = LETRAS_OPCAO[idx] || String(idx + 1);
+    const b = el("button", "msg-opcao", letra + ". " + (op.rotulo || op.valor || ""));
+    b.type = "button";
+    b.style.cssText = "padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.9rem;cursor:pointer;";
+    b.onclick = () => {
+      const campo = $("inputMsg");
+      if (!campo) return;
+      campo.value = op.valor != null ? String(op.valor) : (op.rotulo || "");
+      campo.dispatchEvent(new Event("input")); // ajusta a altura do campo
+      campo.focus();
+    };
+    wrap.appendChild(b);
+  });
+  return wrap;
+}
 function renderMensagens() {
   const box = $("messages");
   // Guarda se o usuário estava no fim ANTES de reconstruir a tela: é
@@ -1915,6 +1943,11 @@ function renderMensagens() {
     if (S.carregandoChat) {
       const e = el("div", "ia-empty");
       e.innerHTML = `<div class="ia-msg assistant ia-digitando"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><h2>Carregando o chat…</h2><p>Buscando as mensagens desta conversa.</p>`;
+      // Sair daqui sem esperar: volta para a lista de conversas.
+      const voltar = el("button", "btn", "Voltar para a lista");
+      voltar.type = "button";
+      voltar.onclick = voltarParaLista;
+      e.appendChild(voltar);
       box.appendChild(e);
       return;
     }
@@ -1975,11 +2008,21 @@ function renderMensagens() {
     };
     acoes.appendChild(copiar);
     box.appendChild(acoes);
+    // Opções clicáveis (A, B, C...): a mensagem pode trazer opções; tocar
+    // numa coloca o texto dela no campo para o usuário enviar quando
+    // quiser — nunca envia sozinho.
+    if (Array.isArray(m.opcoes) && m.opcoes.length) box.appendChild(criarOpcoesMsg(m.opcoes));
+    // Resposta rodando em segundo plano: avisa embaixo da última mensagem
+    // do usuário enquanto a resposta não chega.
+    if (S.sending && S.respostaEmSegundoPlano && m.role === "user" && i === S.messages.length - 1) {
+      const aviso = el("div", "msg-segundo-plano", "Essa mensagem está rodando em segundo plano. Espere a resposta terminar e você verá ela.");
+      aviso.style.cssText = "align-self:flex-end;max-width:92%;font-size:.85rem;color:var(--text-2);padding:2px 4px 8px;text-align:right;";
+      box.appendChild(aviso);
+    }
   }
-  // Abrir/trocar de chat vai para o começo; enviar vai para o fim; um
+  // Abrir/trocar de chat e enviar vão para o fim (última mensagem); um
   // re-render qualquer só acompanha o fim se o usuário já estava nele.
-  if (S.rolarParaTopo) { box.scrollTop = 0; S.rolarParaTopo = false; }
-  else if (S.forcarFim) { box.scrollTop = box.scrollHeight; S.forcarFim = false; }
+  if (S.forcarFim) { box.scrollTop = box.scrollHeight; S.forcarFim = false; }
   else if (estavaNoFim) { box.scrollTop = box.scrollHeight; }
 }
 
@@ -2608,6 +2651,14 @@ async function carregarChats() {
   atualizarTopo();
 }
 
+// Sair da tela de "Carregando o chat…": para o carregamento e abre a
+// lista de conversas — o usuário nunca fica preso num chat que não abre.
+function voltarParaLista() {
+  S.carregandoChat = false;
+  renderMensagens();
+  abrirMenu();
+}
+
 async function abrirChat(chatId, forcar) {
   destravarSeTravado();
   fecharMenu();
@@ -2621,10 +2672,10 @@ async function abrirChat(chatId, forcar) {
   // (abertura pela URL com cache, por exemplo), busca sim — o chat da
   // URL carrega de verdade, em paralelo com a lista do menu.
   if (chatId === S.chatId && S.messages.length && !forcar && !S.carregandoChat) { setHash(chatId); return; }
-  // Trocar de chat (ou abrir pela primeira vez) vai para o começo da
-  // conversa. Recarregar o MESMO chat (ex.: depois de um envio) não: o
-  // usuário fica onde estava, no fim, vendo a resposta.
-  if (chatId !== S.chatId) S.rolarParaTopo = true;
+  // Abrir/trocar de chat vai para o fim da conversa, na última mensagem.
+  // Recarregar o MESMO chat (ex.: depois de um envio) também vai para o
+  // fim, para o usuário ver a resposta chegando.
+  if (chatId !== S.chatId) S.forcarFim = true;
   S.chatId = chatId; S.localTitle = "";
   // Abre o SSE único do chat (com tentativas) para receber em tempo
   // real — resposta da IA e mensagens de outros aparelhos na mesma
@@ -2636,8 +2687,10 @@ async function abrirChat(chatId, forcar) {
   setHash(chatId);
   S.carregandoChat = true;
   renderMensagens();
+  // Só 2 tentativas de 15s: antes eram 4 e a tela ficava mais de 1 minuto
+  // no "Carregando o chat…" quando o chat não abria.
   let ultimoErro = "";
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     try {
       const d = await apiGet("/api/ia/chats/" + encodeURIComponent(chatId));
       if (S.chatId !== chatId) return;
@@ -2646,18 +2699,22 @@ async function abrirChat(chatId, forcar) {
       if (S.sending) { S.carregandoChat = false; S.chatPendenteRecarga = true; return; }
       S.messages = d.messages || [];
       S.carregandoChat = false;
+      S.forcarFim = true; // mensagens carregadas: vai para a última
       renderMensagens();
       carregarChats();
       return;
     } catch (e) {
       ultimoErro = (e && e.message) || "";
       if (S.chatId !== chatId) return;
-      if (i < 3) await new Promise(r => setTimeout(r, 1500));
+      if (i < 1) await new Promise(r => setTimeout(r, 1500));
     }
   }
   S.carregandoChat = false;
   renderMensagens();
-  addAviso("Não consegui abrir esta conversa agora." + (ultimoErro ? " Motivo: " + ultimoErro : "") + " Recarregue a página para tentar de novo.");
+  addAviso("Não consegui abrir esta conversa agora." + (ultimoErro ? " Motivo: " + ultimoErro : "") + " Escolha outra conversa na lista.");
+  // Não deixa o usuário preso no chat que não abriu: abre a lista de
+  // conversas para ele escolher outra, sem precisar editar a URL.
+  abrirMenu();
 }
 
 function novoChat() {
@@ -2815,9 +2872,7 @@ async function enviarMensagem() {
   if (!S.chatId) S.localTitle = (msg || (file ? file.name : "") || "Conversa").slice(0, 60);
 
   // Enviar vai para o fim (ver a resposta chegando), mesmo que o usuário
-  // estivesse lendo mensagens antigas — e cancela um "ir para o topo"
-  // que ainda estivesse pendente de uma abertura de chat.
-  S.rolarParaTopo = false;
+  // estivesse lendo mensagens antigas.
   S.forcarFim = true;
   addMensagem("user", msg || (file ? `(arquivo: ${file.name})` : ""), file ? { anexo: { fileName: file.name } } : undefined);
   $("inputMsg").value = ""; $("inputMsg").style.height = "auto";
@@ -2891,7 +2946,11 @@ async function enviarMensagem() {
             // A tarefa foi para um trabalhador (NDC) e roda em segundo plano:
             // não mostra os textos intermediários, só o aviso.
             emSegundoPlano = true;
+            S.respostaEmSegundoPlano = true;
             $("stepsTxt").textContent = "Rodando em segundo plano…";
+            // Mostra a linha "rodando em segundo plano" embaixo da mensagem
+            // do usuário (a resposta ainda não chegou ao vivo).
+            renderMensagens();
             mostrarDigitando();
           }
           else if (ev === "chatAtualizado") {
@@ -2920,6 +2979,7 @@ async function enviarMensagem() {
           else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
             falhou = true;
+            S.respostaEmSegundoPlano = false;
             esconderArte();
             if (full) { S.messages.push({ role:"assistant", content:full, ts:Date.now() }); full = ""; }
             msgDiv = null;
@@ -2927,6 +2987,7 @@ async function enviarMensagem() {
           }
           else if (ev === "done") {
             esconderArte();
+            S.respostaEmSegundoPlano = false;
             if (!S.statusFixo) $("stepsTxt").textContent = "";
             concluiu = true;
             // Via trabalhador, nada chegou ao vivo: busca a resposta pronta.
@@ -2971,6 +3032,7 @@ async function enviarMensagem() {
     clearTimeout(travaMs);
     removerDigitando();
     esconderArte();
+    S.respostaEmSegundoPlano = false;
     S.sending = false; travaDesde = 0; modoParar(false); if (!S.statusFixo) $("stepsTxt").textContent = "";
     if (!concluiu || falhou) mostrarContinuar();
     carregarChats(); carregarUso();

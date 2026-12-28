@@ -173,6 +173,43 @@
     }
 
     .voltar-link { display: inline-block; margin-top: 20px; color: var(--text-2); font-size: 0.85rem; cursor: pointer; background: none; border: none; font-family: inherit; text-decoration: underline; }
+
+    .extras {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 12px var(--shadow);
+      margin-top: 14px;
+    }
+    .extras h2 { font-size: 1.1rem; margin-bottom: 6px; }
+    .extras p { color: var(--text-2); font-size: 0.85rem; line-height: 1.5; margin-bottom: 14px; }
+    .extras-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .extras-campo label { display: block; font-size: 0.8rem; color: var(--text-2); margin-bottom: 6px; font-weight: 600; }
+    .extras-campo input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+    .extras-campo input:focus { outline: none; border-color: var(--accent); }
+    .extras-precos { font-size: 0.8rem; color: var(--text-2); margin-top: 10px; }
+    .extras-total { font-size: 1.3rem; font-weight: 800; color: var(--accent); margin: 14px 0 4px; }
+    .extras-lista { list-style: none; margin-top: 4px; }
+    .extras-lista li {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+    .extras-lista li span:first-child { color: var(--text); }
+    .extras-lista li span:last-child { color: var(--text-2); white-space: nowrap; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -240,7 +277,7 @@
       } catch (e) { return ''; }
     }
     const voltarUrl = voltarSeguro(paramsUrl.get('voltar'));
-    const veioDePagamento = paramsUrl.get('sucesso') === '1';
+    const veioDePagamento = paramsUrl.get('sucesso') === '1' || paramsUrl.get('sucesso') === 'extras';
     if (btnVoltar && voltarUrl) {
       btnVoltar.classList.remove('hidden');
       btnVoltar.addEventListener('click', () => { window.location.href = voltarUrl; });
@@ -299,7 +336,7 @@
           throw new Error('Não foi possível carregar os planos.');
         }
         const planosPagos = await buscarPlanosPagos(j.planos);
-        renderizarPlanos(j.planos, planosPagos);
+        renderizarPlanos(j.planos, planosPagos, j.extras || null);
       } catch (e) {
         conteudoEl.innerHTML = '';
         const vazio = el('div', 'empty-state', 'Não consegui carregar os planos. Tente de novo.');
@@ -350,7 +387,7 @@
       return pagos;
     }
 
-    function renderizarPlanos(planos, planosPagos) {
+    function renderizarPlanos(planos, planosPagos, precosExtras) {
       conteudoEl.innerHTML = '';
       const lista = el('div', 'planos');
       planos.forEach((p) => {
@@ -382,6 +419,7 @@
         lista.appendChild(card);
       });
       conteudoEl.appendChild(lista);
+      renderizarExtras(precosExtras);
     }
 
     // Cria a assinatura do plano e leva para o checkout (Pix/cartão).
@@ -417,19 +455,164 @@
       }
     }
 
+    // ---------- Comprar GB e tokens (pagamento único, sem assinatura) ----------
+    // Os preços vêm do servidor (list-planos) e nunca são fixados aqui:
+    // 1 GB = R$ 5,00 e 1000 tokens = R$ 10,00. O total soma os dois e
+    // o pagamento é um só (Pix/cartão no checkout).
+    let precosExtras = null;
+
+    function formatarTokensNumero(n) {
+      return (Number(n) || 0).toLocaleString('pt-BR');
+    }
+
+    function totalExtras(gb, tokens) {
+      if (!precosExtras) return 0;
+      return gb * precosExtras.gbCentavos + Math.floor(tokens / 1000) * precosExtras.tokens1000Centavos;
+    }
+
+    function renderizarExtras(precos) {
+      precosExtras = precos;
+      if (!precos || !precos.gbCentavos || !precos.tokens1000Centavos) return;
+
+      const box = el('div', 'extras');
+      box.appendChild(el('h2', '', 'Comprar GB e tokens'));
+      box.appendChild(el('p', '', 'Compre espaço e tokens sem assinar um plano. O espaço comprado fica para sempre, mesmo se você cancelar um plano depois.'));
+      const campos = el('div', 'extras-campos');
+
+      const cGb = el('div', 'extras-campo');
+      cGb.appendChild(el('label', '', 'Gigabytes (GB)'));
+      const inputGb = document.createElement('input');
+      inputGb.type = 'number';
+      inputGb.min = '0';
+      inputGb.step = '1';
+      inputGb.value = '0';
+      inputGb.inputMode = 'numeric';
+      cGb.appendChild(inputGb);
+
+      const cTk = el('div', 'extras-campo');
+      cTk.appendChild(el('label', '', 'Tokens'));
+      const inputTk = document.createElement('input');
+      inputTk.type = 'number';
+      inputTk.min = '0';
+      inputTk.step = '1000';
+      inputTk.value = '0';
+      inputTk.inputMode = 'numeric';
+      cTk.appendChild(inputTk);
+
+      campos.appendChild(cGb);
+      campos.appendChild(cTk);
+      box.appendChild(campos);
+      box.appendChild(el('div', 'extras-precos', formatarValor(precos.gbCentavos, 'brl') + ' por GB  •  ' + formatarValor(precos.tokens1000Centavos, 'brl') + ' a cada 1000 tokens'));
+      const totalEl = el('div', 'extras-total', 'Total: R$ 0,00');
+      box.appendChild(totalEl);
+
+      const atualizarTotal = () => {
+        const gb = Math.max(0, Math.floor(Number(inputGb.value) || 0));
+        let tokens = Math.max(0, Math.floor(Number(inputTk.value) || 0));
+        tokens = Math.floor(tokens / 1000) * 1000;
+        totalEl.textContent = 'Total: ' + formatarValor(totalExtras(gb, tokens), 'brl');
+      };
+      inputGb.addEventListener('input', atualizarTotal);
+      inputTk.addEventListener('input', atualizarTotal);
+
+      const btn = el('button', 'btn btn-primary btn-block', 'Comprar');
+      btn.type = 'button';
+      btn.addEventListener('click', () => comprarExtras(inputGb, inputTk, btn));
+      box.appendChild(btn);
+      conteudoEl.appendChild(box);
+
+      const listaBox = el('div', 'extras');
+      listaBox.appendChild(el('h2', '', 'Minhas compras avulsas'));
+      const listaEl = el('ul', 'extras-lista');
+      listaBox.appendChild(listaEl);
+      conteudoEl.appendChild(listaBox);
+      carregarListaExtras(listaEl);
+    }
+
+    // Cria a compra no servidor (o preço é calculado lá) e leva para o
+    // checkout (?extras=<id>), onde o pagamento é um só (Pix/cartão).
+    async function comprarExtras(inputGb, inputTk, botao) {
+      limparErro();
+      const gb = Math.max(0, Math.floor(Number(inputGb.value) || 0));
+      let tokens = Math.max(0, Math.floor(Number(inputTk.value) || 0));
+      tokens = Math.floor(tokens / 1000) * 1000;
+      if (gb <= 0 && tokens <= 0) {
+        mostrarErro('Escolha pelo menos 1 GB ou 1000 tokens.');
+        return;
+      }
+      botao.disabled = true;
+      botao.textContent = 'Criando pagamento...';
+      try {
+        const token = await obterToken(false);
+        const redirectUrl = location.origin + '/assinaturas/?sucesso=extras'
+          + (voltarUrl ? ('&voltar=' + encodeURIComponent(voltarUrl)) : '');
+        const r = await fetch(BASE + '?api=create-extras-purchase', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ gb: gb, tokens: tokens, redirect_url: redirectUrl, tokenid: token })
+        });
+        const j = await r.json();
+        if (!j.success) throw new Error(j.error || 'Não foi possível criar o pagamento.');
+        window.location.href = j.url;
+      } catch (e) {
+        botao.disabled = false;
+        botao.textContent = 'Comprar';
+        mostrarErro(e.message || 'Erro ao criar o pagamento.');
+      }
+    }
+
+    async function carregarListaExtras(listaEl) {
+      try {
+        if (!auth.currentUser) return;
+        const token = await obterToken(false);
+        const r = await fetch(BASE + '?api=list-extras', {
+          headers: { 'Authorization': 'Bearer ' + token },
+          cache: 'no-store'
+        });
+        const j = await r.json();
+        if (!j.success || !Array.isArray(j.extras) || !j.extras.length) {
+          listaEl.appendChild(el('li', '', 'Nenhuma compra avulsa ainda.'));
+          return;
+        }
+        j.extras.forEach((e) => {
+          const li = document.createElement('li');
+          const partes = [];
+          if (e.gb > 0) partes.push(e.gb + ' GB');
+          if (e.tokens > 0) partes.push(formatarTokensNumero(e.tokens) + ' tokens');
+          const estado = e.pago ? 'Pago' : (e.status === 'aguardando_pagamento' ? 'Aguardando pagamento' : String(e.status || ''));
+          li.appendChild(el('span', '', partes.join(' + ') || 'Compra'));
+          li.appendChild(el('span', '', formatarValor(e.valor, e.moeda) + ' • ' + estado));
+          listaEl.appendChild(li);
+        });
+      } catch (e2) {
+        listaEl.appendChild(el('li', '', 'Não consegui carregar suas compras.'));
+      }
+    }
+
     // ---------- Sucesso (voltou do checkout pago) ----------
     function mostrarSucesso() {
       document.getElementById('cabecalho').classList.add('hidden');
       loadingEl.style.display = 'none';
       conteudoEl.innerHTML = '';
       sucessoEl.classList.remove('hidden');
-      const destinoPay = '/pay/?sucesso=1' + (voltarUrl ? ('&voltar=' + encodeURIComponent(voltarUrl)) : '');
+      const ehExtras = paramsUrl.get('sucesso') === 'extras';
+      if (ehExtras) {
+        const titulo = sucessoEl.querySelector('h2');
+        const texto = sucessoEl.querySelector('p');
+        if (titulo) titulo.textContent = 'Compra confirmada.';
+        if (texto) texto.textContent = 'Seus GB e tokens já foram adicionados. Muito obrigado.';
+        const btnVer = document.getElementById('btnVerAssinaturas');
+        if (btnVer) btnVer.textContent = 'Ver minhas compras';
+      }
+      const destinoPay = ehExtras
+        ? ('/assinaturas/' + (voltarUrl ? ('?voltar=' + encodeURIComponent(voltarUrl)) : ''))
+        : ('/pay/?sucesso=1' + (voltarUrl ? ('&voltar=' + encodeURIComponent(voltarUrl)) : ''));
       const irPay = () => { window.location.href = destinoPay; };
       document.getElementById('btnVerAssinaturas').addEventListener('click', irPay);
       let segundos = 4;
       const contagem = document.getElementById('sucessoContagem');
       const tick = () => {
-        if (contagem) contagem.textContent = 'Indo para suas assinaturas em ' + segundos + 's…';
+        if (contagem) contagem.textContent = (ehExtras ? 'Voltando em ' : 'Indo para suas assinaturas em ') + segundos + 's…';
         if (segundos <= 0) { irPay(); return; }
         segundos--;
         setTimeout(tick, 1000);
