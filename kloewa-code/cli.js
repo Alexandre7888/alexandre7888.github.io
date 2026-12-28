@@ -20,7 +20,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.2';
+let VERSAO = '1.2.3';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -615,6 +615,19 @@ function pedirPermissao(comando) {
   });
 }
 
+// Comandos já vistos (polling ou WebSocket): evita executar o mesmo
+// comando duas vezes quando ele chega pelos dois caminhos. O conjunto
+// é compartilhado entre o polling e o WebSocket.
+const comandosVistos = new Set();
+function marcarVisto(id) {
+  comandosVistos.add(id);
+  // Não cresce sem fim: tira os mais antigos quando passa de 2000.
+  while (comandosVistos.size > 2000) {
+    const primeiro = comandosVistos.values().next().value;
+    comandosVistos.delete(primeiro);
+  }
+}
+
 async function tratarComando(sessao, cmd) {
   const detalhe = cmd.tipo === 'click' ? '(' + cmd.x + ', ' + cmd.y + ')'
     : cmd.tipo === 'run' ? String(cmd.comando || '').slice(0, 60) : '';
@@ -635,18 +648,18 @@ async function tratarComando(sessao, cmd) {
     console.log('  ' + (resultado.ok ? c.verde('⎿ feito ') : c.vermelho('⎿ falhou ')) + c.cinza(linha) +
       (enviado ? '' : c.amarelo(' (não consegui avisar o servidor)')));
   });
+  return resultado;
 }
 
 async function ouvirComandos(estado) {
-  const vistos = new Set();
   let fila = Promise.resolve();
   let ultimoComando = 0;
   let falhas = 0;
   while (true) {
     try {
       for (const cmd of await buscarComandos(estado.sessao)) {
-        if (!cmd || !cmd.id || !cmd.tipo || vistos.has(cmd.id)) continue;
-        vistos.add(cmd.id);
+        if (!cmd || !cmd.id || !cmd.tipo || comandosVistos.has(cmd.id)) continue;
+        marcarVisto(cmd.id);
         ultimoComando = Date.now();
         fila = fila.then(() => tratarComando(estado.sessao, cmd)).catch((e) => erro(e.message));
       }
@@ -667,6 +680,78 @@ async function ouvirComandos(estado) {
       }
     }
     await sleep(Date.now() - ultimoComando < 60000 ? 2000 : INTERVALO_COMANDOS);
+  }
+}
+
+// ---------- WebSocket persistente dos comandos (Kloewa Code IA) ----------
+// UM socket longo em /api/code/ws: a IA empurra o comando na hora e o
+// resultado volta pelo mesmo socket, casado pelo id. Se o socket cair,
+// o polling (ouvirComandos) continua sozinho — nada se perde.
+// Envelope: { type, id, data }. type "comando": servidor -> CLI;
+// type "resultado": CLI -> servidor; type "ping"/"pong": mantém vivo.
+let wsComandos = null;
+let wsComandosBackoff = 2000;
+let wsComandosPingTimer = null;
+let filaComandosWs = Promise.resolve();
+
+function enviarWsComando(msg) {
+  if (wsComandos && wsComandos.readyState === 1) {
+    try { wsComandos.send(JSON.stringify(msg)); return true; } catch { return false; }
+  }
+  return false;
+}
+
+// Um comando que chegou pelo WebSocket: executa (com as mesmas travas
+// de sempre — pedirPermissao para rodar, TIPOS_PERMITIDOS) e responde
+// pelo socket. O tratarComando já grava o resultado por HTTP também
+// (backup, para o caso do socket cair no meio).
+async function aoComandoWs(estado, cmd) {
+  if (!cmd || !cmd.id || !cmd.tipo) return;
+  if (comandosVistos.has(cmd.id)) return;
+  marcarVisto(cmd.id);
+  const resultado = await tratarComando(estado.sessao, cmd);
+  enviarWsComando({ type: 'resultado', id: cmd.id, data: resultado });
+}
+
+// Mantém o socket de comandos aberto, reconectando com backoff quando
+// cai. Roda em segundo plano junto com o polling (que é o fallback).
+// Recebe o estado (não a sessão), porque o login pode ser refeito e
+// o estado sempre tem a sessão atual.
+async function manterWsComandos(estado) {
+  if (typeof WebSocket === 'undefined') return;
+  while (true) {
+    let token;
+    try { token = await tokenValido(estado.sessao); } catch { await sleep(10000); continue; }
+    await new Promise((resolve) => {
+      let ws;
+      try {
+        ws = new WebSocket(WORKER.replace('https://', 'wss://') + '/api/code/ws?tokenid=' + encodeURIComponent(token));
+      } catch { resolve(); return; }
+      wsComandos = ws;
+      ws.onopen = () => {
+        wsComandosBackoff = 2000; // conectou: zera o backoff
+        try { clearInterval(wsComandosPingTimer); } catch {}
+        // Heartbeat: ping a cada 25s para o canal não morrer parado.
+        wsComandosPingTimer = setInterval(() => { enviarWsComando({ type: 'ping' }); }, 25000);
+      };
+      ws.onmessage = (ev) => {
+        let m;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.type === 'pong') return;
+        if (m.type === 'comando' && m.data) {
+          filaComandosWs = filaComandosWs.then(() => aoComandoWs(estado, m.data)).catch(() => {});
+        }
+      };
+      const fechar = () => {
+        try { clearInterval(wsComandosPingTimer); } catch {}
+        if (wsComandos === ws) wsComandos = null;
+        resolve();
+      };
+      ws.onclose = fechar;
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    });
+    await sleep(wsComandosBackoff);
+    wsComandosBackoff = Math.min(wsComandosBackoff * 2, 30000);
   }
 }
 
@@ -998,6 +1083,8 @@ async function main() {
   if (fundoVivo()) {
     console.log(c.cinza('Já está rodando em segundo plano e ouvindo os comandos da IA.'));
   } else {
+    // WebSocket dos comandos em segundo plano (o polling é o fallback).
+    manterWsComandos(estado).catch(() => {});
     await ouvirComandos(estado);
   }
 }
@@ -1049,6 +1136,8 @@ async function mainFundoDaemon() {
   aplicarFuncoes('4');
   await ativarConector(estado.sessao);
   console.log('Kloewa Code IA em segundo plano (pid ' + process.pid + ').');
+  // WebSocket dos comandos em segundo plano (o polling é o fallback).
+  manterWsComandos(estado).catch(() => {});
   await ouvirComandos(estado);
 }
 
