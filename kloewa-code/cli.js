@@ -431,24 +431,12 @@ function aplicarFuncoes(escolha) {
 }
 
 async function escolherFuncoes() {
-  const salvo = lerJson(ARQ_FUNCOES);
-  const padrao = (salvo && FUNCOES[salvo.escolha]) ? salvo.escolha : '4';
-  if (AUTO) {
-    aplicarFuncoes(padrao);
-    console.log('Automático: ' + FUNCOES[padrao].nome + '.');
-    return padrao;
-  }
-  console.log('');
-  console.log(c.forte('O que você quer que eu faça aqui?'));
-  console.log('  ' + c.ciano('1') + ' Compartilhar a tela ' + c.cinza('— a IA vê a tela, clica e escreve'));
-  console.log('  ' + c.ciano('2') + ' Fazer builds        ' + c.cinza('— a IA roda comandos e builds'));
-  console.log('  ' + c.ciano('3') + ' Fazer aplicativos   ' + c.cinza('— a IA cria aplicativos'));
-  console.log('  ' + c.ciano('4') + ' Tudo');
-  console.log('');
-  const resp = await pergunta('Escolha um número (1-4) ou aperte Enter para manter [' + FUNCOES[padrao].nome + ']: ');
-  const escolha = aplicarFuncoes(FUNCOES[resp] ? resp : padrao);
-  console.log('Ok: ' + FUNCOES[escolha].nome + '.');
-  return escolha;
+  // Sem menu: o programa faz tudo de uma vez (tela, builds e
+  // aplicativos), sem o usuário precisar escolher. Para mudar o que a
+  // IA pode fazer, use /modo 1-4 no terminal.
+  aplicarFuncoes('4');
+  console.log('Fazendo tudo: tela, builds e aplicativos.');
+  return '4';
 }
 
 let rl = null;
