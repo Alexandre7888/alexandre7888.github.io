@@ -17,10 +17,16 @@ cd kloewa-code
 
 curl -sL %BASE%/cli.js -o cli.js
 curl -sL %BASE%/animacao.js -o animacao.js
+curl -sL %BASE%/package.json -o package.json
 curl -sL %BASE%/start.cmd -o start.cmd
 curl -sL %BASE%/bibliotecas/package.json -o bibliotecas\package.json
 
 if not exist cli.js (
+  echo Não consegui baixar. Veja se tem internet e tente de novo.
+  pause
+  exit /b 1
+)
+if not exist package.json (
   echo Não consegui baixar. Veja se tem internet e tente de novo.
   pause
   exit /b 1

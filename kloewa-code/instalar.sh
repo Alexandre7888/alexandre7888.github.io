@@ -25,11 +25,12 @@ baixar() {
 
 baixar cli.js cli.js
 baixar animacao.js animacao.js
+baixar package.json package.json
 baixar start.sh start.sh
 baixar bibliotecas/package.json bibliotecas/package.json
 
 # confere se baixou
-if [ ! -s cli.js ] || [ ! -s start.sh ]; then
+if [ ! -s cli.js ] || [ ! -s package.json ] || [ ! -s start.sh ]; then
   echo "Não consegui baixar. Veja se tem internet e tente de novo."
   exit 1
 fi
