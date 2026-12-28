@@ -1,4 +1,4 @@
-// Kloewa Code IA: CLI de terminal. Uso: kloewa [--auto]  (ou node cli.js [--auto])
+// Kloewa Code IA: CLI de terminal. Uso: kloewa [--auto] [--fundo]  (ou node cli.js [--auto] [--fundo])
 // Digite /ajuda para ver os comandos.
 
 'use strict';
@@ -20,7 +20,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.1';
+let VERSAO = '1.2.2';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -28,6 +28,31 @@ const TEMPO_MAX_RUN = 30 * 60 * 1000;
 
 // --auto: roda sem perguntar nada (pula o menu e as permissões de rodar comando).
 let AUTO = process.argv.includes('--auto');
+// --fundo: fica rodando mesmo com o terminal fechado, só ouvindo os
+// comandos da IA (print, clique, escrever, rodar comando).
+let EM_SEGUNDO_PLANO = process.argv.includes('--fundo-daemon');
+const ARQ_PID_FUNDO = path.join(PASTA_CASA, 'fundo.pid');
+const ARQ_LOG_FUNDO = path.join(PASTA_CASA, 'fundo.log');
+function pidFundo() {
+  try {
+    const pid = Number(fs.readFileSync(ARQ_PID_FUNDO, 'utf8').trim());
+    if (!pid) return 0;
+    process.kill(pid, 0); // só testa se o processo existe
+    return pid;
+  } catch {
+    // Processo morto ou arquivo inválido: limpa o resto.
+    try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+    return 0;
+  }
+}
+function fundoVivo() { return pidFundo() > 0; }
+function pararFundo() {
+  const pid = pidFundo();
+  if (!pid) { console.log('Não está rodando em segundo plano.'); return; }
+  try { process.kill(pid, 'SIGTERM'); } catch {}
+  try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+  console.log('Parei o programa em segundo plano.');
+}
 
 const requireBib = createRequire(path.join(PASTA_BIB, 'package.json'));
 
@@ -413,15 +438,15 @@ async function enviarResultado(sessao, id, resultado) {
 const ARQ_FUNCOES = path.join(PASTA_CASA, 'funcoes.json');
 const FUNCOES = {
   '1': { nome: 'Compartilhar a tela', tipos: ['screenshot', 'click', 'type'] },
-  '2': { nome: 'Fazer builds', tipos: ['run'] },
-  '3': { nome: 'Fazer aplicativos', tipos: ['run', 'screenshot'] },
+  '2': { nome: 'Usar o computador', tipos: ['run'] },
+  '3': { nome: 'Usar o computador e a tela', tipos: ['run', 'screenshot'] },
   '4': { nome: 'Tudo', tipos: ['screenshot', 'click', 'type', 'run'] }
 };
 const TIPO_INFO = {
-  screenshot: { nome: 'o print da tela', opcoes: "'Compartilhar a tela', 'Fazer aplicativos' ou 'Tudo'" },
+  screenshot: { nome: 'o print da tela', opcoes: "'Compartilhar a tela', 'Usar o computador e a tela' ou 'Tudo'" },
   click: { nome: 'clicar na tela', opcoes: "'Compartilhar a tela' ou 'Tudo'" },
   type: { nome: 'escrever na tela', opcoes: "'Compartilhar a tela' ou 'Tudo'" },
-  run: { nome: 'rodar comandos', opcoes: "'Fazer builds', 'Fazer aplicativos' ou 'Tudo'" }
+  run: { nome: 'rodar comandos', opcoes: "'Usar o computador', 'Usar o computador e a tela' ou 'Tudo'" }
 };
 let TIPOS_PERMITIDOS = new Set(FUNCOES['4'].tipos);
 let FUNCAO_ESCOLHIDA = '4';
@@ -435,11 +460,11 @@ function aplicarFuncoes(escolha) {
 }
 
 async function escolherFuncoes() {
-  // Sem menu: o programa faz tudo de uma vez (tela, builds e
-  // aplicativos), sem o usuário precisar escolher. Para mudar o que a
-  // IA pode fazer, use /modo 1-4 no terminal.
+  // Sem menu: o programa faz tudo de uma vez (tela e arquivos),
+  // sem o usuário precisar escolher. Para mudar o que a IA pode
+  // fazer, use /modo 1-4 no terminal.
   aplicarFuncoes('4');
-  console.log('Fazendo tudo: tela, builds e aplicativos.');
+  console.log('Fazendo tudo: tela e arquivos.');
   return '4';
 }
 
@@ -518,7 +543,7 @@ async function ativarConector(sessao) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tokenid, name: 'codeia', active: true })
     });
-    if (r.status === 200) ok('Liguei o conector Kloewa Code IA na sua conta (a IA precisa dele para fazer builds).');
+    if (r.status === 200) ok('Liguei o conector Kloewa Code IA na sua conta.');
     else aviso('Ligue o Kloewa Code IA na página de Conectores.');
   } catch { aviso('Não consegui conferir o conector Kloewa Code IA.'); }
 }
@@ -628,6 +653,12 @@ async function ouvirComandos(estado) {
       falhas = 0;
     } catch (e) {
       if (e && e.message === 'nao-autorizado') {
+        if (EM_SEGUNDO_PLANO) {
+          // Sem terminal não dá para mostrar o QR Code: registra e sai.
+          console.log('A sessão acabou. Rode kloewa de novo para entrar, depois kloewa --fundo.');
+          try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+          process.exit(1);
+        }
         aviso('Preciso que você entre de novo.');
         apagarArquivo(ARQ_SESSAO);
         estado.sessao = await fazerLogin();
@@ -964,11 +995,68 @@ async function main() {
     rl.prompt();
   }
 
+  if (fundoVivo()) {
+    console.log(c.cinza('Já está rodando em segundo plano e ouvindo os comandos da IA.'));
+  } else {
+    await ouvirComandos(estado);
+  }
+}
+
+// --fundo: deixa um processo rodando sem terminal, só ouvindo a IA.
+async function mainFundo() {
+  if (fundoVivo()) { console.log('Já está rodando em segundo plano.'); return; }
+  // Precisa já estar logado: sem terminal não dá para mostrar o QR Code.
+  const sessao = lerJson(ARQ_SESSAO);
+  if (!sessao || !sessao.refreshToken) {
+    console.log('Primeiro entre com o programa normal (rode kloewa e escaneie o QR Code). Depois rode kloewa --fundo.');
+    return;
+  }
+  try { fs.mkdirSync(PASTA_CASA, { recursive: true }); } catch {}
+  const log = fs.openSync(ARQ_LOG_FUNDO, 'a');
+  const filho = spawn(process.execPath, [__filename, '--fundo-daemon'], {
+    detached: true,
+    stdio: ['ignore', log, log]
+  });
+  filho.unref();
+  try { fs.writeFileSync(ARQ_PID_FUNDO, String(filho.pid)); } catch {}
+  console.log('Rodando em segundo plano. Pode fechar o terminal que a IA continua ouvindo.');
+  console.log('Para parar: kloewa --parar');
+}
+
+// Processo em segundo plano: sem mascote, sem banner, sem conversa.
+// Só ouve os comandos da IA. Não instala nada e não mostra QR Code:
+// sem terminal não dá — quem instala e entra é o programa normal.
+async function mainFundoDaemon() {
+  const nodeModules = path.join(PASTA_BIB, 'node_modules');
+  const prontas = ['qrcode-terminal', 'screenshot-desktop', 'robotjs'].every((b) => fs.existsSync(path.join(nodeModules, b)));
+  if (!prontas) {
+    console.log('Falta instalar. Rode kloewa uma vez (ele instala) e depois kloewa --fundo.');
+    try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+    process.exit(1);
+  }
+  const sessao = lerSessao();
+  if (!sessao) {
+    console.log('Sem sessão. Rode kloewa uma vez para entrar, depois kloewa --fundo.');
+    try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+    process.exit(1);
+  }
+  try { await tokenValido(sessao); } catch {
+    console.log('A sessão acabou. Rode kloewa de novo para entrar, depois kloewa --fundo.');
+    try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+    process.exit(1);
+  }
+  const estado = { sessao };
+  aplicarFuncoes('4');
+  await ativarConector(estado.sessao);
+  console.log('Kloewa Code IA em segundo plano (pid ' + process.pid + ').');
   await ouvirComandos(estado);
 }
 
 if (require.main === module) {
-  main().catch((e) => {
+  const tarefa = process.argv.includes('--parar') ? (async () => { pararFundo(); })
+    : process.argv.includes('--fundo') ? mainFundo
+    : EM_SEGUNDO_PLANO ? mainFundoDaemon : main;
+  tarefa().catch((e) => {
     console.log('');
     console.log('Erro: ' + (e && e.message ? e.message : e));
     process.exit(1);

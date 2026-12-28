@@ -927,7 +927,7 @@ await api.desconectar();</pre>
   <p class="subtitle">Code IA CLI — o terminal do seu computador conectado à IA</p>
 
   <div class="note">
-    <strong>O que é:</strong> um programinha de terminal que liga o seu computador ao Kloewa Code IA. A IA manda comandos (print da tela, clique, escrever texto, rodar comando/build) e o CLI executa aqui, no seu computador.
+    <strong>O que é:</strong> um programinha de terminal que liga o seu computador ao Kloewa Code IA. A IA manda comandos (print da tela, clique, escrever texto, rodar comando) e o CLI executa aqui, no seu computador.
   </div>
 
   <h2>
@@ -967,7 +967,8 @@ await api.desconectar();</pre>
   </div>
 
   <div class="note">
-    <strong>Depois de entrar, ele já faz tudo.</strong> O programa vê a tela, clica e escreve nela, faz builds e cria aplicativos — sem você precisar escolher nada. Se quiser limitar, use <code>/modo 1-4</code> no terminal.
+    <strong>Depois de entrar, ele já faz tudo.</strong> O programa vê a tela, clica e escreve nela e usa os arquivos do computador — sem você precisar escolher nada. Se quiser limitar, use <code>/modo 1-4</code> no terminal.
+    <p><strong>Em segundo plano:</strong> rode <code>kloewa --fundo</code> e pode fechar o terminal — o programa continua ouvindo a IA (print, clique, escrever, comandos). Para parar, rode <code>kloewa --parar</code>.</p>
   </div>
 
   <div class="note">
@@ -984,11 +985,11 @@ await api.desconectar();</pre>
     <li><code>screenshot</code> — tira um print da tela e manda a imagem para a IA ver.</li>
     <li><code>click</code> — move o mouse e clica na posição (x, y) que a IA mandar.</li>
     <li><code>type</code> — escreve o texto que a IA mandar.</li>
-    <li><code>run</code> — roda um comando ou build no terminal (no máximo 30 minutos).</li>
+    <li><code>run</code> — roda um comando no terminal (no máximo 30 minutos).</li>
   </ul>
 
   <div class="warning">
-    <strong>⚠️ O comando <code>run</code> roda na pasta onde o CLI foi aberto.</strong> Abra o CLI dentro da pasta do projeto (ou mande o comando com o caminho certo), senão o build roda no lugar errado. E lembre: o <code>start.cmd</code> e o <code>start.sh</code> rodam o MESMO <code>cli.js</code> — atualizar um só atualiza os dois.
+    <strong>⚠️ O comando <code>run</code> roda na pasta onde o CLI foi aberto.</strong> Abra o CLI dentro da pasta do projeto (ou mande o comando com o caminho certo), senão o comando roda no lugar errado. E lembre: o <code>start.cmd</code> e o <code>start.sh</code> rodam o MESMO <code>cli.js</code> — atualizar um só atualiza os dois.
   </div>
   </section>
 
