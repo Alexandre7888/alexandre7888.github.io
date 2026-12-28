@@ -14,10 +14,10 @@
 // Na primeira vez, ele instala as bibliotecas da pasta bibliotecas/
 // e mostra a animação do mascote enquanto instala.
 //
-// Login: ele cria um authId no Worker, mostra o QR Code e o link
-// da página de autenticação (a mesma do SDK: API/v3/continuar-conta).
-// Você escaneia o QR ou clica no link, entra com o Google, e o
-// CLI fica conectado. O token fica guardado em ~/.kloewa-code/.
+// Login: ele pede um código ao Worker, mostra o QR Code e o link
+// (igual ao QR Code da página de login do site). Você escaneia o QR
+// ou clica no link, confirma no celular, e o CLI fica conectado.
+// O login fica guardado em ~/.kloewa-code/.
 //
 // Depois de logado, ele fica perguntando ao Worker se há comandos
 // pendentes e executa cada um, mandando o resultado de volta.
@@ -60,24 +60,24 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const crypto = require('crypto');
 const { exec, spawn } = require('child_process');
-const readline = require('readline');
 const { createRequire } = require('module');
 
-// ---------- URLs que já existem no Kloewa (do sdk.js) ----------
+// ---------- URLs do Kloewa ----------
+// O login é igual ao QR Code da página de login do site (auth.html):
+// o programa pede um código ao Worker, mostra o QR Code e o link, e
+// você confirma no celular (já logado no Kloewa).
 const WORKER = 'https://proud-flower-677b.braatzjunioralexandre5.workers.dev';
-const PAGINA_LOGIN = 'https://kloewa.ooguy.com/API/v3/continuar-conta';
-const REDIRECT_URL = 'https://kloewa.ooguy.com/';
-const ESCOPO = 'workspace;ia';
+const PAGINA_CONTA = 'https://kloewa.ooguy.com/account/';
+// Chave pública do Firebase do Kloewa (a mesma da página de login).
+// Não é segredo: é a chave pública do app, igual à do site.
+const FIREBASE_API_KEY = 'AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo';
 
 // ---------- Caminhos de arquivos ----------
 const PASTA_CLI = __dirname; // pasta onde está este cli.js (kloewa-code/)
 const PASTA_BIB = path.join(PASTA_CLI, 'bibliotecas');
 const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
-const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json'); // authId + assinatura + refresh
-const ARQ_CONFIG = path.join(PASTA_CASA, 'config.json'); // appToken
-const ARQ_CONFIG_LOCAL = path.join(PASTA_CLI, 'kloewa-code.json'); // appToken (opcional, junto do CLI)
+const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json'); // login do Firebase (token + refresh)
 
 // De quanto em quanto tempo pergunta se há comandos (em milissegundos)
 const INTERVALO_COMANDOS = 5000;
@@ -115,13 +115,6 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function pergunta(texto) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => {
-    rl.question(texto, (resposta) => { rl.close(); resolve(resposta.trim()); });
-  });
-}
-
 function lerJson(caminho) {
   try {
     const txt = fs.readFileSync(caminho, 'utf8');
@@ -147,45 +140,11 @@ async function chamarWorker(caminho, opcoes) {
   return { status: r.status, corpo };
 }
 
-// Assinatura HMAC-SHA256, igual ao SDK (sdk.js, _assinatura):
-// a chave é a assinatura da sessão (ou o appToken, se não houver),
-// a mensagem é "ação|id|segundos" (ou só "id|segundos" sem ação).
-function assinaturaHmac(chave, acao, id) {
-  if (!chave) return null;
-  const ts = Math.floor(Date.now() / 1000);
-  const msg = acao ? `${acao}|${id}|${ts}` : `${id}|${ts}`;
-  const sig = crypto.createHmac('sha256', chave).update(msg).digest('hex');
-  return { ts, sig };
-}
-
-// ---------- Configuração: o token do aplicativo ----------
-// O token do aplicativo (appToken) é o que identifica o Kloewa Code IA
-// no Kloewa. Ele é criado no painel de desenvolvedor do Kloewa
-// (criador de tokens) e tem que autorizar o domínio kloewa.ooguy.com.
-// Ordem: variável de ambiente > arquivo junto do CLI > arquivo na pasta
-// do usuário. Se não tiver em nenhum lugar, pergunta e salva.
-async function lerAppToken() {
-  if (process.env.KLOEWA_APP_TOKEN) return process.env.KLOEWA_APP_TOKEN.trim();
-  const local = lerJson(ARQ_CONFIG_LOCAL);
-  if (local && local.appToken) return String(local.appToken).trim();
-  const casa = lerJson(ARQ_CONFIG);
-  if (casa && casa.appToken) return String(casa.appToken).trim();
-
-  console.log('');
-  console.log('Falta o código do aplicativo Kloewa Code IA.');
-  console.log('Crie um no Kloewa e cole aqui.');
-  const token = await pergunta('Cole o código do aplicativo aqui: ');
-  if (!token) throw new Error('Sem o código do aplicativo não dá para entrar.');
-  salvarJson(ARQ_CONFIG, { appToken: token });
-  console.log('Código guardado.');
-  return token;
-}
-
-// ---------- Sessão (authId + assinatura + refresh) ----------
+// ---------- Sessão (login do Firebase) ----------
 
 function lerSessao() {
   const s = lerJson(ARQ_SESSAO);
-  if (!s || !s.authId) return null;
+  if (!s || !s.refreshToken) return null;
   return s;
 }
 
@@ -228,202 +187,150 @@ async function garantirBibliotecas() {
   console.log('Pronto.');
 }
 
-// ---------- Autenticação (igual ao SDK: sdk.js) ----------
+// ---------- Autenticação (QR Code, igual ao login do site) ----------
+// O site mostra um QR Code na página de login: você escaneia com o
+// celular (já logado no Kloewa) e o computador entra sozinho.
+// Aqui é igual: o programa pede um código ao Worker, mostra o QR Code
+// e o link no terminal, e espera você confirmar no celular.
 
-// Cria um authId vazio no Worker (GET /CreateAuthId).
-// O authId nasce sem assinatura e sem validade; elas nascem na
-// confirmação, quando você entra com o Google na página.
-async function criarAuthId() {
-  const q = new URLSearchParams({ scope: ESCOPO });
-  const { status, corpo } = await chamarWorker('/CreateAuthId?' + q.toString());
-  if (status !== 200 || !corpo || !corpo.ok || !corpo.authId) {
-    throw new Error('Não consegui criar o código de login: ' + JSON.stringify(corpo));
-  }
-  return corpo.authId;
-}
-
-// Monta a URL da página de autenticação (a mesma do SDK, openPopup):
-// https://kloewa.ooguy.com/API/v3/continuar-conta?token=...&authid=...&redirecturl=...&scope=...
-function montarUrlLogin(appToken, authId) {
-  const q = new URLSearchParams({
-    token: appToken,
-    authid: authId,
-    redirecturl: REDIRECT_URL,
-    scope: ESCOPO
+// Troca o customToken (que vem do QR Code) por um token de login do Firebase.
+async function trocarCustomToken(customToken) {
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=' + FIREBASE_API_KEY, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: customToken, returnSecureToken: true })
   });
-  return PAGINA_LOGIN + '?' + q.toString();
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || !d.idToken || !d.refreshToken) throw new Error('Não consegui entrar com o código do celular.');
+  return {
+    idToken: d.idToken,
+    refreshToken: d.refreshToken,
+    expiraEm: Date.now() + (Number(d.expiresIn || 3600) * 1000),
+    uid: d.localId || null
+  };
 }
 
-// Espera a confirmação no SSE do Worker (GET /LoginAuthId?id=...),
-// igual ao SDK (listenSSE). Devolve os dados da confirmação
-// (assinatura, refreshId, validoDe, validoAte) ou lança erro.
-async function esperarConfirmacao(authId) {
-  const r = await fetch(WORKER + '/LoginAuthId?id=' + encodeURIComponent(authId));
-  if (!r.ok || !r.body) throw new Error('Não consegui ouvir a confirmação do login.');
-
-  const leitor = r.body.getReader();
-  const decodificador = new TextDecoder();
-  let resto = '';
-
-  // Lê o SSE pedacinho por pedacinho e procura o evento "status"
-  // com data {"status":"confirmed", ...}.
-  while (true) {
-    const { done, value } = await leitor.read();
-    if (done) throw new Error('A conexão da confirmação fechou antes de você entrar.');
-    resto += decodificador.decode(value, { stream: true });
-
-    // Cada evento do SSE termina com uma linha vazia (\n\n).
-    let corte;
-    while ((corte = resto.indexOf('\n\n')) !== -1) {
-      const bloco = resto.slice(0, corte);
-      resto = resto.slice(corte + 2);
-      let evento = 'message';
-      let dados = '';
-      for (const linha of bloco.split('\n')) {
-        if (linha.startsWith('event:')) evento = linha.slice(6).trim();
-        if (linha.startsWith('data:')) dados += linha.slice(5).trim();
-      }
-      if (evento !== 'status' || !dados) continue;
-      let d;
-      try { d = JSON.parse(dados); } catch { continue; }
-      if (d.status === 'confirmed') {
-        try { await leitor.cancel(); } catch {}
-        return d;
-      }
-      if (d.status === 'not_found') throw new Error('Código de login não encontrado. Comece de novo.');
-      // "pending": continua esperando.
-    }
-  }
-}
-
-// Busca o perfil com o authId + assinatura (igual ao SDK, _perfil):
-// GET /GetProfileByAuthId?authId=...&ts=...&sig=...&token=...
-async function buscarPerfil(appToken, sessao) {
-  const chave = sessao.assinatura || appToken;
-  const a = assinaturaHmac(chave, '', sessao.authId);
-  if (!a) return null;
-  const q = new URLSearchParams({
-    authId: sessao.authId,
-    ts: String(a.ts),
-    sig: a.sig,
-    token: appToken
+// Renova o token de login usando o refresh guardado.
+async function renovarToken(sessao) {
+  const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FIREBASE_API_KEY, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: sessao.refreshToken }).toString()
   });
-  const { status, corpo } = await chamarWorker('/GetProfileByAuthId?' + q.toString());
-  if (status !== 200 || !corpo || !corpo.ok) return null;
-  return corpo;
-}
-
-// Renova a sessão com o refreshId (igual ao SDK, refreshAuth):
-// GET /RefreshAuthId?authId=...&refreshId=...&token=...&ts=...&sig=...
-async function renovarSessao(appToken, sessao) {
-  if (!sessao.refreshId) throw new Error('Sem refresh para renovar.');
-  const chave = sessao.assinatura || appToken;
-  const a = assinaturaHmac(chave, 'refresh', sessao.refreshId);
-  const q = new URLSearchParams({
-    authId: sessao.authId,
-    refreshId: sessao.refreshId,
-    token: appToken
-  });
-  if (a) { q.set('ts', String(a.ts)); q.set('sig', a.sig); }
-  const { status, corpo } = await chamarWorker('/RefreshAuthId?' + q.toString());
-  if (status !== 200 || !corpo || !corpo.ok) throw new Error('Não consegui renovar a sessão.');
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || !d.id_token) throw new Error('Não consegui renovar o login.');
   const nova = {
-    authId: corpo.authId,
-    assinatura: corpo.assinatura || sessao.assinatura || null,
-    refreshId: corpo.refreshId || sessao.refreshId,
-    validoDe: corpo.validoDe || null,
-    validoAte: corpo.validoAte || null,
-    refreshExpiraEm: corpo.refreshExpiraEm || sessao.refreshExpiraEm || null,
-    scopes: corpo.scopes || sessao.scopes || null
+    idToken: d.id_token,
+    refreshToken: d.refresh_token || sessao.refreshToken,
+    expiraEm: Date.now() + (Number(d.expires_in || 3600) * 1000),
+    uid: sessao.uid || null
   };
   salvarSessao(nova);
   return nova;
 }
 
-// Verifica se a sessão guardada ainda vale (GET /StatusAuthId).
-async function statusSessao(appToken, sessao) {
-  const q = new URLSearchParams({ id: sessao.authId, token: appToken });
-  const { status, corpo } = await chamarWorker('/StatusAuthId?' + q.toString());
-  if (status !== 200 || !corpo) return 'desconhecido';
-  return corpo.status || 'desconhecido';
+// Devolve um token de login válido (renova se estiver perto de vencer).
+async function tokenValido(sessao) {
+  if (!sessao || !sessao.idToken) throw new Error('Sem login.');
+  if (sessao.expiraEm && sessao.expiraEm - Date.now() > 60000) return sessao.idToken;
+  const nova = await renovarToken(sessao);
+  sessao.idToken = nova.idToken;
+  sessao.refreshToken = nova.refreshToken;
+  sessao.expiraEm = nova.expiraEm;
+  sessao.uid = nova.uid;
+  return nova.idToken;
 }
 
-// Faz o login completo pelo terminal: cria o authId, mostra o QR Code
-// e o link, espera você entrar com o Google e guarda a sessão.
-async function fazerLogin(appToken) {
+// Faz o login pelo QR Code: pede o código ao Worker, mostra o QR e o
+// link, espera você confirmar no celular e guarda a sessão.
+// Se o código vencer antes de você confirmar, gera outro sozinho.
+async function fazerLogin() {
   console.log('');
   console.log('--- Entrar no Kloewa ---');
-  const authId = await criarAuthId();
-  const url = montarUrlLogin(appToken, authId);
 
-  console.log('');
-  console.log('Escaneie o QR Code com o celular, ou clique no link:');
-  console.log('');
-  if (qrcode) {
-    // QR Code dentro do terminal (qrcode-terminal).
-    qrcode.generate(url, { small: true });
-  } else {
-    console.log('(o QR Code não apareceu — use o link abaixo)');
-  }
-  console.log('');
-  // O link destacado (o terminal deixa clicável). No Android (Termux)
-  // ou no Windows é só tocar/clicar nele que abre a página.
-  console.log('\x1b[1m\x1b[36m' + url + '\x1b[0m');
-  console.log('');
-  console.log('Entre com o Google na página. Assim que confirmar, eu continuo sozinho.');
-  console.log('Esperando você entrar... (Ctrl+C para cancelar)');
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    const r = await fetch(WORKER + '/api/generate-id-authentication');
+    if (!r.ok || !r.body) throw new Error('Não consegui gerar o código de login.');
+    const leitor = r.body.getReader();
+    const decodificador = new TextDecoder();
+    let resto = '';
+    let urlQr = null;
+    let customToken = null;
 
-  const confirmado = await esperarConfirmacao(authId);
-  const sessao = {
-    authId,
-    assinatura: confirmado.assinatura || null,
-    refreshId: confirmado.refreshId || null,
-    validoDe: confirmado.validoDe || null,
-    validoAte: confirmado.validoAte || null,
-    refreshExpiraEm: confirmado.refreshExpiraEm || null,
-    scopes: confirmado.scopes || null
-  };
-  salvarSessao(sessao);
-
-  const perfil = await buscarPerfil(appToken, sessao);
-  if (perfil) {
-    const nome = (perfil.conta && (perfil.conta.nome || perfil.conta.name)) ||
-                 (perfil.perfil && (perfil.perfil.nome || perfil.perfil.name)) ||
-                 perfil.nome || perfil.name || 'você';
-    console.log('');
-    console.log('Conectado como ' + nome + '.');
-  } else {
-    console.log('');
-    console.log('Conectado.');
-  }
-  return sessao;
-}
-
-// Garante uma sessão válida: usa a guardada, renova se expirou,
-// ou faz o login do zero se não tiver nenhuma.
-async function garantirSessao(appToken) {
-  let sessao = lerSessao();
-  if (!sessao) return fazerLogin(appToken);
-
-  const st = await statusSessao(appToken, sessao).catch(() => 'desconhecido');
-  if (st === 'confirmed') return sessao;
-  if (st === 'expirado' && sessao.refreshId) {
     try {
-      console.log('Renovando...');
-      return await renovarSessao(appToken, sessao);
+      while (true) {
+        const { done, value } = await leitor.read();
+        if (done) throw new Error('A conexão do login fechou antes de você entrar.');
+        resto += decodificador.decode(value, { stream: true });
+        let corte;
+        while ((corte = resto.indexOf('\n\n')) !== -1) {
+          const bloco = resto.slice(0, corte);
+          resto = resto.slice(corte + 2);
+          let evento = 'message';
+          let dados = '';
+          for (const linha of bloco.split('\n')) {
+            if (linha.startsWith('event:')) evento = linha.slice(6).trim();
+            if (linha.startsWith('data:')) dados += linha.slice(5).trim();
+          }
+          if (!dados) continue;
+          let d;
+          try { d = JSON.parse(dados); } catch { continue; }
+          if (evento === 'id_gerado' && d.authId) {
+            urlQr = PAGINA_CONTA + '?id=' + encodeURIComponent(d.authId);
+            console.log('');
+            console.log('Escaneie o QR Code com o celular, ou clique no link:');
+            console.log('');
+            if (qrcode) qrcode.generate(urlQr, { small: true });
+            else console.log('(o QR Code não apareceu — use o link abaixo)');
+            console.log('');
+            console.log('\x1b[1m\x1b[36m' + urlQr + '\x1b[0m');
+            console.log('');
+            console.log('Entre com o Google na página. Assim que confirmar, eu continuo sozinho.');
+            console.log('Esperando você entrar... (Ctrl+C para cancelar)');
+          }
+          if (evento === 'sucesso' && d.customToken) {
+            try { await leitor.cancel(); } catch {}
+            customToken = d.customToken;
+          }
+          if (evento === 'erro') throw new Error(d.mensagem || 'Tempo esgotado.');
+        }
+        if (customToken) break;
+      }
     } catch (e) {
-      console.log('Não consegui renovar. Vou pedir para entrar de novo.');
+      try { await leitor.cancel(); } catch {}
+      if (tentativa < 3) {
+        console.log('');
+        console.log('O código venceu. Gerando outro...');
+        continue;
+      }
+      throw e;
+    }
+
+    if (customToken) {
+      console.log('Entrando...');
+      const sessao = await trocarCustomToken(customToken);
+      salvarSessao(sessao);
+      console.log('');
+      console.log('Conectado.');
+      return sessao;
     }
   }
-  if (st === 'revogado' || st === 'not_found') {
+  throw new Error('Não consegui entrar. Rode de novo.');
+}
+
+// Garante uma sessão válida: usa a guardada (renova se precisar),
+// ou faz o login por QR Code se não tiver nenhuma.
+async function garantirSessao() {
+  const sessao = lerSessao();
+  if (!sessao) return fazerLogin();
+  try {
+    await tokenValido(sessao);
+    return sessao;
+  } catch (e) {
+    console.log('Não consegui renovar. Vou pedir para entrar de novo.');
     apagarArquivo(ARQ_SESSAO);
-    return fazerLogin(appToken);
+    return fazerLogin();
   }
-  // "pending", "aguardando" ou desconhecido: tenta renovar, senão login.
-  if (sessao.refreshId) {
-    try { return await renovarSessao(appToken, sessao); } catch {}
-  }
-  return fazerLogin(appToken);
 }
 
 // ---------- Executar os comandos que a IA manda ----------
@@ -507,13 +414,12 @@ async function executarComando(cmd) {
 // ---------- Falar com o Worker (comandos da IA) ----------
 
 // Busca os comandos pendentes (GET /api/code/comandos).
-// O authId vai no Bearer e a assinatura HMAC (authId|ts, igual ao SDK)
-// vai nos headers — o authId sozinho não basta no Worker.
+// Usa o token de login do Firebase (o mesmo do site).
 async function buscarComandos(sessao) {
-  const chave = sessao.assinatura || appToken;
-  const a = assinaturaHmac(chave, '', sessao.authId);
+  let token;
+  try { token = await tokenValido(sessao); } catch { throw new Error('nao-autorizado'); }
   const { status, corpo } = await chamarWorker('/api/code/comandos', {
-    headers: { 'Authorization': 'Bearer ' + sessao.authId, 'X-Kloewa-Ts': String(a.ts), 'X-Kloewa-Sig': a.sig }
+    headers: { 'Authorization': 'Bearer ' + token }
   });
   if (status === 401 || status === 403) throw new Error('nao-autorizado');
   if (status !== 200 || !corpo) return [];
@@ -524,16 +430,15 @@ async function buscarComandos(sessao) {
 }
 
 // Manda o resultado de um comando (POST /api/code/comandos/<id>/resultado).
-// Mesma assinatura HMAC do buscarComandos (authId|ts).
 async function enviarResultado(sessao, id, resultado) {
   const corpo = { ok: !!resultado.ok };
   if (resultado.imagemBase64) corpo.imagemBase64 = resultado.imagemBase64;
   if (resultado.mensagem) corpo.mensagem = resultado.mensagem;
-  const chave = sessao.assinatura || appToken;
-  const a = assinaturaHmac(chave, '', sessao.authId);
+  let token;
+  try { token = await tokenValido(sessao); } catch { throw new Error('nao-autorizado'); }
   const { status } = await chamarWorker('/api/code/comandos/' + encodeURIComponent(id) + '/resultado', {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + sessao.authId, 'X-Kloewa-Ts': String(a.ts), 'X-Kloewa-Sig': a.sig, 'Content-Type': 'application/json' },
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo)
   });
   return status === 200;
@@ -563,9 +468,9 @@ async function main() {
   if (!screenshot) { try { screenshot = requireBib('screenshot-desktop'); } catch {} }
   if (!robot) { try { robot = requireBib('robotjs'); } catch {} }
 
-  // 2) Token do aplicativo + login (ou sessão guardada).
-  const appToken = await lerAppToken();
-  let sessao = await garantirSessao(appToken);
+  // 2) Login (ou sessão guardada). Não precisa de código: é só
+  // escanear o QR Code e entrar com o Google na página.
+  let sessao = await garantirSessao();
 
   // 3) Fica conectado: pergunta de tempos em tempos se há comandos.
   console.log('');
@@ -597,16 +502,11 @@ async function main() {
       }
     } catch (e) {
       if (e && e.message === 'nao-autorizado') {
-        // O token não vale mais: tenta renovar, senão pede login de novo.
-        console.log('Tentando entrar de novo...');
-        try {
-          sessao = await renovarSessao(appToken, sessao);
-        } catch {
-          console.log('Preciso que você entre de novo.');
-          apagarArquivo(ARQ_SESSAO);
-          sessao = await fazerLogin(appToken);
-          console.log('Conectado de novo. Aguardando comandos...');
-        }
+        // O login não vale mais: pede para entrar de novo por QR Code.
+        console.log('Preciso que você entre de novo.');
+        apagarArquivo(ARQ_SESSAO);
+        sessao = await fazerLogin();
+        console.log('Conectado de novo. Aguardando comandos...');
       } else {
         console.log('Falha ao buscar comandos: ' + (e && e.message ? e.message : e) + ' (tentando de novo em ' + (INTERVALO_COMANDOS / 1000) + 's)');
       }
@@ -625,4 +525,4 @@ if (require.main === module) {
 
 // Exporta as funções puras para teste (node teste-cli.js).
 // Quando roda direto (node cli.js), o main() acima é que roda.
-module.exports = { montarUrlLogin, assinaturaHmac, esperarConfirmacao, WORKER, PAGINA_LOGIN, ESCOPO };
+module.exports = { trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, WORKER, PAGINA_CONTA };
