@@ -19,6 +19,10 @@ const PASTA_BIB = path.join(PASTA_CLI, 'bibliotecas');
 const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
+// Versão do programa (vem do package.json; /versao mostra ela).
+let VERSAO = '1.1.0';
+try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
+
 const INTERVALO_COMANDOS = 5000;
 const TEMPO_MAX_RUN = 30 * 60 * 1000;
 
@@ -454,6 +458,8 @@ const AJUDA = [
   ['/novo', 'começa uma conversa nova'],
   ['/limpar', 'limpa a tela'],
   ['!comando', 'roda um comando seu, direto'],
+  ['/versao', 'mostra a versão do programa'],
+  ['/atualizar', 'baixa a versão nova e reinstala'],
   ['/logout', 'apaga o login e sai'],
   ['/sair', 'fecha o programa']
 ];
@@ -618,12 +624,52 @@ async function conversar(sessao, mensagem) {
   let resto = '', escreveu = false;
   const pararGirador = () => { if (spin) { spin.parar(); spin = null; } };
 
+  // Rosto do mascote: aparece quando a IA começa a falar (olho aberto,
+  // boca mexendo) e descansa de olho fechado quando ela termina.
+  let rostoTimer = null, bocaAberta = false, deslocamento = 0, colunaAtual = 0;
+  const colunas = process.stdout.columns || 80;
+  const rostoAtivo = COM_COR && process.stdout.isTTY;
+  function acompanharTexto(t) {
+    for (const ch of t) {
+      if (ch === '\n') { deslocamento++; colunaAtual = 0; }
+      else {
+        colunaAtual++;
+        if (colunaAtual >= colunas) { deslocamento++; colunaAtual = 0; }
+      }
+    }
+  }
+  function redesenharRosto(olhosAbertos, boca) {
+    if (!rostoAtivo || deslocamento > 25) return;
+    process.stdout.write('\r\x1b[' + deslocamento + 'A');
+    process.stdout.write(animacao.desenharRosto(olhosAbertos, boca) + '\n');
+    const descer = deslocamento - animacao.ALTURA_ROSTO;
+    if (descer > 0) process.stdout.write('\x1b[' + descer + 'B');
+    if (colunaAtual > 0) process.stdout.write('\x1b[' + colunaAtual + 'C');
+  }
+  function pararRosto() {
+    if (rostoTimer) { clearInterval(rostoTimer); rostoTimer = null; }
+  }
+
   const pedidos = [], baixar = [];
   const filtro = filtrarBlocos((t) => {
     if (!t || (!escreveu && !t.trim())) return;
     pararGirador();
-    if (!escreveu) { process.stdout.write('\n' + c.rosa('◆ ')); escreveu = true; }
-    process.stdout.write(t.replace(/\x1b/g, ''));
+    if (!escreveu) {
+      if (rostoAtivo) {
+        // a IA começa a falar: mostra o rosto (olho aberto, boca mexendo)
+        process.stdout.write('\n' + animacao.desenharRosto(true, true) + '\n');
+        deslocamento = animacao.ALTURA_ROSTO; colunaAtual = 0;
+        rostoTimer = setInterval(() => { bocaAberta = !bocaAberta; redesenharRosto(true, bocaAberta); }, 500);
+      } else {
+        process.stdout.write('\n');
+      }
+      process.stdout.write(c.rosa('◆ '));
+      escreveu = true;
+      acompanharTexto('◆ ');
+    }
+    const limpo = t.replace(/\x1b/g, '');
+    process.stdout.write(limpo);
+    acompanharTexto(limpo);
   }, (tipo, corpo) => {
     let d;
     try { d = JSON.parse(corpo); } catch { return; }
@@ -663,6 +709,9 @@ async function conversar(sessao, mensagem) {
       terminado = true;
       clearTimeout(vigia);
       pararGirador();
+      pararRosto();
+      // a IA terminou de falar: o mascote descansa de olho fechado
+      if (rostoAtivo && escreveu) redesenharRosto(false, false);
       if (falha) erro(falha);
       try { ws.close(); } catch {}
       resolve();
@@ -695,6 +744,44 @@ async function conversar(sessao, mensagem) {
   for (const p of pedidos) if (await liberarPermissao(sessao, p)) liberou = true;
   conversando = false;
   if (liberou) await conversar(sessao, 'Permissão liberada. Pode continuar.');
+}
+
+// /atualizar: baixa a versão mais nova do GitHub e reinstala.
+async function atualizar() {
+  const BASE = 'https://raw.githubusercontent.com/Alexandre7888/alexandre7888.github.io/main/kloewa-code';
+  const ARQUIVOS = [
+    ['cli.js', path.join(PASTA_CLI, 'cli.js')],
+    ['animacao.js', path.join(PASTA_CLI, 'animacao.js')],
+    ['package.json', path.join(PASTA_CLI, 'package.json')],
+    ['start.sh', path.join(PASTA_CLI, 'start.sh')],
+    ['start.cmd', path.join(PASTA_CLI, 'start.cmd')],
+    ['kloewa', path.join(PASTA_CLI, 'kloewa')],
+    ['kloewa.cmd', path.join(PASTA_CLI, 'kloewa.cmd')],
+    ['bibliotecas/package.json', path.join(PASTA_BIB, 'package.json')]
+  ];
+  console.log('Baixando a versão mais nova...');
+  for (const [remoto, local] of ARQUIVOS) {
+    try {
+      const r = await fetch(BASE + '/' + remoto);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const texto = await r.text();
+      if (!texto) throw new Error('arquivo vazio');
+      fs.mkdirSync(path.dirname(local), { recursive: true });
+      fs.writeFileSync(local, texto);
+    } catch (e) {
+      erro('Não consegui baixar ' + remoto + '. Veja se tem internet e tente de novo.');
+      return;
+    }
+  }
+  if (!fs.existsSync(path.join(PASTA_CLI, 'cli.js')) || !fs.existsSync(path.join(PASTA_CLI, 'package.json'))) {
+    erro('Não consegui baixar. Veja se tem internet e tente de novo.');
+    return;
+  }
+  if (process.platform !== 'win32') { try { fs.chmodSync(path.join(PASTA_CLI, 'kloewa'), 0o755); } catch {} }
+  let nova = VERSAO;
+  try { nova = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || nova; } catch {}
+  ok('Atualizado para a versão ' + nova + '. Feche e rode kloewa de novo.');
+  process.exit(0);
 }
 
 async function tratarLinha(estado, linha) {
@@ -731,6 +818,12 @@ async function tratarLinha(estado, linha) {
       break;
     case '/novo': chatId = null; ok('Conversa nova.'); break;
     case '/limpar': console.clear(); banner(); break;
+    case '/versao':
+      console.log('  Kloewa Code IA, versão ' + c.ciano(VERSAO));
+      break;
+    case '/atualizar':
+      await atualizar();
+      break;
     case '/logout': apagarArquivo(ARQ_SESSAO); ok('Login apagado.'); process.exit(0);
     case '/sair': console.log(c.roxo('Até mais!')); process.exit(0);
     default: aviso('Não conheço ' + nome + '. Digite /ajuda.');
@@ -739,9 +832,10 @@ async function tratarLinha(estado, linha) {
 
 async function mascote(ms) {
   if (!COM_COR) return;
-  const sair = () => { animacao.parar(); process.exit(0); };
+  const sair = () => { animacao.pararFala(); process.exit(0); };
   process.once('SIGINT', sair);
-  const parar = animacao.iniciar();
+  // A abertura é a IA acordando e falando: olho aberto, só a boca mexendo.
+  const parar = animacao.iniciarFala();
   await sleep(ms);
   parar();
   process.removeListener('SIGINT', sair);
