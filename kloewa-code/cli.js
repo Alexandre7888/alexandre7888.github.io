@@ -21,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.5';
+let VERSAO = '1.2.6';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -377,8 +377,9 @@ function executarTecla(cmd) {
 
 // Edita um arquivo LOCAL por linhas (mesma lógica da edição por linhas
 // do Workspace): trocar/inserir/apagar, de baixo para cima, para os
-// números das linhas não mudarem no meio do caminho. Não mexe nos
-// arquivos do próprio programa (sessão, trabalhador).
+// números das linhas não mudarem no meio do caminho. Ou reescreve o
+// arquivo inteiro com { acao: 'substituir', novo: '<conteúdo completo>' }.
+// Não mexe nos arquivos do próprio programa (sessão, trabalhador).
 function executarEditarArquivoLocal(steps) {
   const caminho = String((steps && steps.caminho) || '').trim();
   if (!caminho) return { ok: false, mensagem: 'Diz qual arquivo editar.' };
@@ -396,6 +397,11 @@ function executarEditarArquivoLocal(steps) {
   const norm = [];
   for (const e of edicoes) {
     const acao = String(e.acao || 'trocar').toLowerCase();
+    if (acao === 'substituir') {
+      if (typeof e.novo !== 'string') return { ok: false, mensagem: 'Falta o conteúdo novo do arquivo.' };
+      norm.push({ acao, novo: e.novo });
+      continue;
+    }
     const de = Number(e.de);
     const ate = e.ate == null ? de : Number(e.ate);
     if (!['trocar', 'inserir', 'apagar'].includes(acao)) return { ok: false, mensagem: 'Ação inválida: ' + acao + '.' };
@@ -408,6 +414,16 @@ function executarEditarArquivoLocal(steps) {
     if (acao !== 'apagar' && typeof e.novo !== 'string') return { ok: false, mensagem: 'Falta o novo conteúdo da edição.' };
     norm.push({ acao, de, ate, novo: typeof e.novo === 'string' ? e.novo : '' });
   }
+  const sub = norm.find((e) => e.acao === 'substituir');
+  if (sub) {
+    if (norm.length > 1) return { ok: false, mensagem: 'Reescrever o arquivo inteiro não combina com edições por linhas.' };
+    if (sub.novo.length > 200 * 1024) return { ok: false, mensagem: 'Conteúdo muito grande para reescrever o arquivo.' };
+    try { fs.writeFileSync(resolvido, sub.novo, 'utf8'); } catch (e) {
+      return { ok: false, mensagem: 'Não consegui salvar o arquivo: ' + (e && e.message ? e.message : e) };
+    }
+    const total = sub.novo ? sub.novo.split('\n').length : 0;
+    return { ok: true, linhas: total, edicoes: 1, mensagem: 'Arquivo reescrito por inteiro: ' + caminho + ' (' + total + ' linhas agora).' };
+  }
   norm.sort((a, b) => b.de - a.de);
   for (const e of norm) {
     const novas = e.novo ? e.novo.split('\n') : [];
@@ -419,6 +435,24 @@ function executarEditarArquivoLocal(steps) {
     return { ok: false, mensagem: 'Não consegui salvar o arquivo: ' + (e && e.message ? e.message : e) };
   }
   return { ok: true, linhas: linhas.length, edicoes: norm.length, mensagem: 'Editado: ' + norm.length + (norm.length === 1 ? ' edição' : ' edições') + ' em ' + caminho + ' (' + linhas.length + ' linhas agora).' };
+}
+
+// Lê um arquivo LOCAL e devolve o conteúdo com as linhas numeradas
+// (1|..., igual à leitura do Workspace), para ver o que tem nele
+// antes de editar. Não mexe nos arquivos do próprio programa.
+function executarLerArquivoLocal(steps) {
+  const caminho = String((steps && steps.caminho) || '').trim();
+  if (!caminho) return { ok: false, mensagem: 'Diz qual arquivo ler.' };
+  const resolvido = path.resolve(caminho);
+  if (resolvido === PASTA_CASA || resolvido.startsWith(PASTA_CASA + path.sep)) {
+    return { ok: false, mensagem: 'Não leio os arquivos do próprio programa.' };
+  }
+  let txt;
+  try { txt = fs.readFileSync(resolvido, 'utf8'); } catch { return { ok: false, mensagem: 'Não achei o arquivo: ' + caminho }; }
+  if (txt.length > 200 * 1024) return { ok: false, mensagem: 'Arquivo muito grande para ler.' };
+  const linhas = txt.split('\n');
+  const numerado = linhas.map((l, i) => (i + 1) + '|' + l).join('\n');
+  return { ok: true, linhas: linhas.length, conteudo: numerado, mensagem: 'Lido: ' + caminho + ' (' + linhas.length + ' linhas).' };
 }
 
 function executarType(cmd) {
@@ -822,14 +856,14 @@ async function manterWsComandos(estado) {
 
 // ---------- Rede de trabalhadores (segundo canal, geral) ----------
 // UM socket longo em /api/ndc/ws: o programa vira um trabalhador da
-// rede e recebe tarefas (editar arquivo, rodar comando, print, clique,
-// tecla). Envelope: { v, type, msg_id, task_id, ts, payload }.
+// rede e recebe tarefas (ler arquivo, editar arquivo, rodar comando,
+// print, clique, tecla). Envelope: { v, type, msg_id, task_id, ts, payload }.
 // O registro leva um worker_id persistente (não muda a cada reconexão)
 // e as capacidades; o servidor responde com register_ack e as tarefas
 // que ainda estavam com este trabalhador. Se o socket cair, o outro
 // canal (tela) e o polling continuam — nada se perde.
 const ARQ_TRABALHADOR = path.join(PASTA_CASA, 'trabalhador.json');
-const NDC_CAPACIDADES = ['editar_arquivo', 'rodar_comando', 'print', 'clique', 'tecla'];
+const NDC_CAPACIDADES = ['ler_arquivo', 'editar_arquivo', 'rodar_comando', 'print', 'clique', 'tecla'];
 let wsNdc = null;
 let wsNdcBackoff = 1000;
 let wsNdcPingTimer = null;
@@ -884,7 +918,7 @@ async function aoTarefaNdc(estado, tarefa) {
     return;
   }
   const kind = String(p.kind || '');
-  const MAPA_TIPO = { editar_arquivo: 'run', rodar_comando: 'run', print: 'screenshot', clicar: 'click', tecla: 'tecla' };
+  const MAPA_TIPO = { ler_arquivo: 'run', editar_arquivo: 'run', rodar_comando: 'run', print: 'screenshot', clicar: 'click', tecla: 'tecla' };
   const tipo = MAPA_TIPO[kind];
   const inicio = Date.now();
   const rejeitar = (motivo) => {
@@ -897,7 +931,8 @@ async function aoTarefaNdc(estado, tarefa) {
   ndcJobsAtivos++;
   let resultado;
   try {
-    if (kind === 'editar_arquivo') resultado = executarEditarArquivoLocal(steps);
+    if (kind === 'ler_arquivo') resultado = executarLerArquivoLocal(steps);
+    else if (kind === 'editar_arquivo') resultado = executarEditarArquivoLocal(steps);
     else if (kind === 'rodar_comando') {
       if (!(await pedirPermissao(String(steps.comando || '')))) resultado = { ok: false, mensagem: 'A pessoa não autorizou este comando no computador.' };
       else resultado = await executarRun({ comando: steps.comando });
@@ -916,6 +951,7 @@ async function aoTarefaNdc(estado, tarefa) {
   if (typeof resultado.imagemBase64 === 'string') saida.output.imagemBase64 = resultado.imagemBase64;
   if (typeof resultado.linhas === 'number') saida.output.linhas = resultado.linhas;
   if (typeof resultado.edicoes === 'number') saida.output.edicoes = resultado.edicoes;
+  if (typeof resultado.conteudo === 'string') saida.output.conteudo = resultado.conteudo;
   if (!resultado.ok) saida.error = resultado.mensagem || 'falhou';
   tarefasNdcResultados.set(taskId, saida);
   while (tarefasNdcResultados.size > 20) {
@@ -1397,4 +1433,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { filtrarBlocos, encurtar, trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, executarEditarArquivoLocal, lerTrabalhadorId, manterWsNdc, aoTarefaNdc, NDC_CAPACIDADES, FUNCOES, WORKER, PAGINA_CONTA };
+module.exports = { filtrarBlocos, encurtar, trocarCustomToken, renovarToken, tokenValido, fazerLogin, garantirSessao, buscarComandos, enviarResultado, aplicarFuncoes, escolherFuncoes, executarComando, executarEditarArquivoLocal, executarLerArquivoLocal, lerTrabalhadorId, manterWsNdc, aoTarefaNdc, NDC_CAPACIDADES, FUNCOES, WORKER, PAGINA_CONTA };
