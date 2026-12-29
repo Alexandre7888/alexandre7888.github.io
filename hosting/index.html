@@ -34,11 +34,13 @@
   .btn.sm { padding:6px 10px; font-size:13px; }
   .btn:disabled { opacity:.5; cursor:default; }
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
-  .site { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; }
+  .site { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; cursor:pointer; }
+  .site:hover { border-color:var(--accent); }
   .site h3 { font-size:17px; word-break:break-word; }
   .site .slug { color:var(--text2); font-size:13px; margin:2px 0 10px; word-break:break-all; }
   .site .link { color:var(--accent2); font-size:14px; word-break:break-all; text-decoration:none; display:block; margin-bottom:10px; }
   .site .link:hover { text-decoration:underline; }
+  .muted { color:var(--text2); font-size:13px; }
   .badge { display:inline-block; font-size:12px; padding:3px 8px; border-radius:99px; border:1px solid var(--border); color:var(--text2); margin-bottom:10px; }
   .badge.ok { color:#86efac; border-color:#166534; }
   .badge.warn { color:#fde68a; border-color:#92400e; }
@@ -65,6 +67,16 @@
   .vazio { color:var(--text2); text-align:center; padding:26px 10px; font-size:15px; }
   .hidden { display:none !important; }
   label.rotulo { display:block; font-size:13px; color:var(--text2); margin:10px 0 5px; }
+  /* Pop-up de criação (assistente) */
+  .modal { position:fixed; inset:0; background:rgba(3,5,12,.75); z-index:60; display:flex; align-items:flex-start; justify-content:center; padding:24px 14px; overflow:auto; }
+  .modal-caixa { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px; width:min(94vw,640px); }
+  .modal-topo { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .modal-topo h2 { font-size:19px; }
+  .wz-passos { color:var(--text2); font-size:13px; margin-bottom:10px; }
+  .arquivo-bloco { border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px; background:var(--surface2); }
+  .arquivo-bloco textarea { min-height:140px; background:#0a0e1a; }
+  .erro { background:#2a1215; border:1px solid #7f1d1d; color:#fca5a5; border-radius:10px; padding:10px 12px; font-size:14px; margin-top:12px; }
+  .code { background:#0a0e1a; padding:2px 6px; border-radius:6px; color:var(--text); font-size:13px; }
 </style>
 </head>
 <body>
@@ -72,54 +84,193 @@
   <div class="wrap">
     <a class="voltar" href="/">← Voltar para a página principal</a>
     <h1>Kloewa <span>Hosting</span></h1>
-    <p>Hospede seus sites aqui: HTML, CSS, JavaScript e até um backend simples — tudo dentro do seu Workspace.</p>
+    <p>Hospede seus sites aqui: HTML, CSS e JavaScript — tudo dentro do seu Workspace.</p>
   </div>
 </header>
 
 <main class="wrap">
-  <div class="card">
-    <h2>Armazenamento</h2>
-    <p class="sub">Os arquivos dos sites usam o mesmo espaço do seu Workspace (o limite é o do seu plano).</p>
-    <div class="pbar"><i id="usoBarra"></i></div>
-    <small id="usoTexto">Carregando...</small>
-  </div>
-
-  <div class="card">
-    <h2>Criar um site</h2>
-    <p class="sub">Dê um nome e o endereço é criado dele. Depois você coloca os arquivos (index.html, style.css, script.js...).</p>
-    <div class="row">
-      <div style="flex:2;min-width:200px"><input type="text" id="nomeSite" placeholder="Nome do site (ex.: Minha Padaria)" maxlength="100"></div>
-      <div style="flex:1;min-width:160px"><input type="text" id="slugSite" placeholder="Endereço (opcional, ex.: minha-padaria)" maxlength="63"></div>
-      <button class="btn pri" id="btnCriar" type="button">Criar site</button>
+  <!-- ======= VISTA: LISTA ======= -->
+  <section id="viewLista">
+    <div class="card">
+      <h2>Armazenamento</h2>
+      <p class="sub">Os arquivos dos sites usam o mesmo espaço do seu Workspace (o limite é o do seu plano).</p>
+      <div class="pbar"><i id="usoBarra"></i></div>
+      <small id="usoTexto">Carregando...</small>
     </div>
-  </div>
 
-  <h2 style="font-size:18px;margin:4px 0 12px">Meus sites</h2>
-  <div id="listaSites"><p class="vazio">Carregando...</p></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div style="flex:1;min-width:220px">
+          <h2>Criar um hosting</h2>
+          <p class="sub" style="margin-bottom:0">Dê um nome, coloque os arquivos iniciais e, se quiser, um domínio. Depois de publicar, dá pra colocar um backend no seu site.</p>
+        </div>
+        <button class="btn pri" id="btnAbrirWizard" type="button">Criar hosting</button>
+      </div>
+    </div>
 
-  <div class="ajuda">
-    <h2>Como funciona o backend (/api/)</h2>
-    <p>Um site hospedado também pode ter um backend simples: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
-    <pre>{
+    <h2 style="font-size:18px;margin:4px 0 12px">Meus hostings</h2>
+    <div id="listaSites"><p class="vazio">Carregando...</p></div>
+  </section>
+
+  <!-- ======= VISTA: GERENCIAR (abre ao clicar num hosting) ======= -->
+  <section id="viewGerenciar" class="hidden">
+    <button class="btn sm" id="btnVoltar" type="button">← Meus hostings</button>
+
+    <div class="card" style="margin-top:12px">
+      <h2 id="gerNome" style="margin:0 0 4px">Site</h2>
+      <div class="slug" id="gerSlug" style="color:var(--text2);font-size:13px;margin:2px 0 10px"></div>
+      <a class="link" id="gerLink" href="#" target="_blank" rel="noopener" style="color:var(--accent2);font-size:14px;word-break:break-all;text-decoration:none;display:block;margin-bottom:10px"></a>
+      <div id="gerDominio"></div>
+    </div>
+
+    <div class="card">
+      <h2>Arquivos</h2>
+      <p class="sub">Clique num arquivo para editar. Os arquivos ficam no Workspace, na pasta do site.</p>
+      <div id="listaArquivos"><p class="vazio">Carregando...</p></div>
+      <div id="editorArea" class="editor"></div>
+      <label class="rotulo">Novo arquivo</label>
+      <div class="row">
+        <div style="flex:2;min-width:180px"><input type="text" id="novoNome" placeholder="nome do arquivo (ex.: contato.html)"></div>
+        <div style="flex:1;min-width:120px"><input type="text" id="novoPasta" placeholder="pasta (opcional, ex.: css)"></div>
+      </div>
+      <textarea id="novoConteudo" rows="6" placeholder="Conteúdo do arquivo..." style="min-height:120px;margin-top:10px"></textarea>
+      <div class="row">
+        <button class="btn sm pri" id="btnSalvarNovo" type="button">Salvar arquivo</button>
+        <label class="btn sm" for="uploadArquivo" style="cursor:pointer">Enviar arquivo</label>
+        <input type="file" id="uploadArquivo" class="hidden">
+      </div>
+      <p class="muted" style="margin-top:10px">Para imagens e outros arquivos, envie pelo Workspace dentro da pasta <code class="code" id="pastaWorkspace"></code>.</p>
+    </div>
+
+    <div class="card">
+      <h2>Backend</h2>
+      <p class="sub">O backend do site atende em <code class="code" id="apiBaseTexto"></code>. Escreva o código do backend aqui e publique — ele passa a responder nas rotas <code class="code">/api/...</code> do site.</p>
+      <div id="backendStatus" class="muted"></div>
+      <textarea id="backendCodigo" rows="12" spellcheck="false" placeholder="export default {
+  async fetch(request) {
+    return Response.json({ mensagem: 'Olá!' });
+  }
+};"></textarea>
+      <div class="row">
+        <button class="btn sm pri" id="btnPublicarBackend" type="button">Publicar backend</button>
+        <button class="btn sm danger hidden" id="btnDespublicarBackend" type="button">Despublicar</button>
+      </div>
+      <p class="muted" style="margin-top:10px">Um único arquivo, sem importar outros arquivos. Ele não tem acesso aos dados da Kloewa — só responde às rotas <code class="code">/api/...</code> do seu site.</p>
+    </div>
+
+    <div class="card">
+      <h2>Domínio</h2>
+      <label class="rotulo">Subdomínio grátis</label>
+      <div class="row">
+        <div style="flex:1;min-width:160px"><input type="text" id="inputSubdominio" placeholder="ex.: meusite"></div>
+        <span class="muted">.kloewajeje.dpdns.org</span>
+        <button class="btn sm pri" id="btnSalvarSubdominio" type="button">Usar subdomínio grátis</button>
+      </div>
+      <label class="rotulo">Domínio próprio (CNAME)</label>
+      <div class="row">
+        <div style="flex:1;min-width:160px"><input type="text" id="inputDominio" placeholder="ex.: meusite.com"></div>
+        <button class="btn sm pri" id="btnSalvarDominio" type="button">Salvar</button>
+      </div>
+      <div class="dns" id="dnsInfo"></div>
+    </div>
+
+    <div class="card">
+      <h2>Excluir hosting</h2>
+      <p class="sub">Exclui o site e todos os arquivos dele. Não dá pra desfazer.</p>
+      <button class="btn danger" id="btnExcluirSite" type="button">Excluir hosting</button>
+    </div>
+
+    <div class="ajuda">
+      <h2>Como funciona o backend (/api/)</h2>
+      <p>O backend é um arquivo de código que você escreve aqui e publica. Ele atende nas rotas <code>/api/...</code> do site. Um exemplo:</p>
+      <pre>export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const nome = url.searchParams.get("nome") || "mundo";
+    return Response.json({ mensagem: "Olá, " + nome + "!" });
+  }
+};</pre>
+      <p>Também dá pra fazer um backend simples em JSON: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
+      <pre>{
   "mensagem": "Olá, {{query.nome}}!",
   "hora": "{{agora}}"
 }</pre>
-    <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
-    <pre>{
+      <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
+      <pre>{
   "status": 200,
   "metodos": ["GET", "POST"],
   "body": { "ok": true }
 }</pre>
-    <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. Não dá para rodar código de servidor de verdade nem ter banco de dados — o backend é só uma resposta definida em JSON.</p>
-    <h2 style="margin-top:16px">Domínio próprio (CNAME)</h2>
-    <ul>
-      <li>Um domínio só pode apontar para <b>um</b> site. Se ligar o mesmo domínio em outro site, ele muda de site.</li>
-      <li>Depois de ligar o domínio aqui, crie um registro <b>CNAME</b> no painel onde você comprou o domínio, apontando para <code>proud-flower-677b.braatzjunioralexandre5.workers.dev</code>.</li>
-      <li>O domínio precisa estar com o DNS no Cloudflare para o servidor aceitar. Se não estiver, transfira o DNS para o Cloudflare (é grátis) ou avise a Muse.</li>
-      <li>Depois que o DNS propagar (alguns minutos), o site abre no seu domínio — e só aquele site responde por ele.</li>
-    </ul>
-  </div>
+      <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. O backend em JSON não roda código de servidor de verdade nem tem banco de dados — é só uma resposta definida em JSON.</p>
+      <h2 style="margin-top:16px">Domínio próprio (CNAME)</h2>
+      <ul>
+        <li>Um domínio só pode apontar para <b>um</b> site. Se ligar o mesmo domínio em outro site, ele muda de site.</li>
+        <li>Depois de ligar o domínio aqui, crie um registro <b>CNAME</b> no painel onde você comprou o domínio, apontando para <code>proud-flower-677b.braatzjunioralexandre5.workers.dev</code>.</li>
+        <li>O subdomínio grátis (<code>.kloewajeje.dpdns.org</code>) já funciona na hora, sem configurar nada.</li>
+        <li>Depois que o DNS propagar (alguns minutos), o site abre no seu domínio — e só aquele site responde por ele.</li>
+      </ul>
+    </div>
+  </section>
 </main>
+
+<!-- ======= ASSISTENTE DE CRIAÇÃO (pop-up) ======= -->
+<div id="wizard" class="modal hidden">
+  <div class="modal-caixa">
+    <div class="modal-topo">
+      <h2 id="wzTitulo">Criar hosting</h2>
+      <button class="btn sm" id="wzFechar" type="button">✕</button>
+    </div>
+    <div class="wz-passos" id="wzPassos">Passo 1 de 3</div>
+
+    <!-- Passo 1: nome -->
+    <div id="wzPasso1">
+      <label class="rotulo">Qual é o nome do site?</label>
+      <input type="text" id="wzNome" placeholder="ex.: Minha Padaria" autocomplete="off" maxlength="100">
+      <p class="muted" style="margin-top:10px">O endereço vai ser: <code class="code" id="wzEndereco">—</code></p>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button class="btn sm" id="wzCancelar1" type="button">Cancelar</button>
+        <button class="btn sm pri" id="wzPara2" type="button">Continuar</button>
+      </div>
+    </div>
+
+    <!-- Passo 2: arquivos iniciais -->
+    <div id="wzPasso2" class="hidden">
+      <label class="rotulo">Arquivos iniciais</label>
+      <p class="muted" style="margin:0 0 10px">Coloque o conteúdo ou envie os arquivos. O <code class="code">index.html</code> é obrigatório — é a página que abre quando alguém entra no site.</p>
+      <div id="wzArquivos"></div>
+      <button class="btn sm" id="wzAddArquivo" type="button">+ Adicionar outro arquivo</button>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="btn sm" id="wzVolta1" type="button">Voltar</button>
+        <button class="btn sm pri" id="wzPara3" type="button">Continuar</button>
+      </div>
+    </div>
+
+    <!-- Passo 3: domínio -->
+    <div id="wzPasso3" class="hidden">
+      <label class="rotulo">Domínio (opcional)</label>
+      <p class="muted" style="margin:0 0 10px">Escolha um subdomínio grátis ou ligue um domínio seu. Dá pra pular e colocar depois.</p>
+      <label class="rotulo">Subdomínio grátis</label>
+      <div class="row">
+        <div style="flex:1;min-width:140px"><input type="text" id="wzSub" placeholder="ex.: meusite"></div>
+        <span class="muted">.kloewajeje.dpdns.org</span>
+        <button class="btn sm" id="wzUsarSub" type="button">Usar este</button>
+      </div>
+      <div id="wzSubEscolhido" class="muted hidden" style="margin-top:8px"></div>
+      <label class="rotulo">Domínio próprio (CNAME)</label>
+      <input type="text" id="wzDom" placeholder="ex.: meusite.com">
+      <p class="muted" style="margin-top:10px">Depois de criar, crie um CNAME do seu domínio apontando para <code class="code">proud-flower-677b.braatzjunioralexandre5.workers.dev</code>.</p>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="btn sm" id="wzVolta2" type="button">Voltar</button>
+        <div class="row">
+          <button class="btn sm" id="wzPular" type="button">Pular</button>
+          <button class="btn sm pri" id="wzCriar" type="button">Criar hosting</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="wzErro" class="erro hidden"></div>
+  </div>
+</div>
 
 <div id="toasts"></div>
 
@@ -140,6 +291,7 @@ const firebaseConfig = {
 const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
 const WORKER_HOST = "proud-flower-677b.braatzjunioralexandre5.workers.dev";
+const DOMINIO_GRATIS = "kloewajeje.dpdns.org";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
@@ -179,7 +331,16 @@ async function run(fn, okMsg) {
   catch (e) { toast(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR), "error"); return null; }
 }
 
+const params = new URLSearchParams(location.search);
+const SLUG_ATUAL = params.get("site") || "";
 let SITES = [];
+let SITE = null;
+let ARQUIVOS = [];
+
+function mostrarVista(nome) {
+  $("viewLista").classList.toggle("hidden", nome !== "lista");
+  $("viewGerenciar").classList.toggle("hidden", nome !== "gerenciar");
+}
 
 function renderUso(u) {
   $("usoBarra").style.width = (u.porcentagem || u.percentage || 0) + "%";
@@ -189,32 +350,14 @@ function renderUso(u) {
 
 function renderSites() {
   const el = $("listaSites");
-  if (!SITES.length) { el.innerHTML = '<p class="vazio">Você ainda não tem nenhum site. Crie o primeiro ali em cima.</p>'; return; }
+  if (!SITES.length) { el.innerHTML = '<p class="vazio">Você ainda não tem nenhum hosting. Crie o primeiro ali em cima.</p>'; return; }
   el.innerHTML = '<div class="grid">' + SITES.map(s => `
     <div class="site" data-slug="${esc(s.slug)}">
       <h3>${esc(s.nome)}</h3>
       <div class="slug">/${esc(s.slug)}/</div>
       <a class="link" href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.link)}</a>
       ${s.dominio ? `<div class="badge ${s.dominioVerificado ? "ok" : "warn"}">${s.dominioVerificado ? "Domínio ativo" : "Domínio aguardando ativação"}: ${esc(s.dominio)}</div><br><a class="link" href="https://${esc(s.dominio)}/" target="_blank" rel="noopener">https://${esc(s.dominio)}/</a>` : ""}
-      <div class="row">
-        <button class="btn sm" data-acao="arquivos" data-slug="${esc(s.slug)}" type="button">Arquivos</button>
-        <button class="btn sm" data-acao="dominio" data-slug="${esc(s.slug)}" type="button">Domínio</button>
-        <button class="btn sm danger" data-acao="excluir" data-slug="${esc(s.slug)}" type="button">Excluir</button>
-      </div>
-      <div class="detalhe hidden" data-detalhe="${esc(s.slug)}"></div>
-      <div class="detalhe hidden" data-dominio="${esc(s.slug)}">
-        <label class="rotulo">Domínio próprio (CNAME)</label>
-        <div class="row">
-          <div style="flex:1;min-width:160px"><input type="text" data-input-dominio="${esc(s.slug)}" placeholder="ex.: meusite.com" value="${esc(s.dominio || "")}"></div>
-          <button class="btn sm pri" data-acao="salvar-dominio" data-slug="${esc(s.slug)}" type="button">Salvar</button>
-        </div>
-        <div class="dns">
-          Para ativar: crie um CNAME de <code>${esc(s.dominio || "seu-dominio.com")}</code> apontando para
-          <code>${WORKER_HOST}</code>
-          <button class="btn sm copiar" type="button" data-copiar="${WORKER_HOST}">Copiar</button>
-          <br>O domínio precisa estar com o DNS no Cloudflare. Depois que propagar, o site abre no seu domínio.
-        </div>
-      </div>
+      <div class="row"><span class="muted">Clique para gerenciar</span></div>
     </div>`).join("") + "</div>";
 }
 
@@ -222,126 +365,292 @@ async function carregar() {
   const d = await run(() => get("/api/ia/hosting"));
   if (!d) return;
   SITES = d.sites || [];
-  if (d.uso) renderUso(d.uso);
+  renderUso(d.uso || {});
   renderSites();
 }
 
-async function abrirArquivos(slug) {
-  const box = document.querySelector(`[data-detalhe="${slug}"]`);
-  if (!box) return;
-  box.classList.remove("hidden");
-  box.innerHTML = "<p class=\"sub\">Carregando arquivos...</p>";
-  const d = await run(() => get(`/api/ia/hosting/${slug}`));
-  if (!d) { box.innerHTML = ""; return; }
-  const arqs = d.arquivos || [];
-  box.innerHTML = `
-    <p class="sub">Pasta no Workspace: <code>${esc(d.site.pasta)}</code> — ${arqs.length} arquivo(s).</p>
-    <ul class="arquivos">${arqs.map(a => `<li data-arquivo="${esc(a.caminho)}" data-slug="${esc(slug)}"><span>${esc(a.caminho)}</span><span class="tam">${tamanho(a.tamanho)}</span></li>`).join("") || "<li>Nenhum arquivo ainda.</li>"}</ul>
-    <label class="rotulo">Novo arquivo (HTML, CSS, JS ou api/*.json)</label>
-    <div class="row" style="margin-bottom:8px">
-      <div style="flex:1;min-width:140px"><input type="text" data-novo-nome="${esc(slug)}" placeholder="ex.: index.html ou contato.html"></div>
-      <div style="flex:1;min-width:120px"><input type="text" data-novo-pasta="${esc(slug)}" placeholder="subpasta (opcional, ex.: css ou api)"></div>
-    </div>
-    <textarea data-novo-conteudo="${esc(slug)}" placeholder="Cole o conteúdo do arquivo aqui..."></textarea>
-    <div class="row" style="margin-top:10px">
-      <button class="btn pri" data-acao="salvar-novo" data-slug="${esc(slug)}" type="button">Salvar arquivo</button>
-      <label class="btn" style="cursor:pointer">Enviar arquivo do aparelho<input type="file" class="hidden" data-upload="${esc(slug)}"></label>
-    </div>
-    <p class="sub" style="margin-top:10px">Para imagens e outros arquivos, envie pelo Workspace dentro da pasta <code>${esc(d.site.pasta)}</code>.</p>
-    <div class="editor hidden" data-editor="${esc(slug)}">
-      <div class="nome-arquivo" data-editor-nome="${esc(slug)}"></div>
-      <textarea data-editor-texto="${esc(slug)}"></textarea>
-      <div class="row" style="margin-top:10px"><button class="btn pri" data-acao="salvar-edicao" data-slug="${esc(slug)}" type="button">Salvar alterações</button></div>
-    </div>`;
+// ---------- Vista gerenciar ----------
+async function carregarGerenciar(slug) {
+  mostrarVista("gerenciar");
+  const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(slug)}`));
+  if (!d) { mostrarVista("lista"); await carregar(); return; }
+  SITE = d.site; ARQUIVOS = d.arquivos || [];
+  renderUso(d.uso || {});
+  renderGerenciar();
+  await carregarBackend();
 }
 
-async function lerArquivo(slug, caminho) {
-  const d = await run(() => get(`/api/ia/hosting/${slug}/arquivos`, { arquivo: caminho }));
-  if (!d) return;
-  const ed = document.querySelector(`[data-editor="${slug}"]`);
-  ed.classList.remove("hidden");
-  document.querySelector(`[data-editor-nome="${slug}"]`).textContent = caminho;
-  document.querySelector(`[data-editor-texto="${slug}"]`).value = d.arquivo.conteudo;
-  ed.dataset.arquivo = caminho;
+function renderGerenciar() {
+  const s = SITE;
+  $("gerNome").textContent = s.nome;
+  $("gerSlug").textContent = "/" + s.slug + "/";
+  const a = $("gerLink"); a.href = s.link; a.textContent = s.link;
+  $("gerDominio").innerHTML = s.dominio ? `<div class="badge ${s.dominioVerificado ? "ok" : "warn"}">${s.dominioVerificado ? "Domínio ativo" : "Domínio aguardando ativação"}: ${esc(s.dominio)}</div> <a class="link" href="https://${esc(s.dominio)}/" target="_blank" rel="noopener">https://${esc(s.dominio)}/</a>` : "";
+  $("apiBaseTexto").textContent = s.link + "api/";
+  $("pastaWorkspace").textContent = "Hosting/" + s.slug;
+  $("inputDominio").value = s.dominio || "";
+  $("inputSubdominio").value = s.dominio && s.dominio.endsWith("." + DOMINIO_GRATIS) ? s.dominio.slice(0, -(DOMINIO_GRATIS.length + 1)) : "";
+  $("dnsInfo").innerHTML = `Para ativar um domínio próprio: crie um CNAME de <code>${esc(s.dominio || "seu-dominio.com")}</code> apontando para <code>${WORKER_HOST}</code> <button class="btn sm copiar" type="button" data-copiar="${WORKER_HOST}">Copiar</button><br>Depois que propagar, o site abre no seu domínio. O subdomínio grátis já funciona na hora, sem configurar nada.`;
+  $("editorArea").innerHTML = "";
+  renderArquivos();
 }
 
-$("btnCriar").onclick = async () => {
-  const nome = $("nomeSite").value.trim();
-  const slug = $("slugSite").value.trim();
-  if (!nome) { toast("Dê um nome para o site.", "error"); return; }
-  $("btnCriar").disabled = true;
-  const d = await run(() => post("/api/ia/hosting", { nome, slug: slug || undefined }), "Site criado!");
-  $("btnCriar").disabled = false;
+function renderArquivos() {
+  const el = $("listaArquivos");
+  if (!ARQUIVOS.length) { el.innerHTML = '<p class="vazio">Nenhum arquivo ainda.</p>'; return; }
+  el.innerHTML = '<ul class="arquivos">' + ARQUIVOS.map(a => `<li data-arquivo="${esc(a.caminho)}">${esc(a.caminho)} <span class="tam">(${tamanho(a.tamanho || 0)})</span></li>`).join("") + "</ul>";
+}
+
+async function recarregarArquivos() {
+  const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}`));
   if (!d) return;
-  $("nomeSite").value = ""; $("slugSite").value = "";
-  await carregar();
-  toast("O site está no ar: " + d.link, "success");
+  SITE = d.site; ARQUIVOS = d.arquivos || [];
+  renderArquivos();
+}
+
+async function lerArquivo(caminho) {
+  const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { arquivo: caminho }));
+  if (!d) return;
+  const partes = caminho.split("/");
+  const nome = partes.pop();
+  const pasta = partes.join("/");
+  $("editorArea").innerHTML = `
+    <div class="nome-arquivo">Editando: ${esc(caminho)}</div>
+    <textarea id="editorTexto" rows="12" spellcheck="false">${esc(d.conteudo || "")}</textarea>
+    <div class="row"><button class="btn sm pri" id="btnSalvarEdicao" type="button">Salvar alterações</button></div>`;
+  $("btnSalvarEdicao").onclick = async () => {
+    const conteudo = $("editorTexto").value;
+    const r = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { nome, conteudo, pasta }), "Alterações salvas!");
+    if (r) await recarregarArquivos();
+  };
+}
+
+// ---------- Backend (só na vista gerenciar, depois de publicado) ----------
+async function carregarBackend() {
+  const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`));
+  const st = $("backendStatus");
+  if (!d) { st.textContent = "Não consegui carregar o backend."; return; }
+  $("backendCodigo").value = d.codigo || "";
+  const pub = d.publicado;
+  st.innerHTML = pub
+    ? `Backend publicado em ${new Date(d.publicadoEm || 0).toLocaleString("pt-BR")}. Atende em <a class="link" href="${esc(d.apiBase || "")}" target="_blank" rel="noopener">${esc(d.apiBase || "")}</a>`
+    : "Backend ainda não publicado. Escreva o código e clique em \"Publicar backend\".";
+  $("btnDespublicarBackend").classList.toggle("hidden", !pub);
+}
+
+// ---------- Assistente de criação (pop-up) ----------
+const WZ = { nome: "", dominio: "" };
+const MODELO_INDEX = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu site</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Olá, mundo!</h1>
+<p>Esse é o meu site no Kloewa Hosting.</p>
+<script src="script.js"><\/script>
+</body>
+</html>
+`;
+const MODELO_CSS = `body { font-family: system-ui, sans-serif; margin: 40px; background: #0a0e1a; color: #e8eef8; }
+h1 { color: #7aa8ff; }`;
+const MODELO_JS = `console.log("Olá do meu site!");`;
+
+function slugDe(nome) {
+  return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+}
+function wzMostrar(passo) {
+  $("wzPasso1").classList.toggle("hidden", passo !== 1);
+  $("wzPasso2").classList.toggle("hidden", passo !== 2);
+  $("wzPasso3").classList.toggle("hidden", passo !== 3);
+  $("wzPassos").textContent = "Passo " + passo + " de 3";
+  $("wzErro").classList.add("hidden");
+}
+function wzErro(msg) { const e = $("wzErro"); e.textContent = msg; e.classList.remove("hidden"); }
+function wzAtualizarEndereco() {
+  const s = slugDe($("wzNome").value);
+  $("wzEndereco").textContent = s ? "https://kloewa.ooguy.com/site/" + s + "/" : "—";
+}
+function wzBlocoArquivo(nome, conteudo, obrigatorio) {
+  const div = document.createElement("div");
+  div.className = "arquivo-bloco";
+  div.dataset.nome = nome;
+  div.innerHTML = `
+    <div class="row" style="justify-content:space-between">
+      <label class="rotulo" style="margin:0">${esc(nome)}${obrigatorio ? " (obrigatório)" : ""}</label>
+      <label class="btn sm" style="cursor:pointer">Enviar arquivo<input type="file" class="hidden" data-wz-upload></label>
+    </div>
+    <textarea rows="8" spellcheck="false" data-wz-texto style="margin-top:8px">${esc(conteudo)}</textarea>`;
+  div.querySelector("[data-wz-upload]").addEventListener("change", async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    div.querySelector("[data-wz-texto]").value = await f.text();
+    toast("Arquivo carregado: " + f.name, "success");
+  });
+  return div;
+}
+function wzAbrir() {
+  WZ.nome = ""; WZ.dominio = "";
+  $("wzNome").value = "";
+  $("wzSub").value = ""; $("wzDom").value = "";
+  $("wzSubEscolhido").classList.add("hidden");
+  const area = $("wzArquivos");
+  area.innerHTML = "";
+  area.append(wzBlocoArquivo("index.html", MODELO_INDEX, true));
+  area.append(wzBlocoArquivo("style.css", MODELO_CSS, false));
+  area.append(wzBlocoArquivo("script.js", MODELO_JS, false));
+  wzAtualizarEndereco();
+  wzMostrar(1);
+  $("wizard").classList.remove("hidden");
+  $("wzNome").focus();
+}
+function wzFechar() { $("wizard").classList.add("hidden"); }
+function wzColetarArquivos() {
+  const lista = [];
+  document.querySelectorAll("#wzArquivos .arquivo-bloco").forEach(b => {
+    const nomeInput = b.querySelector("[data-wz-nome]");
+    const nome = nomeInput ? nomeInput.value.trim() : b.dataset.nome;
+    const conteudo = b.querySelector("[data-wz-texto]").value;
+    if (nome && conteudo.trim()) lista.push({ nome, conteudo, pasta: "" });
+  });
+  return lista;
+}
+async function wzCriar(comDominio) {
+  const nome = WZ.nome;
+  const arquivos = wzColetarArquivos();
+  if (!arquivos.some(a => a.nome === "index.html")) { wzErro("O index.html não pode ficar vazio."); wzMostrar(2); return; }
+  const dominio = comDominio ? WZ.dominio : "";
+  const btn = $("wzCriar"); btn.disabled = true;
+  try {
+    const d = await post("/api/ia/hosting", { nome, arquivos });
+    let aviso = "";
+    if (dominio) {
+      try { await post(`/api/ia/hosting/${encodeURIComponent(d.slug)}/dominio`, { dominio }); }
+      catch (e) { aviso = " O site foi criado, mas o domínio não foi ligado: " + (e.message || "erro."); }
+    }
+    wzFechar();
+    await carregar();
+    toast("Hosting criado! O site está no ar: " + d.link + aviso, "success");
+  } catch (e) {
+    wzErro(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR));
+  } finally { btn.disabled = false; }
+}
+
+// ---------- Ligações da página ----------
+// Lista: clicar num hosting abre a página de gerenciamento dele.
+$("listaSites").addEventListener("click", (ev) => {
+  const card = ev.target.closest(".site");
+  if (!card) return;
+  if (ev.target.closest("a")) return;
+  location.href = "/hosting/?site=" + encodeURIComponent(card.dataset.slug);
+});
+$("btnAbrirWizard").onclick = wzAbrir;
+$("wizard").addEventListener("click", (ev) => { if (ev.target === $("wizard")) wzFechar(); });
+$("wzFechar").onclick = wzFechar;
+$("wzCancelar1").onclick = wzFechar;
+$("wzNome").addEventListener("input", wzAtualizarEndereco);
+$("wzPara2").onclick = () => {
+  const nome = $("wzNome").value.trim();
+  if (!nome) { wzErro("Dê um nome para o site."); return; }
+  WZ.nome = nome;
+  wzMostrar(2);
+};
+$("wzVolta1").onclick = () => wzMostrar(1);
+$("wzPara3").onclick = () => {
+  const arqs = wzColetarArquivos();
+  if (!arqs.some(a => a.nome === "index.html")) { wzErro("O index.html não pode ficar vazio."); return; }
+  wzMostrar(3);
+};
+$("wzVolta2").onclick = () => wzMostrar(2);
+$("wzAddArquivo").onclick = () => {
+  const div = document.createElement("div");
+  div.className = "arquivo-bloco";
+  div.innerHTML = `
+    <div class="row"><input type="text" data-wz-nome placeholder="nome do arquivo (ex.: contato.html)" style="flex:1"></div>
+    <textarea rows="6" spellcheck="false" data-wz-texto placeholder="Conteúdo do arquivo..." style="margin-top:8px"></textarea>`;
+  $("wzArquivos").append(div);
+};
+$("wzUsarSub").onclick = () => {
+  const sub = slugDe($("wzSub").value);
+  if (!sub) { wzErro("Escolha um nome para o subdomínio."); return; }
+  WZ.dominio = sub + "." + DOMINIO_GRATIS;
+  const el = $("wzSubEscolhido");
+  el.textContent = "Subdomínio escolhido: " + WZ.dominio;
+  el.classList.remove("hidden");
+  $("wzDom").value = "";
+};
+$("wzPular").onclick = () => wzCriar(false);
+$("wzCriar").onclick = () => {
+  const dom = $("wzDom").value.trim();
+  if (dom) WZ.dominio = dom;
+  wzCriar(true);
 };
 
-document.addEventListener("click", async (ev) => {
-  const cp = ev.target.closest("[data-copiar]");
-  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copiar); toast("Copiado!", "success"); } catch { toast("Não consegui copiar.", "error"); } return; }
+// Gerenciar: voltar, arquivos, backend, domínio, excluir.
+$("btnVoltar").onclick = () => { location.href = "/hosting/"; };
+$("listaArquivos").addEventListener("click", (ev) => {
   const li = ev.target.closest("[data-arquivo]");
-  if (li) { lerArquivo(li.dataset.slug, li.dataset.arquivo); return; }
-  const btn = ev.target.closest("[data-acao]");
-  if (!btn) return;
-  const { acao, slug } = btn.dataset;
-  if (acao === "arquivos") {
-    const box = document.querySelector(`[data-detalhe="${slug}"]`);
-    if (box && !box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
-    abrirArquivos(slug);
-  }
-  if (acao === "dominio") {
-    const box = document.querySelector(`[data-dominio="${slug}"]`);
-    if (box) box.classList.toggle("hidden");
-  }
-  if (acao === "salvar-dominio") {
-    const input = document.querySelector(`[data-input-dominio="${slug}"]`);
-    const d = await run(() => post(`/api/ia/hosting/${slug}/dominio`, { dominio: input.value.trim() }), "Domínio salvo!");
-    if (d) await carregar();
-  }
-  if (acao === "excluir") {
-    if (!confirm(`Excluir o site "${slug}" e todos os arquivos dele?`)) return;
-    const d = await run(() => del(`/api/ia/hosting/${slug}`), "Site excluído.");
-    if (d) await carregar();
-  }
-  if (acao === "salvar-novo") {
-    const nome = document.querySelector(`[data-novo-nome="${slug}"]`).value.trim();
-    const pasta = document.querySelector(`[data-novo-pasta="${slug}"]`).value.trim();
-    const conteudo = document.querySelector(`[data-novo-conteudo="${slug}"]`).value;
-    if (!nome) { toast("Diga o nome do arquivo.", "error"); return; }
-    const d = await run(() => post(`/api/ia/hosting/${slug}/arquivos`, { nome, conteudo, pasta }), "Arquivo salvo!");
-    if (d) abrirArquivos(slug);
-  }
-  if (acao === "salvar-edicao") {
-    const ed = document.querySelector(`[data-editor="${slug}"]`);
-    const caminho = ed.dataset.arquivo || "";
-    const partes = caminho.split("/");
-    const nome = partes.pop();
-    const pasta = partes.join("/");
-    const conteudo = document.querySelector(`[data-editor-texto="${slug}"]`).value;
-    const d = await run(() => post(`/api/ia/hosting/${slug}/arquivos`, { nome, conteudo, pasta }), "Alterações salvas!");
-    if (d) abrirArquivos(slug);
-  }
+  if (li) lerArquivo(li.dataset.arquivo);
 });
-
-document.addEventListener("change", async (ev) => {
-  const up = ev.target.closest("[data-upload]");
-  if (!up || !up.files || !up.files[0]) return;
-  const slug = up.dataset.upload;
-  const file = up.files[0];
+$("btnSalvarNovo").onclick = async () => {
+  const nome = $("novoNome").value.trim();
+  const pasta = $("novoPasta").value.trim();
+  const conteudo = $("novoConteudo").value;
+  if (!nome) { toast("Diga o nome do arquivo.", "error"); return; }
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { nome, conteudo, pasta }), "Arquivo salvo!");
+  if (d) { $("novoNome").value = ""; $("novoPasta").value = ""; $("novoConteudo").value = ""; await recarregarArquivos(); }
+};
+$("uploadArquivo").addEventListener("change", async (ev) => {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   const TEXTO = ["html", "htm", "css", "js", "mjs", "json", "md", "txt", "svg", "xml", "csv"];
-  if (!TEXTO.includes(ext)) { toast("Para imagens e outros arquivos, envie pelo Workspace dentro da pasta Hosting/" + slug + ".", "error"); up.value = ""; return; }
+  if (!TEXTO.includes(ext)) { toast("Para imagens e outros arquivos, envie pelo Workspace dentro da pasta Hosting/" + SITE.slug + ".", "error"); ev.target.value = ""; return; }
   const conteudo = await file.text();
-  const d = await run(() => post(`/api/ia/hosting/${slug}/arquivos`, { nome: file.name, conteudo }), "Arquivo enviado!");
-  up.value = "";
-  if (d) abrirArquivos(slug);
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { nome: file.name, conteudo }), "Arquivo enviado!");
+  ev.target.value = "";
+  if (d) await recarregarArquivos();
+});
+$("btnPublicarBackend").onclick = async () => {
+  const codigo = $("backendCodigo").value;
+  if (!codigo.trim()) { toast("Escreva o código do backend primeiro.", "error"); return; }
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`, { codigo }), "Backend publicado!");
+  if (d) await carregarBackend();
+};
+$("btnDespublicarBackend").onclick = async () => {
+  if (!confirm("Despublicar o backend? O /api/ do site para de responder.")) return;
+  const d = await run(() => del(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`), "Backend despublicado.");
+  if (d) await carregarBackend();
+};
+$("btnSalvarSubdominio").onclick = async () => {
+  const sub = slugDe($("inputSubdominio").value);
+  if (!sub) { toast("Escolha um nome para o subdomínio.", "error"); return; }
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/dominio`, { dominio: sub + "." + DOMINIO_GRATIS }), "Subdomínio ligado!");
+  if (d) await carregarGerenciar(SITE.slug);
+};
+$("btnSalvarDominio").onclick = async () => {
+  const dom = $("inputDominio").value.trim();
+  if (!dom) { toast("Digite o domínio.", "error"); return; }
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/dominio`, { dominio: dom }), "Domínio salvo!");
+  if (d) await carregarGerenciar(SITE.slug);
+};
+$("btnExcluirSite").onclick = async () => {
+  if (!confirm(`Excluir o hosting "${SITE.slug}" e todos os arquivos dele?`)) return;
+  const d = await run(() => del(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}`), "Hosting excluído.");
+  if (d) location.href = "/hosting/";
+};
+document.addEventListener("click", async (ev) => {
+  const cp = ev.target.closest("[data-copiar]");
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copiar); toast("Copiado!", "success"); } catch { toast("Não consegui copiar.", "error"); } }
 });
 
 onAuthStateChanged(auth, (user) => {
   if (!user) { location.replace(LOGIN_URL); return; }
-  carregar();
+  if (SLUG_ATUAL) carregarGerenciar(SLUG_ATUAL);
+  else { mostrarVista("lista"); carregar(); }
 });
 </script>
 </body>
