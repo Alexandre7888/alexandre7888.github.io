@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kloewa Hosting</title>
+<link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
+<style>
+  :root { --bg:#0a0e1a; --bg2:#05070f; --surface:#101626; --surface2:#151c30; --border:#1f2a44; --text:#e8eef8; --text2:#8fa0bd; --accent:#4f8cff; --accent2:#7aa8ff; --green:#22c55e; --red:#ef4444; --amber:#fbbf24; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; }
+  header.hero { background:linear-gradient(135deg,#0a0e1a,#12224d 60%,#1b3a7a); padding:34px 20px 26px; border-bottom:1px solid var(--border); }
+  header.hero .wrap, main.wrap { max-width:960px; margin:0 auto; }
+  header.hero h1 { font-size:28px; letter-spacing:.5px; }
+  header.hero h1 span { color:var(--accent2); }
+  header.hero p { color:var(--text2); margin-top:6px; font-size:15px; }
+  header.hero .voltar { display:inline-block; color:var(--accent2); text-decoration:none; font-size:14px; margin-bottom:12px; }
+  main.wrap { padding:22px 20px 60px; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
+  .card h2 { font-size:18px; margin-bottom:4px; }
+  .card p.sub { color:var(--text2); font-size:14px; margin-bottom:12px; }
+  .pbar { height:10px; background:var(--surface2); border-radius:99px; overflow:hidden; border:1px solid var(--border); }
+  .pbar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .4s; }
+  #usoTexto { color:var(--text2); font-size:13px; display:block; margin-top:8px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  input[type=text], textarea, select { background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:10px 12px; font-size:15px; width:100%; }
+  input[type=text]:focus, textarea:focus { outline:2px solid var(--accent); border-color:var(--accent); }
+  textarea { font-family:ui-monospace,Consolas,monospace; font-size:13px; min-height:220px; resize:vertical; }
+  .btn { background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 16px; font-size:15px; cursor:pointer; }
+  .btn:hover { border-color:var(--accent); }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .btn.pri:hover { background:#3b7bff; }
+  .btn.danger { color:#fca5a5; border-color:#7f1d1d; }
+  .btn.sm { padding:6px 10px; font-size:13px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
+  .site { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; }
+  .site h3 { font-size:17px; word-break:break-word; }
+  .site .slug { color:var(--text2); font-size:13px; margin:2px 0 10px; word-break:break-all; }
+  .site .link { color:var(--accent2); font-size:14px; word-break:break-all; text-decoration:none; display:block; margin-bottom:10px; }
+  .site .link:hover { text-decoration:underline; }
+  .badge { display:inline-block; font-size:12px; padding:3px 8px; border-radius:99px; border:1px solid var(--border); color:var(--text2); margin-bottom:10px; }
+  .badge.ok { color:#86efac; border-color:#166534; }
+  .badge.warn { color:#fde68a; border-color:#92400e; }
+  .dns { background:var(--surface2); border:1px dashed var(--border); border-radius:10px; padding:12px; font-size:13px; color:var(--text2); margin-top:10px; line-height:1.6; }
+  .dns code { background:#0a0e1a; padding:2px 6px; border-radius:6px; color:var(--text); word-break:break-all; }
+  .dns .copiar { margin-left:6px; }
+  .detalhe { margin-top:14px; border-top:1px solid var(--border); padding-top:14px; }
+  .arquivos { list-style:none; margin:10px 0; }
+  .arquivos li { display:flex; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:14px; cursor:pointer; }
+  .arquivos li:hover { border-color:var(--accent); }
+  .arquivos li span.tam { color:var(--text2); font-size:12px; white-space:nowrap; }
+  .editor { margin-top:12px; }
+  .editor .nome-arquivo { font-size:14px; color:var(--text2); margin-bottom:6px; word-break:break-all; }
+  .ajuda { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
+  .ajuda h2 { font-size:17px; margin-bottom:8px; }
+  .ajuda p, .ajuda li { color:var(--text2); font-size:14px; line-height:1.65; }
+  .ajuda ul { padding-left:20px; }
+  .ajuda code { background:var(--surface2); padding:2px 6px; border-radius:6px; color:var(--text); font-size:13px; }
+  .ajuda pre { background:#0a0e1a; border:1px solid var(--border); border-radius:10px; padding:12px; overflow:auto; margin:8px 0; font-size:13px; color:var(--text); }
+  #toasts { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:50; display:flex; flex-direction:column; gap:8px; width:min(92vw,420px); }
+  .toast { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px 14px; font-size:14px; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  .toast.error { border-color:#7f1d1d; color:#fca5a5; }
+  .toast.success { border-color:#166534; color:#86efac; }
+  .vazio { color:var(--text2); text-align:center; padding:26px 10px; font-size:15px; }
+  .hidden { display:none !important; }
+  label.rotulo { display:block; font-size:13px; color:var(--text2); margin:10px 0 5px; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <a class="voltar" href="/">← Voltar para a página principal</a>
+    <h1>Kloewa <span>Hosting</span></h1>
+    <p>Hospede seus sites aqui: HTML, CSS, JavaScript e até um backend simples — tudo dentro do seu Workspace.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="card">
+    <h2>Armazenamento</h2>
+    <p class="sub">Os arquivos dos sites usam o mesmo espaço do seu Workspace (o limite é o do seu plano).</p>
+    <div class="pbar"><i id="usoBarra"></i></div>
+    <small id="usoTexto">Carregando...</small>
+  </div>
+
+  <div class="card">
+    <h2>Criar um site</h2>
+    <p class="sub">Dê um nome e o endereço é criado dele. Depois você coloca os arquivos (index.html, style.css, script.js...).</p>
+    <div class="row">
+      <div style="flex:2;min-width:200px"><input type="text" id="nomeSite" placeholder="Nome do site (ex.: Minha Padaria)" maxlength="100"></div>
+      <div style="flex:1;min-width:160px"><input type="text" id="slugSite" placeholder="Endereço (opcional, ex.: minha-padaria)" maxlength="63"></div>
+      <button class="btn pri" id="btnCriar" type="button">Criar site</button>
+    </div>
+  </div>
+
+  <h2 style="font-size:18px;margin:4px 0 12px">Meus sites</h2>
+  <div id="listaSites"><p class="vazio">Carregando...</p></div>
+
+  <div class="ajuda">
+    <h2>Como funciona o backend (/api/)</h2>
+    <p>Um site hospedado também pode ter um backend simples: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
+    <pre>{
+  "mensagem": "Olá, {{query.nome}}!",
+  "hora": "{{agora}}"
+}</pre>
+    <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
+    <pre>{
+  "status": 200,
+  "metodos": ["GET", "POST"],
+  "body": { "ok": true }
+}</pre>
+    <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. Não dá para rodar código de servidor de verdade nem ter banco de dados — o backend é só uma resposta definida em JSON.</p>
+    <h2 style="margin-top:16px">Domínio próprio (CNAME)</h2>
+    <ul>
+      <li>Um domínio só pode apontar para <b>um</b> site. Se ligar o mesmo domínio em outro site, ele muda de site.</li>
+      <li>Depois de ligar o domínio aqui, crie um registro <b>CNAME</b> no painel onde você comprou o domínio, apontando para <code>proud-flower-677b.braatzjunioralexandre5.workers.dev</code>.</li>
+      <li>O domínio precisa estar com o DNS no Cloudflare para o servidor aceitar. Se não estiver, transfira o DNS para o Cloudflare (é grátis) ou avise a Muse.</li>
+      <li>Depois que o DNS propagar (alguns minutos), o site abre no seu domínio — e só aquele site responde por ele.</li>
+    </ul>
+  </div>
+</main>
+
+<div id="toasts"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDon4WbCbe4kCkUq-OdLBRhzhMaUObbAfo",
+  authDomain: "auth.kloewa.ooguy.com",
+  databaseURL: "https://html-15e80-default-rtdb.firebaseio.com",
+  projectId: "html-15e80",
+  storageBucket: "html-15e80.firebasestorage.app",
+  messagingSenderId: "1068148640439",
+  appId: "1:1068148640439:web:1ac651348e624f6be41b32",
+  measurementId: "G-7E1VWN07GM"
+};
+const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
+const LOGIN_URL = "https://kloewa.ooguy.com/";
+const WORKER_HOST = "proud-flower-677b.braatzjunioralexandre5.workers.dev";
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tamanho = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? (b / 1024).toFixed(1) + " KB" : b + " B";
+const NET_ERR = "Erro de conexão. Verifique sua internet.";
+
+function toast(msg, tipo = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + tipo;
+  t.textContent = msg;
+  $("toasts").append(t);
+  setTimeout(() => t.remove(), 4200);
+}
+async function token() { return await auth.currentUser.getIdToken(true); }
+const JSON_H = { "Content-Type": "application/json" };
+async function parse(r) {
+  let d; try { d = await r.json(); } catch { throw new Error(NET_ERR); }
+  if (!r.ok || d.ok === false) throw new Error(d.erro || d.error || d.message || ("Erro " + r.status));
+  return d;
+}
+async function get(path, params = {}) {
+  const q = new URLSearchParams({ tokenid: await token(), ...params });
+  return parse(await fetch(API + path + "?" + q, { headers: JSON_H }));
+}
+async function post(path, body) {
+  const r = await fetch(API + path, { method: "POST", headers: JSON_H, body: JSON.stringify({ tokenid: await token(), ...body }) });
+  return parse(r);
+}
+async function del(path) {
+  const q = new URLSearchParams({ tokenid: await token() });
+  const r = await fetch(API + path + "?" + q, { method: "DELETE", headers: JSON_H });
+  return parse(r);
+}
+async function run(fn, okMsg) {
+  try { const d = await fn(); if (okMsg) toast(okMsg, "success"); return d; }
+  catch (e) { toast(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR), "error"); return null; }
+}
+
+let SITES = [];
+
+function renderUso(u) {
+  $("usoBarra").style.width = (u.porcentagem || u.percentage || 0) + "%";
+  const usado = u.usado ?? u.usedBytes ?? 0, limite = u.limite ?? u.limitBytes ?? 0, resto = u.restante ?? u.remainingBytes ?? 0;
+  $("usoTexto").textContent = `${tamanho(usado)} de ${tamanho(limite)} usados (${u.porcentagem ?? u.percentage ?? 0}%). ${tamanho(resto)} livres.`;
+}
+
+function renderSites() {
+  const el = $("listaSites");
+  if (!SITES.length) { el.innerHTML = '<p class="vazio">Você ainda não tem nenhum site. Crie o primeiro ali em cima.</p>'; return; }
+  el.innerHTML = '<div class="grid">' + SITES.map(s => `
+    <div class="site" data-slug="${esc(s.slug)}">
+      <h3>${esc(s.nome)}</h3>
+      <div class="slug">/${esc(s.slug)}/</div>
+      <a class="link" href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.link)}</a>
+      ${s.dominio ? `<div class="badge ${s.dominioVerificado ? "ok" : "warn"}">${s.dominioVerificado ? "Domínio ativo" : "Domínio aguardando ativação"}: ${esc(s.dominio)}</div><br><a class="link" href="https://${esc(s.dominio)}/" target="_blank" rel="noopener">https://${esc(s.dominio)}/</a>` : ""}
+      <div class="row">
+        <button class="btn sm" data-acao="arquivos" data-slug="${esc(s.slug)}" type="button">Arquivos</button>
+        <button class="btn sm" data-acao="dominio" data-slug="${esc(s.slug)}" type="button">Domínio</button>
+        <button class="btn sm danger" data-acao="excluir" data-slug="${esc(s.slug)}" type="button">Excluir</button>
+      </div>
+      <div class="detalhe hidden" data-detalhe="${esc(s.slug)}"></div>
+      <div class="detalhe hidden" data-dominio="${esc(s.slug)}">
+        <label class="rotulo">Domínio próprio (CNAME)</label>
+        <div class="row">
+          <div style="flex:1;min-width:160px"><input type="text" data-input-dominio="${esc(s.slug)}" placeholder="ex.: meusite.com" value="${esc(s.dominio || "")}"></div>
+          <button class="btn sm pri" data-acao="salvar-dominio" data-slug="${esc(s.slug)}" type="button">Salvar</button>
+        </div>
+        <div class="dns">
+          Para ativar: crie um CNAME de <code>${esc(s.dominio || "seu-dominio.com")}</code> apontando para
+          <code>${WORKER_HOST}</code>
+          <button class="btn sm copiar" type="button" data-copiar="${WORKER_HOST}">Copiar</button>
+          <br>O domínio precisa estar com o DNS no Cloudflare. Depois que propagar, o site abre no seu domínio.
+        </div>
+      </div>
+    </div>`).join("") + "</div>";
+}
+
+async function carregar() {
+  const d = await run(() => get("/api/ia/hosting"));
+  if (!d) return;
+  SITES = d.sites || [];
+  if (d.uso) renderUso(d.uso);
+  renderSites();
+}
+
+async function abrirArquivos(slug) {
+  const box = document.querySelector(`[data-detalhe="${slug}"]`);
+  if (!box) return;
+  box.classList.remove("hidden");
+  box.innerHTML = "<p class=\"sub\">Carregando arquivos...</p>";
+  const d = await run(() => get(`/api/ia/hosting/${slug}`));
+  if (!d) { box.innerHTML = ""; return; }
+  const arqs = d.arquivos || [];
+  box.innerHTML = `
+    <p class="sub">Pasta no Workspace: <code>${esc(d.site.pasta)}</code> — ${arqs.length} arquivo(s).</p>
+    <ul class="arquivos">${arqs.map(a => `<li data-arquivo="${esc(a.caminho)}" data-slug="${esc(slug)}"><span>${esc(a.caminho)}</span><span class="tam">${tamanho(a.tamanho)}</span></li>`).join("") || "<li>Nenhum arquivo ainda.</li>"}</ul>
+    <label class="rotulo">Novo arquivo (HTML, CSS, JS ou api/*.json)</label>
+    <div class="row" style="margin-bottom:8px">
+      <div style="flex:1;min-width:140px"><input type="text" data-novo-nome="${esc(slug)}" placeholder="ex.: index.html ou contato.html"></div>
+      <div style="flex:1;min-width:120px"><input type="text" data-novo-pasta="${esc(slug)}" placeholder="subpasta (opcional, ex.: css ou api)"></div>
+    </div>
+    <textarea data-novo-conteudo="${esc(slug)}" placeholder="Cole o conteúdo do arquivo aqui..."></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn pri" data-acao="salvar-novo" data-slug="${esc(slug)}" type="button">Salvar arquivo</button>
+      <label class="btn" style="cursor:pointer">Enviar arquivo do aparelho<input type="file" class="hidden" data-upload="${esc(slug)}"></label>
+    </div>
+    <p class="sub" style="margin-top:10px">Para imagens e outros arquivos, envie pelo Workspace dentro da pasta <code>${esc(d.site.pasta)}</code>.</p>
+    <div class="editor hidden" data-editor="${esc(slug)}">
+      <div class="nome-arquivo" data-editor-nome="${esc(slug)}"></div>
+      <textarea data-editor-texto="${esc(slug)}"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-acao="salvar-edicao" data-slug="${esc(slug)}" type="button">Salvar alterações</button></div>
+    </div>`;
+}
+
+async function lerArquivo(slug, caminho) {
+  const d = await run(() => get(`/api/ia/hosting/${slug}/arquivos`, { arquivo: caminho }));
+  if (!d) return;
+  const ed = document.querySelector(`[data-editor="${slug}"]`);
+  ed.classList.remove("hidden");
+  document.querySelector(`[data-editor-nome="${slug}"]`).textContent = caminho;
+  document.querySelector(`[data-editor-texto="${slug}"]`).value = d.arquivo.conteudo;
+  ed.dataset.arquivo = caminho;
+}
+
+$("btnCriar").onclick = async () => {
+  const nome = $("nomeSite").value.trim();
+  const slug = $("slugSite").value.trim();
+  if (!nome) { toast("Dê um nome para o site.", "error"); return; }
+  $("btnCriar").disabled = true;
+  const d = await run(() => post("/api/ia/hosting", { nome, slug: slug || undefined }), "Site criado!");
+  $("btnCriar").disabled = false;
+  if (!d) return;
+  $("nomeSite").value = ""; $("slugSite").value = "";
+  await carregar();
+  toast("O site está no ar: " + d.link, "success");
+};
+
+document.addEventListener("click", async (ev) => {
+  const cp = ev.target.closest("[data-copiar]");
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copiar); toast("Copiado!", "success"); } catch { toast("Não consegui copiar.", "error"); } return; }
+  const li = ev.target.closest("[data-arquivo]");
+  if (li) { lerArquivo(li.dataset.slug, li.dataset.arquivo); return; }
+  const btn = ev.target.closest("[data-acao]");
+  if (!btn) return;
+  const { acao, slug } = btn.dataset;
+  if (acao === "arquivos") {
+    const box = document.querySelector(`[data-detalhe="${slug}"]`);
+    if (box && !box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+    abrirArquivos(slug);
+  }
+  if (acao === "dominio") {
+    const box = document.querySelector(`[data-dominio="${slug}"]`);
+    if (box) box.classList.toggle("hidden");
+  }
+  if (acao === "salvar-dominio") {
+    const input = document.querySelector(`[data-input-dominio="${slug}"]`);
+    const d = await run(() => post(`/api/ia/hosting/${slug}/dominio`, { dominio: input.value.trim() }), "Domínio salvo!");
+    if (d) await carregar();
+  }
+  if (acao === "excluir") {
+    if (!confirm(`Excluir o site "${slug}" e todos os arquivos dele?`)) return;
+    const d = await run(() => del(`/api/ia/hosting/${slug}`), "Site excluído.");
+    if (d) await carregar();
+  }
+  if (acao === "salvar-novo") {
+    const nome = document.querySelector(`[data-novo-nome="${slug}"]`).value.trim();
+    const pasta = document.querySelector(`[data-novo-pasta="${slug}"]`).value.trim();
+    const conteudo = document.querySelector(`[data-novo-conteudo="${slug}"]`).value;
+    if (!nome) { toast("Diga o nome do arquivo.", "error"); return; }
+    const d = await run(() => post(`/api/ia/hosting/${slug}/arquivos`, { nome, conteudo, pasta }), "Arquivo salvo!");
+    if (d) abrirArquivos(slug);
+  }
+  if (acao === "salvar-edicao") {
+    const ed = document.querySelector(`[data-editor="${slug}"]`);
+    const caminho = ed.dataset.arquivo || "";
+    const partes = caminho.split("/");
+    const nome = partes.pop();
+    const pasta = partes.join("/");
+    const conteudo = document.querySelector(`[data-editor-texto="${slug}"]`).value;
+    const d = await run(() => post(`/api/ia/hosting/${slug}/arquivos`, { nome, conteudo, pasta }), "Alterações salvas!");
+    if (d) abrirArquivos(slug);
+  }
+});
+
+document.addEventListener("change", async (ev) => {
+  const up = ev.target.closest("[data-upload]");
+  if (!up || !up.files || !up.files[0]) return;
+  const slug = up.dataset.upload;
+  const file = up.files[0];
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const TEXTO = ["html", "htm", "css", "js", "mjs", "json", "md", "txt", "svg", "xml", "csv"];
+  if (!TEXTO.includes(ext)) { toast("Para imagens e outros arquivos, envie pelo Workspace dentro da pasta Hosting/" + slug + ".", "error"); up.value = ""; return; }
+  const conteudo = await file.text();
+  const d = await run(() => post(`/api/ia/hosting/${slug}/arquivos`, { nome: file.name, conteudo }), "Arquivo enviado!");
+  up.value = "";
+  if (d) abrirArquivos(slug);
+});
+
+onAuthStateChanged(auth, (user) => {
+  if (!user) { location.replace(LOGIN_URL); return; }
+  carregar();
+});
+</script>
+</body>
+</html>
