@@ -62,6 +62,24 @@
     .install-btn { background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 10px 16px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: 0.2s; white-space: nowrap; }
     .install-btn:hover { filter: brightness(1.1); }
     .install-close { background: transparent; border: none; color: var(--text-2); cursor: pointer; font-size: 1.2rem; padding: 0 4px; line-height: 1; }
+    .doacao-card { width: 100%; max-width: 900px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 24px; text-align: center; box-shadow: 0 8px 24px var(--shadow); }
+    .doacao-card h2 { font-size: 1.2rem; margin-bottom: 6px; }
+    .doacao-card p { color: var(--text-2); font-size: 0.95rem; line-height: 1.5; }
+    .doacao-botoes { display: flex; gap: 12px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+    .doacao-btn { border: none; border-radius: 12px; padding: 12px 28px; font-weight: 700; font-size: 1rem; cursor: pointer; transition: 0.2s; }
+    .doacao-btn.sim { background: var(--accent); color: #fff; }
+    .doacao-btn.nao { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .doacao-btn:hover { filter: brightness(1.1); }
+    .doacao-form { margin-top: 16px; display: none; flex-direction: column; gap: 12px; align-items: center; }
+    .doacao-form.ativo { display: flex; }
+    .doacao-form label { font-size: 0.9rem; color: var(--text-2); }
+    .doacao-form input { width: 180px; padding: 12px 16px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-size: 1.1rem; text-align: center; outline: none; }
+    .doacao-form input:focus { border-color: var(--accent); }
+    .doacao-aviso { font-size: 0.8rem; color: var(--text-2); }
+    .doacao-msg { margin-top: 14px; font-weight: 600; display: none; }
+    .doacao-msg.ativo { display: block; }
+    .doacao-erro { margin-top: 10px; color: #ff6b6b; font-size: 0.9rem; display: none; }
+    .doacao-erro.ativo { display: block; }
   </style>
 </head>
 <body>
@@ -101,6 +119,24 @@
           <div class="app-desc">Gerencie seus alertas e envios push.</div>
         </a>
         <div class="empty-state" id="emptyState">Nenhum aplicativo encontrado.</div>
+      </div>
+
+      <!-- Doação: ajuda a manter a Kloewa -->
+      <div class="doacao-card" id="doacaoCard">
+        <h2>Quer doar para ajudar a nossa plataforma?</h2>
+        <p>Sua doação ajuda a manter a Kloewa no ar e a melhorar a plataforma.</p>
+        <div class="doacao-botoes" id="doacaoPergunta">
+          <button class="doacao-btn sim" id="doacaoSim" type="button">Sim, quero doar</button>
+          <button class="doacao-btn nao" id="doacaoNao" type="button">Não</button>
+        </div>
+        <div class="doacao-form" id="doacaoForm">
+          <label for="doacaoValor">Quanto você quer doar? (mínimo R$ 1,00)</label>
+          <input type="number" id="doacaoValor" min="1" step="0.01" placeholder="R$ 5,00" inputmode="decimal">
+          <button class="doacao-btn sim" id="doacaoEnviar" type="button">Doar agora</button>
+          <span class="doacao-aviso">Se você é criança, pede pro pai ou pra mãe antes de doar.</span>
+          <span class="doacao-erro" id="doacaoErro"></span>
+        </div>
+        <p class="doacao-msg" id="doacaoMsg"></p>
       </div>
 
     </div>
@@ -192,6 +228,70 @@
     kloewaFirebase().then(user => {
       if (user) console.log("[Kloewa] Usuário logado via Firebase:", user.email);
     }).catch(e => console.warn("[Kloewa] Firebase não inicializado:", e.message));
+  </script>
+  <script>
+    // ===== Doação =====
+    (function setupDoacao() {
+      var card = document.getElementById("doacaoCard");
+      if (!card) return;
+      // Quem já disse não, não vê a pergunta de novo.
+      try {
+        if (localStorage.getItem("kloewa-doacao") === "nao") { card.style.display = "none"; return; }
+      } catch (e) {}
+      var pergunta = document.getElementById("doacaoPergunta");
+      var form = document.getElementById("doacaoForm");
+      var msg = document.getElementById("doacaoMsg");
+      var erro = document.getElementById("doacaoErro");
+      var input = document.getElementById("doacaoValor");
+      function mostrarMsg(texto) {
+        pergunta.style.display = "none";
+        form.classList.remove("ativo");
+        msg.textContent = texto;
+        msg.classList.add("ativo");
+      }
+      document.getElementById("doacaoSim")?.addEventListener("click", function () {
+        pergunta.style.display = "none";
+        form.classList.add("ativo");
+        input.focus();
+      });
+      document.getElementById("doacaoNao")?.addEventListener("click", function () {
+        try { localStorage.setItem("kloewa-doacao", "nao"); } catch (e) {}
+        mostrarMsg("Ok, obrigado pela atenção e por abrir o site.");
+      });
+      document.getElementById("doacaoEnviar")?.addEventListener("click", async function () {
+        var valor = parseFloat(String(input.value).replace(",", "."));
+        erro.classList.remove("ativo");
+        if (!valor || valor < 1) {
+          erro.textContent = "O valor mínimo da doação é R$ 1,00.";
+          erro.classList.add("ativo");
+          return;
+        }
+        var btn = document.getElementById("doacaoEnviar");
+        btn.disabled = true;
+        btn.textContent = "Gerando link...";
+        try {
+          var resp = await fetch(window.WORKER_URL + "/api/doar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ valor: valor })
+          });
+          var data = await resp.json().catch(function () { return null; });
+          if (!resp.ok || !data || !data.url) {
+            erro.textContent = (data && data.erro) ? data.erro : "Não consegui gerar o link de doação. Tente de novo.";
+            erro.classList.add("ativo");
+            btn.disabled = false;
+            btn.textContent = "Doar agora";
+            return;
+          }
+          window.location.href = data.url;
+        } catch (e) {
+          erro.textContent = "Não consegui falar com o servidor agora. Tente de novo.";
+          erro.classList.add("ativo");
+          btn.disabled = false;
+          btn.textContent = "Doar agora";
+        }
+      });
+    })();
   </script>
 </body>
 </html>
