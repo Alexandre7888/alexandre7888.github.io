@@ -21,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.2.9';
+let VERSAO = '1.3.0';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -614,10 +614,23 @@ async function escolherFuncoes() {
 let rl = null;
 let responder = null;
 let spin = null;
-let conversando = false;
 let chatId = null;
-// Fila de mensagens digitadas enquanto a IA responde + estado de digitação.
-let filaMensagens = [];
+// Quantas respostas estão chegando ao mesmo tempo. Mandar uma mensagem
+// nova não espera a anterior terminar: cada uma vira uma tarefa que
+// roda junto com as outras (no plano pago; no grátis, uma de cada vez).
+let conversasAtivas = 0;
+let conversando = false; // true enquanto houver alguma resposta chegando
+// Exibição: as respostas não podem se misturar na tela. A primeira que
+// chega escreve ao vivo; as outras guardam o texto e mostram tudo em
+// bloco quando chega a vez delas.
+let seqConversas = 0;
+let exibindo = null; // conversa que está escrevendo ao vivo agora
+let filaExibir = []; // conversas esperando a vez de aparecer
+// Fim da resposta (baixar arquivo, pedir permissão): um de cada vez,
+// para duas perguntas não aparecerem juntas no terminal.
+let filaFim = Promise.resolve();
+// Estado de digitação: enquanto ele digita, a resposta acumula num
+// buffer para não apagar o que ele está escrevendo.
 let digitando = false;
 let pausarSaida = false;
 let textoPausado = '';
@@ -659,6 +672,22 @@ function descarregarPausa() {
   }
   process.stdout.write(t);
   if (!t.endsWith('\n')) process.stdout.write('\n');
+}
+
+// Passa a vez de escrever na tela para a próxima resposta. Quando a
+// resposta que estava ao vivo termina, a próxima da fila mostra o texto
+// que guardou e passa a escrever ao vivo. Se a próxima já terminou,
+// passa a vez de novo na hora.
+function passarVez(ctx) {
+  if (exibindo !== ctx) return; // não era quem escrevia: nada a passar
+  exibindo = null;
+  ctx.aoVivo = false;
+  const prox = filaExibir.shift();
+  if (!prox) return;
+  exibindo = prox;
+  prox.aoVivo = true;
+  if (prox.buf) { escreverResposta(prox.buf); prox.buf = ''; }
+  if (prox.terminou) passarVez(prox);
 }
 
 function avisarNaTela(fn) {
@@ -1083,8 +1112,24 @@ async function conversar(sessao, mensagem) {
     return;
   }
   const tokenid = await tokenValido(sessao);
+  // Cada mensagem é uma tarefa nova, que roda junto com as outras.
+  const ctx = { id: ++seqConversas, buf: '', aoVivo: false, terminou: false };
+  conversasAtivas++;
   conversando = true;
-  spin = girador('Pensando...');
+  if (!exibindo) { exibindo = ctx; ctx.aoVivo = true; }
+  else filaExibir.push(ctx);
+  // A saída desta resposta: ao vivo na tela, ou guardada no buffer
+  // até chegar a vez dela (para as respostas não se misturarem).
+  const saida = (texto) => {
+    if (!texto) return;
+    if (ctx.aoVivo) escreverResposta(texto);
+    else ctx.buf += texto;
+  };
+  if (ctx.aoVivo) {
+    if (!spin) spin = girador('Pensando...');
+  } else if (spin) {
+    spin.texto('Pensando... (' + conversasAtivas + ' tarefas)');
+  }
   let resto = '', escreveu = false;
   const pararGirador = () => { if (spin) { spin.parar(); spin = null; } };
 
@@ -1101,20 +1146,20 @@ async function conversar(sessao, mensagem) {
   const pedidos = [], baixar = [];
   const filtro = filtrarBlocos((t) => {
     if (!t || (!escreveu && !t.trim())) return;
-    pararGirador();
+    if (ctx.aoVivo) pararGirador();
     if (!escreveu) {
-      if (rostoAtivo && !pausarSaida && !rostoMostrado) {
+      if (rostoAtivo && !rostoMostrado) {
         // a IA começa a falar: mostra o rosto uma única vez (olho aberto)
-        process.stdout.write('\n' + animacao.desenharRosto(true, false) + '\n');
+        saida('\n' + animacao.desenharRosto(true, false) + '\n');
         rostoMostrado = true;
       } else {
-        escreverResposta('\n');
+        saida('\n');
       }
-      escreverResposta(c.rosa('◆ '));
+      saida(c.rosa('◆ '));
       escreveu = true;
     }
     const limpo = t.replace(/\x1b/g, '');
-    escreverResposta(limpo);
+    saida(limpo);
   }, (tipo, corpo) => {
     let d;
     try { d = JSON.parse(corpo); } catch { return; }
@@ -1138,17 +1183,17 @@ async function conversar(sessao, mensagem) {
       // vez de só "Pensando...". Antes o rótulo era descartado porque o
       // primeiro texto da resposta já tinha matado o spinner.
       const textoPasso = d.text || 'Trabalhando...';
-      if (spin) spin.texto(textoPasso);
-      else if (!escreveu) spin = girador(textoPasso);
-      else escreverResposta('\n' + c.cinza('○ ' + textoPasso) + '\n');
+      if (ctx.aoVivo && spin) spin.texto(textoPasso);
+      else if (ctx.aoVivo && !escreveu) spin = girador(textoPasso);
+      else saida('\n' + c.cinza('○ ' + textoPasso) + '\n');
     } else if (evento === 'tool') {
-      pararGirador();
-      escreverResposta((d.ok ? c.verde('● ') : c.vermelho('● ')) + c.cinza(d.name) + '\n');
+      if (ctx.aoVivo) pararGirador();
+      saida((d.ok ? c.verde('● ') : c.vermelho('● ')) + c.cinza(d.name) + '\n');
       escreveu = false;
-      spin = girador('Pensando...');
+      if (ctx.aoVivo) spin = girador('Pensando...');
     } else if (evento === 'error' || evento === 'warn') {
-      pararGirador();
-      erro(d.erro || 'Erro na IA.');
+      if (ctx.aoVivo) pararGirador();
+      saida(c.vermelho('✖ ') + (d.erro || 'Erro na IA.') + '\n');
     }
   };
 
@@ -1159,11 +1204,20 @@ async function conversar(sessao, mensagem) {
       if (terminado) return;
       terminado = true;
       clearTimeout(vigia);
-      pararGirador();
-      // mostra o que ficou acumulado enquanto ele digitava
-      pausarSaida = false;
-      descarregarPausa();
-      if (falha) erro(falha);
+      ctx.terminou = true;
+      if (falha) saida(c.vermelho('✖ ') + falha + '\n');
+      filtro.fim();
+      saida('\n');
+      if (ctx.aoVivo) {
+        pararGirador();
+        // mostra o que ficou acumulado enquanto ele digitava
+        pausarSaida = false;
+        descarregarPausa();
+        // A resposta acabou: a próxima mostra o que guardou.
+        passarVez(ctx);
+      }
+      conversasAtivas--;
+      if (conversasAtivas <= 0) { conversasAtivas = 0; conversando = false; }
       try { ws.close(); } catch {}
       resolve();
     };
@@ -1188,14 +1242,26 @@ async function conversar(sessao, mensagem) {
     ws.onerror = () => acabar('Não consegui falar com a IA.');
     ws.onclose = () => acabar('A conexão fechou antes do fim.');
   });
-  filtro.fim();
-  console.log('\n');
-  for (const a of baixar) await baixarArquivo(sessao, a);
+  // O texto da resposta já foi escrito em acabar. Aqui só o fim:
+  // baixar arquivo e pedir permissão, um de cada vez, para duas
+  // perguntas não aparecerem juntas. Não segura o prompt: a resposta
+  // já acabou e a próxima mensagem já pode ir.
   let liberou = false;
-  for (const p of pedidos) if (await liberarPermissao(sessao, p)) liberou = true;
-  conversando = false;
-  digitando = false;
-  pausarSaida = false;
+  const vez = filaFim;
+  filaFim = (async () => {
+    try { await vez; } catch {}
+    // Pausa a resposta que estiver chegando, para a pergunta de
+    // permissão não se misturar com o texto dela.
+    const estavaPausado = pausarSaida;
+    pausarSaida = true;
+    try {
+      for (const a of baixar) await baixarArquivo(sessao, a);
+      for (const p of pedidos) if (await liberarPermissao(sessao, p)) liberou = true;
+    } catch {}
+    pausarSaida = estavaPausado;
+    if (!pausarSaida) descarregarPausa();
+  })();
+  await filaFim;
   if (liberou) await conversar(sessao, 'Permissão liberada. Pode continuar.');
 }
 
@@ -1235,15 +1301,6 @@ async function atualizar() {
   try { nova = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || nova; } catch {}
   ok('Atualizado para a versão ' + nova + '. Feche e rode kloewa de novo.');
   process.exit(0);
-}
-
-// Manda as mensagens que ele digitou enquanto a IA respondia, uma por vez.
-async function drenarFila(estado) {
-  while (filaMensagens.length) {
-    const prox = filaMensagens.shift();
-    try { await tratarLinha(estado, prox); }
-    catch (e) { conversando = false; erro(e.message); }
-  }
 }
 
 async function tratarLinha(estado, linha) {
@@ -1349,28 +1406,30 @@ async function main() {
       // chamar prompt() dentro do keypress embaralha o cursor e a
       // primeira letra digitada vai parar no fim da mensagem.
     });
-    rl.on('line', async (linha) => {
+    rl.on('line', (linha) => {
       if (responder) return responder(linha);
-      if (conversando || processandoLinha) {
-        // A IA ainda está respondendo: mostra o que acumulou e guarda
-        // a mensagem na fila para mandar quando ela terminar.
-        pausarSaida = false;
-        descarregarPausa();
-        digitando = false;
-        const t = linha.trim();
-        if (t) {
-          filaMensagens.push(t);
-          console.log(c.cinza('  (na fila, vai depois dessa resposta)'));
+      const t = linha.trim();
+      // Ele digitou enquanto a resposta chegava: mostra o que acumulou.
+      if (pausarSaida) { pausarSaida = false; descarregarPausa(); }
+      digitando = false;
+      if (!t) { mostrarPrompt(); return; }
+      if (t.startsWith('/') || t.startsWith('!')) {
+        // Comando do terminal: roda na hora, um de cada vez.
+        if (processandoLinha) {
+          console.log(c.cinza('  (espera o comando terminar)'));
+          mostrarPrompt();
+          return;
         }
-        mostrarPrompt();
+        processandoLinha = true;
+        tratarLinha(estado, t)
+          .catch((e) => erro(e.message))
+          .finally(() => { processandoLinha = false; mostrarPrompt(); });
         return;
       }
-      processandoLinha = true;
-      try { await tratarLinha(estado, linha); }
-      catch (e) { conversando = false; erro(e.message); }
-      try { await drenarFila(estado); }
-      catch (e) { conversando = false; erro(e.message); }
-      processandoLinha = false;
+      // Mensagem para a IA: manda na hora, como tarefa nova, sem
+      // esperar a resposta anterior terminar. No plano pago, as tarefas
+      // rodam juntas; no grátis, uma de cada vez.
+      conversar(estado.sessao, t).catch((e) => erro(e.message));
       mostrarPrompt();
     });
     rl.on('close', () => { console.log('\n' + c.roxo('Até mais!')); process.exit(0); });
