@@ -130,7 +130,6 @@
   .tab { background:none; border:none; border-bottom:2px solid transparent; color:var(--text2); font-size:14.5px; font-weight:600; padding:10px 14px 11px; cursor:pointer; white-space:nowrap; }
   .tab:hover { color:var(--text); }
   .tab.active { color:var(--accent2); border-bottom-color:var(--accent); }
-  .tab.danger-tab.active { color:#fca5a5; border-bottom-color:var(--red); }
 
   /* ===== Visão geral ===== */
   .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:16px; }
@@ -297,7 +296,7 @@
 
     <div class="hint" style="margin-top:18px">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>
-      <div>Depois de publicar, dá pra colocar um <b>backend</b> no seu site — ele atende nas rotas <span class="mono">/api/...</span>. É só abrir o hosting e ir na aba Backend.</div>
+      <div>Depois de publicar, dá pra colocar um <b>backend</b> no seu site — ele atende nas rotas <span class="mono">/api/...</span>. É só abrir o hosting e ir na pasta <span class="mono">api/</span> em Arquivos.</div>
     </div>
   </section>
 
@@ -324,9 +323,8 @@
     <div class="tabs" role="tablist">
       <button class="tab active" id="tabBtnVisao" type="button" data-aba="visao">Visão geral</button>
       <button class="tab" id="tabBtnArquivos" type="button" data-aba="arquivos">Arquivos</button>
-      <button class="tab" id="tabBtnBackend" type="button" data-aba="backend">Backend</button>
-      <button class="tab" id="tabBtnDominio" type="button" data-aba="dominio">Domínio</button>
-      <button class="tab danger-tab" id="tabBtnExcluir" type="button" data-aba="excluir">Excluir</button>
+      <button class="tab" id="tabBtnDominios" type="button" data-aba="dominios">Domínios</button>
+      <button class="tab" id="tabBtnConfig" type="button" data-aba="config">Configurações</button>
     </div>
 
     <!-- Aba: Visão geral -->
@@ -358,8 +356,8 @@
         <p class="sub">O que você quer fazer agora?</p>
         <div class="quick">
           <button class="btn sm" type="button" data-ir-aba="arquivos">Editar arquivos</button>
-          <button class="btn sm" type="button" data-ir-aba="backend">Publicar backend</button>
-          <button class="btn sm" type="button" data-ir-aba="dominio">Adicionar domínio</button>
+          <button class="btn sm" type="button" data-ir-aba="arquivos">Publicar backend</button>
+          <button class="btn sm" type="button" data-ir-aba="dominios">Adicionar domínio</button>
         </div>
       </div>
     </div>
@@ -376,6 +374,42 @@
         </div>
         <div id="listaArquivos"><p class="vazio">Carregando...</p></div>
         <div id="editorArea" class="editor hidden"></div>
+      </div>
+
+      <div class="card" id="cardBackend">
+        <h3>Backend</h3>
+        <p class="sub">O backend do site atende em <code class="code" id="backendApiBase"></code>. O código fica no arquivo <code class="code">api/backend.js</code> — edite ele na lista de arquivos e publique aqui.</p>
+        <div id="backendStatus" class="muted" style="margin-bottom:10px"></div>
+        <div class="row">
+          <button class="btn sm" id="btnAbrirBackend" type="button">Abrir api/backend.js</button>
+          <button class="btn sm pri" id="btnPublicarBackend" type="button">Publicar backend</button>
+          <button class="btn sm danger hidden" id="btnDespublicarBackend" type="button">Despublicar</button>
+        </div>
+        <details class="ajuda">
+          <summary>Como funciona o backend (/api/)</summary>
+          <div class="corpo">
+            <p>O backend é um arquivo de código que você escreve no arquivo <code>api/backend.js</code> e publica. Ele atende nas rotas <code>/api/...</code> do site. Um exemplo:</p>
+            <pre>export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const nome = url.searchParams.get("nome") || "mundo";
+    return Response.json({ mensagem: "Olá, " + nome + "!" });
+  }
+};</pre>
+            <p>Também dá pra fazer um backend simples em JSON: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
+            <pre>{
+  "mensagem": "Olá, {{query.nome}}!",
+  "hora": "{{agora}}"
+}</pre>
+            <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
+            <pre>{
+  "status": 200,
+  "metodos": ["GET", "POST"],
+  "body": { "ok": true }
+}</pre>
+            <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. O backend em JSON não roda código de servidor de verdade nem tem banco de dados — é só uma resposta definida em JSON.</p>
+          </div>
+        </details>
       </div>
 
       <div class="card">
@@ -400,55 +434,10 @@
       </div>
     </div>
 
-    <!-- Aba: Backend -->
-    <div id="abaBackend" class="hidden">
+    <!-- Aba: Domínios -->
+    <div id="abaDominios" class="hidden">
       <div class="card">
-        <h3>Backend</h3>
-        <p class="sub">O backend do site atende em <code class="code" id="apiBaseTexto"></code>. Escreva o código do backend aqui e publique — ele passa a responder nas rotas <code class="code">/api/...</code> do site.</p>
-        <div id="backendStatus" class="muted" style="margin-bottom:10px"></div>
-        <textarea id="backendCodigo" rows="12" spellcheck="false" placeholder="export default {
-  async fetch(request) {
-    return Response.json({ mensagem: 'Olá!' });
-  }
-};"></textarea>
-        <div class="row" style="margin-top:12px">
-          <button class="btn sm pri" id="btnPublicarBackend" type="button">Publicar backend</button>
-          <button class="btn sm danger hidden" id="btnDespublicarBackend" type="button">Despublicar</button>
-        </div>
-        <p class="muted" style="margin-top:12px">Um único arquivo, sem importar outros arquivos. Ele não tem acesso aos dados da Kloewa — só responde às rotas <code class="code">/api/...</code> do seu site.</p>
-      </div>
-
-      <details class="ajuda">
-        <summary>Como funciona o backend (/api/)</summary>
-        <div class="corpo">
-          <p>O backend é um arquivo de código que você escreve aqui e publica. Ele atende nas rotas <code>/api/...</code> do site. Um exemplo:</p>
-          <pre>export default {
-  async fetch(request) {
-    const url = new URL(request.url);
-    const nome = url.searchParams.get("nome") || "mundo";
-    return Response.json({ mensagem: "Olá, " + nome + "!" });
-  }
-};</pre>
-          <p>Também dá pra fazer um backend simples em JSON: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
-          <pre>{
-  "mensagem": "Olá, {{query.nome}}!",
-  "hora": "{{agora}}"
-}</pre>
-          <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
-          <pre>{
-  "status": 200,
-  "metodos": ["GET", "POST"],
-  "body": { "ok": true }
-}</pre>
-          <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. O backend em JSON não roda código de servidor de verdade nem tem banco de dados — é só uma resposta definida em JSON.</p>
-        </div>
-      </details>
-    </div>
-
-    <!-- Aba: Domínio -->
-    <div id="abaDominio" class="hidden">
-      <div class="card">
-        <h3>Domínio</h3>
+        <h3>Domínios</h3>
         <p class="sub">O endereço do seu site. O subdomínio grátis funciona na hora; o domínio próprio precisa apontar para o endereço do servidor.</p>
 
         <div class="dom-card">
@@ -460,6 +449,7 @@
           </div>
           <div class="row" style="margin-top:12px">
             <button class="btn sm pri" id="btnSalvarSubdominio" type="button">Usar subdomínio grátis</button>
+            <button class="btn sm hidden" id="btnAtivarSubdominio" type="button">Ativar endereço</button>
           </div>
           <div id="subAtual"></div>
         </div>
@@ -470,6 +460,7 @@
           <input type="text" id="inputDominio" placeholder="ex.: meusite.com" autocomplete="off">
           <div class="row" style="margin-top:12px">
             <button class="btn sm pri" id="btnSalvarDominio" type="button">Salvar domínio</button>
+            <button class="btn sm hidden" id="btnConfirmarDns" type="button">Já apontei o DNS — ativar</button>
           </div>
           <div id="domAtual"></div>
           <div class="dns" id="dnsInfo"></div>
@@ -488,8 +479,30 @@
       </div>
     </div>
 
-    <!-- Aba: Excluir -->
-    <div id="abaExcluir" class="hidden">
+    <!-- Aba: Configurações -->
+    <div id="abaConfig" class="hidden">
+      <div class="card">
+        <h3>Geral</h3>
+        <p class="sub">Informações do hosting.</p>
+        <div class="tiles" style="margin-bottom:0">
+          <div class="tile">
+            <div class="rot">Nome</div>
+            <div class="val" id="cfgNome">—</div>
+          </div>
+          <div class="tile">
+            <div class="rot">Endereço</div>
+            <div class="val" id="cfgSlug">—</div>
+          </div>
+          <div class="tile">
+            <div class="rot">Pasta no Workspace</div>
+            <div class="val" id="cfgPasta">—</div>
+          </div>
+          <div class="tile">
+            <div class="rot">Criado em</div>
+            <div class="val" id="cfgCriado">—</div>
+          </div>
+        </div>
+      </div>
       <div class="danger-zone">
         <h3>Excluir hosting</h3>
         <p>Exclui o site e todos os arquivos dele. Não dá pra desfazer.</p>
@@ -599,7 +612,6 @@ const firebaseConfig = {
 };
 const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
-const LINK_BASE = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev/site/";
 const DOMINIO_GRATIS = "kloewajeje.dpdns.org";
 const SERVIDOR_ENDERECO = "cname.kloewajeje.dpdns.org";
 const app = initializeApp(firebaseConfig);
@@ -661,7 +673,11 @@ function mostrarVista(nome) {
 function ehGratis(dominio) { return !!dominio && dominio.endsWith("." + DOMINIO_GRATIS); }
 function badgeDominio(s) {
   if (!s.dominio) return "";
-  if (ehGratis(s.dominio)) return `<span class="badge ok"><span class="dot"></span>Ativo</span>`;
+  if (ehGratis(s.dominio)) {
+    return (s.dominioRegistrado || s.dominioVerificado)
+      ? `<span class="badge ok"><span class="dot"></span>Ativo</span>`
+      : `<span class="badge warn"><span class="dot"></span>Não ativo</span>`;
+  }
   return s.dominioVerificado
     ? `<span class="badge ok"><span class="dot"></span>Ativo</span>`
     : `<span class="badge warn"><span class="dot"></span>Verificando</span>`;
@@ -724,7 +740,7 @@ async function carregar() {
 
 // ---------- Abas da vista gerenciar ----------
 function mostrarAba(nome) {
-  ["visao", "arquivos", "backend", "dominio", "excluir"].forEach(a => {
+  ["visao", "arquivos", "dominios", "config"].forEach(a => {
     $("aba" + a.charAt(0).toUpperCase() + a.slice(1)).classList.toggle("hidden", a !== nome);
     $("tabBtn" + a.charAt(0).toUpperCase() + a.slice(1)).classList.toggle("active", a === nome);
   });
@@ -739,7 +755,6 @@ async function carregarGerenciar(slug) {
   SITE = d.site; ARQUIVOS = d.arquivos || [];
   renderUso(d.uso || {});
   renderGerenciar();
-  await carregarBackend();
 }
 
 function renderGerenciar() {
@@ -753,19 +768,29 @@ function renderGerenciar() {
   const backendPub = s.backend && s.backend.publicado;
   $("gerPills").innerHTML = `<span class="pill ok"><span class="dot"></span>No ar</span>` +
     (backendPub ? `<span class="pill ok"><span class="dot"></span>Backend publicado</span>` : "");
-  $("apiBaseTexto").textContent = s.link + "api/";
   $("pastaWorkspace").textContent = "Hosting/" + s.slug;
   $("inputDominio").value = s.dominio && !ehGratis(s.dominio) ? s.dominio : "";
   $("inputSubdominio").value = ehGratis(s.dominio) ? s.dominio.slice(0, -(DOMINIO_GRATIS.length + 1)) : "";
+  const dominioAtivo = !!(s.dominioRegistrado || s.dominioVerificado);
   $("subAtual").innerHTML = ehGratis(s.dominio)
-    ? `<div class="ok-linha">${ICO_CHECK}<span><b>${esc(s.dominio)}</b> está ativo — aponta para <code class="code">${SERVIDOR_ENDERECO}</code> e funciona na hora.</span></div>` : "";
+    ? (dominioAtivo
+      ? `<div class="ok-linha">${ICO_CHECK}<span><b>${esc(s.dominio)}</b> está ativo — aponta para <code class="code">${SERVIDOR_ENDERECO}</code> e funciona na hora.</span></div>`
+      : `<div class="ok-linha" style="color:#fde68a"><span><b>${esc(s.dominio)}</b> ainda não está ativo. Toque em "Ativar endereço" para tentar de novo.</span></div>`) : "";
+  $("btnAtivarSubdominio").classList.toggle("hidden", !(ehGratis(s.dominio) && !dominioAtivo));
   $("domAtual").innerHTML = (s.dominio && !ehGratis(s.dominio))
-    ? `<div class="ok-linha" style="color:${s.dominioVerificado ? "#86efac" : "#fde68a"}">${ICO_CHECK}<span><b>${esc(s.dominio)}</b> — ${s.dominioVerificado ? "ativo." : "verificando. Depois que o DNS propagar, o site abre no seu domínio."}</span></div>` : "";
+    ? `<div class="ok-linha" style="color:${s.dominioVerificado ? "#86efac" : "#fde68a"}">${ICO_CHECK}<span><b>${esc(s.dominio)}</b> — ${s.dominioVerificado ? "ativo." : "verificando. Depois que o DNS propagar, toque em \"Já apontei o DNS\" para ativar."}</span></div>` : "";
+  $("btnConfirmarDns").classList.toggle("hidden", !(s.dominio && !ehGratis(s.dominio) && !s.dominioVerificado));
   $("dnsInfo").innerHTML = `Para ativar um domínio próprio: crie um CNAME de <code>${esc(s.dominio && !ehGratis(s.dominio) ? s.dominio : "seu-dominio.com")}</code> apontando para <code>${SERVIDOR_ENDERECO}</code> <button class="btn sm copiar" type="button" data-copiar="${SERVIDOR_ENDERECO}">Copiar</button><br>O subdomínio grátis já funciona na hora, sem configurar nada.`;
   $("editorArea").classList.add("hidden");
   $("editorArea").innerHTML = "";
+  ARQUIVO_EDITANDO = "";
+  $("cfgNome").textContent = s.nome;
+  $("cfgSlug").textContent = "/" + s.slug + "/";
+  $("cfgPasta").textContent = "Hosting/" + s.slug;
+  $("cfgCriado").textContent = s.criadoEm ? new Date(s.criadoEm).toLocaleString("pt-BR") : "—";
   renderArquivos();
   renderVisao();
+  renderBackend();
 }
 
 function renderVisao() {
@@ -774,13 +799,13 @@ function renderVisao() {
   const ovE = $("ovEndereco"); ovE.href = s.link; ovE.textContent = s.link;
   $("ovDominio").textContent = s.dominio || "Nenhum";
   $("ovDominioSub").textContent = ehGratis(s.dominio)
-    ? "Subdomínio grátis — ativo na hora."
-    : s.dominio ? (s.dominioVerificado ? "Domínio próprio — ativo." : "Domínio próprio — verificando o DNS.") : "Adicione um na aba Domínio.";
+    ? ((s.dominioRegistrado || s.dominioVerificado) ? "Subdomínio grátis — ativo na hora." : "Subdomínio grátis — ainda não está ativo.")
+    : s.dominio ? (s.dominioVerificado ? "Domínio próprio — ativo." : "Domínio próprio — verificando o DNS.") : "Adicione um na aba Domínios.";
   $("ovArquivos").textContent = ARQUIVOS.length + (ARQUIVOS.length === 1 ? " arquivo" : " arquivos");
   $("ovArquivosSub").textContent = "Total: " + tamanho(totalBytes) + " · Pasta Hosting/" + s.slug;
   const backendPub = s.backend && s.backend.publicado;
   $("ovBackend").textContent = backendPub ? "Publicado" : "Não publicado";
-  $("ovBackendSub").textContent = backendPub ? "Atende em " + s.link + "api/" : "Dá pra colocar depois, na aba Backend.";
+  $("ovBackendSub").textContent = backendPub ? "Atende em " + (s.apiBase || (s.link + "api/")) : "Dá pra colocar depois, na pasta api/ em Arquivos.";
 }
 
 function renderArquivos() {
@@ -797,11 +822,13 @@ async function recarregarArquivos() {
   SITE = d.site; ARQUIVOS = d.arquivos || [];
   renderArquivos();
   renderVisao();
+  renderBackend();
 }
 
 async function lerArquivo(caminho) {
   const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { arquivo: caminho }));
   if (!d) return;
+  ARQUIVO_EDITANDO = caminho;
   const partes = caminho.split("/");
   const nome = partes.pop();
   const pasta = partes.join("/");
@@ -819,18 +846,42 @@ async function lerArquivo(caminho) {
   area.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// ---------- Backend (só na vista gerenciar, depois de publicado) ----------
-async function carregarBackend() {
-  const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`));
-  const st = $("backendStatus");
-  if (!d) { st.textContent = "Não consegui carregar o backend."; return; }
-  $("backendCodigo").value = d.codigo || "";
-  const pub = d.publicado;
-  st.innerHTML = pub
-    ? `Backend publicado em ${new Date(d.publicadoEm || 0).toLocaleString("pt-BR")}. Atende em <a href="${esc(d.apiBase || "")}" target="_blank" rel="noopener">${esc(d.apiBase || "")}</a>`
-    : "Backend ainda não publicado. Escreva o código e clique em \"Publicar backend\".";
+// ---------- Backend (na aba Arquivos, pasta api/) ----------
+const MODELO_BACKEND = `export default {
+  async fetch(request) {
+    return Response.json({ mensagem: 'Olá!' });
+  }
+};`;
+let ARQUIVO_EDITANDO = "";
+function renderBackend() {
+  const s = SITE;
+  const pub = s.backend && s.backend.publicado;
+  $("backendApiBase").textContent = s.apiBase || (s.link + "api/");
+  $("backendStatus").innerHTML = pub
+    ? `Backend publicado em ${new Date(s.backend.publicadoEm || 0).toLocaleString("pt-BR")}. Atende em <a href="${esc(s.apiBase || "")}" target="_blank" rel="noopener">${esc(s.apiBase || "")}</a>`
+    : "Backend ainda não publicado. Abra o arquivo api/backend.js, escreva o código e clique em \"Publicar backend\".";
   $("btnDespublicarBackend").classList.toggle("hidden", !pub);
-  renderVisao();
+}
+async function abrirBackend() {
+  if (ARQUIVOS.some(a => a.caminho === "api/backend.js")) { mostrarAba("arquivos"); lerArquivo("api/backend.js"); return; }
+  // Não existe ainda: traz o código que já estava salvo (ou o modelo).
+  const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`));
+  const codigo = (d && d.codigo) || MODELO_BACKEND;
+  const r = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { nome: "backend.js", pasta: "api", conteudo: codigo }));
+  if (r) { await recarregarArquivos(); lerArquivo("api/backend.js"); }
+}
+async function publicarBackend() {
+  let codigo = "";
+  if (ARQUIVO_EDITANDO === "api/backend.js" && $("editorTexto")) {
+    codigo = $("editorTexto").value;
+  } else {
+    const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`));
+    if (!d) return;
+    codigo = d.codigo || "";
+  }
+  if (!codigo.trim()) { toast("O arquivo api/backend.js está vazio. Abra ele e escreva o código do backend primeiro.", "error"); return; }
+  const r = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`, { codigo }), "Backend publicado!");
+  if (r) await recarregarArquivos();
 }
 
 // ---------- Assistente de criação (pop-up) ----------
@@ -875,7 +926,7 @@ function wzMostrar(passo) {
 function wzErro(msg) { const e = $("wzErro"); e.textContent = msg; e.classList.remove("hidden"); }
 function wzAtualizarEndereco() {
   const s = slugDe($("wzNome").value);
-  $("wzEndereco").textContent = s ? LINK_BASE + s + "/" : "—";
+  $("wzEndereco").textContent = s ? "https://" + s + "." + DOMINIO_GRATIS + "/" : "—";
 }
 function wzBlocoArquivo(nome, conteudo, obrigatorio) {
   const div = document.createElement("div");
@@ -930,14 +981,16 @@ async function wzCriar(comDominio) {
   const btn = $("wzCriar"); btn.disabled = true;
   try {
     const d = await post("/api/ia/hosting", { nome, arquivos });
-    let aviso = "";
+    let aviso = d.avisoDominio || "";
+    let link = d.link;
     if (dominio) {
-      try { await post(`/api/ia/hosting/${encodeURIComponent(d.slug)}/dominio`, { dominio }); }
-      catch (e) { aviso = " O site foi criado, mas o domínio não foi ligado: " + (e.message || "erro."); }
+      try { const dd = await post(`/api/ia/hosting/${encodeURIComponent(d.slug)}/dominio`, { dominio }); if (dd && dd.link) link = dd.link; }
+      catch (e) { aviso = e.message || "Não consegui ligar o domínio."; }
     }
     wzFechar();
     await carregar();
-    toast("Hosting criado! O site está no ar: " + d.link + aviso, "success");
+    if (aviso) toast("Hosting criado! " + aviso, "");
+    else toast("Hosting criado! O site está no ar: " + link, "success");
   } catch (e) {
     wzErro(e instanceof TypeError ? NET_ERR : (e.message || NET_ERR));
   } finally { btn.disabled = false; }
@@ -1029,16 +1082,20 @@ $("uploadArquivo").addEventListener("change", async (ev) => {
   ev.target.value = "";
   if (d) await recarregarArquivos();
 });
-$("btnPublicarBackend").onclick = async () => {
-  const codigo = $("backendCodigo").value;
-  if (!codigo.trim()) { toast("Escreva o código do backend primeiro.", "error"); return; }
-  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`, { codigo }), "Backend publicado!");
-  if (d) await carregarBackend();
-};
+$("btnAbrirBackend").onclick = abrirBackend;
+$("btnPublicarBackend").onclick = publicarBackend;
 $("btnDespublicarBackend").onclick = async () => {
   if (!confirm("Despublicar o backend? O /api/ do site para de responder.")) return;
   const d = await run(() => del(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/backend`), "Backend despublicado.");
-  if (d) await carregarBackend();
+  if (d) await recarregarArquivos();
+};
+$("btnAtivarSubdominio").onclick = async () => {
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/dominio`, { dominio: SITE.dominio }), "Endereço ativado!");
+  if (d) await carregarGerenciar(SITE.slug);
+};
+$("btnConfirmarDns").onclick = async () => {
+  const d = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/dominio`, { dominio: SITE.dominio, confirmarDns: true }), "Domínio ativado!");
+  if (d) await carregarGerenciar(SITE.slug);
 };
 $("btnSalvarSubdominio").onclick = async () => {
   const sub = slugDe($("inputSubdominio").value);
