@@ -6,209 +6,495 @@
 <title>Kloewa Hosting</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
 <style>
-  :root { --bg:#0a0e1a; --bg2:#05070f; --surface:#101626; --surface2:#151c30; --border:#1f2a44; --text:#e8eef8; --text2:#8fa0bd; --accent:#4f8cff; --accent2:#7aa8ff; --green:#22c55e; --red:#ef4444; --amber:#fbbf24; }
+  :root {
+    --bg:#0a0e1a; --bg2:#05070f; --surface:#101626; --surface2:#151c30; --surface3:#1a2340;
+    --border:#1f2a44; --border2:#2a3a5e;
+    --text:#e8eef8; --text2:#8fa0bd; --text3:#64748f;
+    --accent:#4f8cff; --accent2:#7aa8ff; --accent-dim:rgba(79,140,255,.14);
+    --green:#22c55e; --green-bg:rgba(34,197,94,.12); --green-border:rgba(34,197,94,.35);
+    --red:#ef4444; --red-bg:rgba(239,68,68,.10); --red-border:rgba(239,68,68,.4);
+    --amber:#fbbf24; --amber-bg:rgba(251,191,36,.12); --amber-border:rgba(251,191,36,.35);
+    --radius:16px; --radius-sm:10px;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; }
-  header.hero { background:linear-gradient(135deg,#0a0e1a,#12224d 60%,#1b3a7a); padding:34px 20px 26px; border-bottom:1px solid var(--border); }
-  header.hero .wrap, main.wrap { max-width:960px; margin:0 auto; }
-  header.hero h1 { font-size:28px; letter-spacing:.5px; }
-  header.hero h1 span { color:var(--accent2); }
-  header.hero p { color:var(--text2); margin-top:6px; font-size:15px; }
-  header.hero .voltar { display:inline-block; color:var(--accent2); text-decoration:none; font-size:14px; margin-bottom:12px; }
-  main.wrap { padding:22px 20px 60px; }
-  .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
-  .card h2 { font-size:18px; margin-bottom:4px; }
-  .card p.sub { color:var(--text2); font-size:14px; margin-bottom:12px; }
-  .pbar { height:10px; background:var(--surface2); border-radius:99px; overflow:hidden; border:1px solid var(--border); }
+  html { -webkit-text-size-adjust:100%; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; font-size:15px; line-height:1.5; }
+  a { color:var(--accent2); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  code, .mono { font-family:ui-monospace,"SF Mono",Consolas,monospace; font-size:.92em; }
+  .hidden { display:none !important; }
+  .muted { color:var(--text2); font-size:13px; }
+  svg.ic { width:18px; height:18px; flex:none; }
+
+  /* ===== Barra superior ===== */
+  .topbar { position:sticky; top:0; z-index:40; background:rgba(10,14,26,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+  .topbar .wrap { display:flex; align-items:center; gap:14px; padding:12px 20px; }
+  .brand { display:flex; align-items:center; gap:10px; min-width:0; }
+  .brand .logo { width:36px; height:36px; border-radius:11px; background:linear-gradient(135deg,#4f8cff,#7aa8ff 60%,#a5c4ff); display:flex; align-items:center; justify-content:center; color:#fff; flex:none; box-shadow:0 4px 14px rgba(79,140,255,.4); }
+  .brand .logo svg { width:21px; height:21px; }
+  .brand h1 { font-size:18px; letter-spacing:.2px; white-space:nowrap; }
+  .brand h1 span { color:var(--accent2); font-weight:500; }
+  .brand small { display:block; font-size:12px; color:var(--text2); font-weight:400; }
+  .topbar .spacer { flex:1; }
+  .voltar { color:var(--text2); font-size:14px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; }
+  .voltar:hover { color:var(--text); text-decoration:none; }
+
+  main.wrap { max-width:1024px; margin:0 auto; padding:24px 20px 70px; }
+  .hero { margin:6px 0 20px; }
+  .hero h2 { font-size:24px; letter-spacing:.2px; }
+  .hero p { color:var(--text2); margin-top:4px; max-width:640px; }
+
+  /* ===== Botões ===== */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 16px; font-size:14px; font-weight:500; cursor:pointer; transition:border-color .15s, background .15s, transform .1s; white-space:nowrap; }
+  .btn:hover { border-color:var(--accent); background:var(--surface3); }
+  .btn:active { transform:translateY(1px); }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; box-shadow:0 4px 16px rgba(79,140,255,.35); }
+  .btn.pri:hover { background:#3b7bff; border-color:#3b7bff; }
+  .btn.ghost { background:transparent; }
+  .btn.danger { color:#fca5a5; border-color:var(--red-border); background:var(--red-bg); }
+  .btn.danger:hover { border-color:var(--red); }
+  .btn.sm { padding:7px 12px; font-size:13px; }
+  .btn:disabled { opacity:.5; cursor:default; transform:none; }
+  .btn svg { width:16px; height:16px; }
+
+  /* ===== Cartões ===== */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:16px; }
+  .card h3 { font-size:16px; margin-bottom:4px; }
+  .card p.sub { color:var(--text2); font-size:13.5px; margin-bottom:12px; }
+  .sec-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:22px 0 12px; }
+  .sec-head h2 { font-size:18px; }
+  .sec-head .muted { font-size:13px; }
+
+  /* ===== Estatísticas ===== */
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:16px; }
+  .stat { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; }
+  .stat .rot { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--text2); }
+  .stat .val { font-size:26px; font-weight:700; margin-top:4px; line-height:1.2; }
+  .stat .sub { font-size:13px; color:var(--text2); margin-top:2px; }
+  .pbar { height:8px; background:var(--surface2); border-radius:99px; overflow:hidden; border:1px solid var(--border); margin-top:10px; }
   .pbar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .4s; }
-  #usoTexto { color:var(--text2); font-size:13px; display:block; margin-top:8px; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  input[type=text], textarea, select { background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:10px 12px; font-size:15px; width:100%; }
+
+  /* ===== Lista de hostings ===== */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+  .site { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px; cursor:pointer; transition:border-color .15s, transform .15s, box-shadow .15s; display:flex; flex-direction:column; gap:12px; }
+  .site:hover { border-color:var(--accent); transform:translateY(-2px); box-shadow:var(--shadow); }
+  .site-top { display:flex; align-items:flex-start; gap:12px; }
+  .avatar { width:46px; height:46px; border-radius:13px; flex:none; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:700; color:#fff; background:linear-gradient(135deg,#4f8cff,#7aa8ff); }
+  .avatar.grande { width:58px; height:58px; border-radius:16px; font-size:26px; }
+  .site-nome { min-width:0; flex:1; }
+  .site-nome h3 { font-size:16.5px; word-break:break-word; line-height:1.3; }
+  .site-nome .slug { color:var(--text2); font-size:12.5px; margin-top:2px; word-break:break-all; }
+  .site-url { display:flex; align-items:center; gap:7px; font-size:13.5px; color:var(--accent2); word-break:break-all; }
+  .site-url svg { width:15px; height:15px; flex:none; }
+  .site-dom { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13.5px; }
+  .site-dom .dom { word-break:break-all; }
+  .site-foot { display:flex; gap:8px; margin-top:auto; padding-top:4px; border-top:1px solid var(--border); }
+  .site-foot .btn { flex:1; }
+
+  /* ===== Selos ===== */
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:4px 10px; border-radius:99px; border:1px solid var(--border); color:var(--text2); white-space:nowrap; }
+  .badge .dot { width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+  .badge.ok { color:#86efac; border-color:var(--green-border); background:var(--green-bg); }
+  .badge.warn { color:#fde68a; border-color:var(--amber-border); background:var(--amber-bg); }
+  .badge.info { color:#bfdbfe; border-color:rgba(79,140,255,.4); background:var(--accent-dim); }
+  .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:99px; white-space:nowrap; }
+  .pill .dot { width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+  .pill.ok { color:#86efac; background:var(--green-bg); border:1px solid var(--green-border); }
+  .pill.warn { color:#fde68a; background:var(--amber-bg); border:1px solid var(--amber-border); }
+
+  /* ===== Estado vazio / carregando ===== */
+  .empty { text-align:center; padding:48px 20px 44px; background:var(--surface); border:1px dashed var(--border2); border-radius:var(--radius); }
+  .empty .ico { width:72px; height:72px; margin:0 auto 16px; border-radius:22px; background:var(--accent-dim); border:1px solid rgba(79,140,255,.3); display:flex; align-items:center; justify-content:center; color:var(--accent2); }
+  .empty .ico svg { width:36px; height:36px; }
+  .empty h3 { font-size:18px; margin-bottom:6px; }
+  .empty p { color:var(--text2); font-size:14px; max-width:420px; margin:0 auto 18px; }
+  .vazio { color:var(--text2); text-align:center; padding:26px 10px; font-size:14.5px; }
+
+  /* ===== Dica / aviso ===== */
+  .hint { display:flex; gap:10px; align-items:flex-start; background:var(--accent-dim); border:1px solid rgba(79,140,255,.3); border-radius:12px; padding:13px 15px; font-size:14px; color:#dbeafe; margin-bottom:16px; }
+  .hint svg { width:18px; height:18px; flex:none; margin-top:2px; color:var(--accent2); }
+
+  /* ===== Cabeçalho do site (gerenciar) ===== */
+  .site-head { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .site-head .info { flex:1; min-width:220px; }
+  .site-head h2 { font-size:21px; word-break:break-word; line-height:1.25; }
+  .site-head .slug { color:var(--text2); font-size:13px; margin-top:2px; }
+  .site-head .url { display:inline-flex; align-items:center; gap:7px; font-size:14.5px; margin-top:8px; word-break:break-all; }
+  .site-head .pills { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .site-head .acoes { display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* ===== Abas ===== */
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); margin:4px 0 18px; overflow-x:auto; scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { background:none; border:none; border-bottom:2px solid transparent; color:var(--text2); font-size:14.5px; font-weight:600; padding:10px 14px 11px; cursor:pointer; white-space:nowrap; }
+  .tab:hover { color:var(--text); }
+  .tab.active { color:var(--accent2); border-bottom-color:var(--accent); }
+  .tab.danger-tab.active { color:#fca5a5; border-bottom-color:var(--red); }
+
+  /* ===== Visão geral ===== */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:16px; }
+  .tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; }
+  .tile .rot { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--text2); }
+  .tile .val { font-size:16px; font-weight:600; margin-top:6px; word-break:break-word; line-height:1.35; }
+  .tile .sub { font-size:13px; color:var(--text2); margin-top:3px; }
+  .quick { display:flex; gap:10px; flex-wrap:wrap; }
+
+  /* ===== Arquivos ===== */
+  .toolbar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  .toolbar input[type=text] { flex:1; min-width:180px; }
+  input[type=text], textarea, select { background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:var(--radius-sm); padding:10px 12px; font-size:14.5px; width:100%; }
   input[type=text]:focus, textarea:focus { outline:2px solid var(--accent); border-color:var(--accent); }
   textarea { font-family:ui-monospace,Consolas,monospace; font-size:13px; min-height:220px; resize:vertical; }
-  .btn { background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 16px; font-size:15px; cursor:pointer; }
-  .btn:hover { border-color:var(--accent); }
-  .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-  .btn.pri:hover { background:#3b7bff; }
-  .btn.danger { color:#fca5a5; border-color:#7f1d1d; }
-  .btn.sm { padding:6px 10px; font-size:13px; }
-  .btn:disabled { opacity:.5; cursor:default; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
-  .site { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; cursor:pointer; }
-  .site:hover { border-color:var(--accent); }
-  .site h3 { font-size:17px; word-break:break-word; }
-  .site .slug { color:var(--text2); font-size:13px; margin:2px 0 10px; word-break:break-all; }
-  .site .link { color:var(--accent2); font-size:14px; word-break:break-all; text-decoration:none; display:block; margin-bottom:10px; }
-  .site .link:hover { text-decoration:underline; }
-  .muted { color:var(--text2); font-size:13px; }
-  .badge { display:inline-block; font-size:12px; padding:3px 8px; border-radius:99px; border:1px solid var(--border); color:var(--text2); margin-bottom:10px; }
-  .badge.ok { color:#86efac; border-color:#166534; }
-  .badge.warn { color:#fde68a; border-color:#92400e; }
-  .dns { background:var(--surface2); border:1px dashed var(--border); border-radius:10px; padding:12px; font-size:13px; color:var(--text2); margin-top:10px; line-height:1.6; }
-  .dns code { background:#0a0e1a; padding:2px 6px; border-radius:6px; color:var(--text); word-break:break-all; }
-  .dns .copiar { margin-left:6px; }
-  .detalhe { margin-top:14px; border-top:1px solid var(--border); padding-top:14px; }
-  .arquivos { list-style:none; margin:10px 0; }
-  .arquivos li { display:flex; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:14px; cursor:pointer; }
+  .arquivos { list-style:none; }
+  .arquivos li { display:flex; align-items:center; gap:11px; padding:11px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); margin-bottom:8px; font-size:14px; cursor:pointer; background:var(--surface2); transition:border-color .15s; }
   .arquivos li:hover { border-color:var(--accent); }
-  .arquivos li span.tam { color:var(--text2); font-size:12px; white-space:nowrap; }
-  .editor { margin-top:12px; }
-  .editor .nome-arquivo { font-size:14px; color:var(--text2); margin-bottom:6px; word-break:break-all; }
-  .ajuda { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
-  .ajuda h2 { font-size:17px; margin-bottom:8px; }
-  .ajuda p, .ajuda li { color:var(--text2); font-size:14px; line-height:1.65; }
-  .ajuda ul { padding-left:20px; }
-  .ajuda code { background:var(--surface2); padding:2px 6px; border-radius:6px; color:var(--text); font-size:13px; }
-  .ajuda pre { background:#0a0e1a; border:1px solid var(--border); border-radius:10px; padding:12px; overflow:auto; margin:8px 0; font-size:13px; color:var(--text); }
-  #toasts { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:50; display:flex; flex-direction:column; gap:8px; width:min(92vw,420px); }
-  .toast { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:12px 14px; font-size:14px; box-shadow:0 8px 30px rgba(0,0,0,.5); }
-  .toast.error { border-color:#7f1d1d; color:#fca5a5; }
-  .toast.success { border-color:#166534; color:#86efac; }
-  .vazio { color:var(--text2); text-align:center; padding:26px 10px; font-size:15px; }
-  .hidden { display:none !important; }
-  label.rotulo { display:block; font-size:13px; color:var(--text2); margin:10px 0 5px; }
-  /* Pop-up de criação (assistente) */
-  .modal { position:fixed; inset:0; background:rgba(3,5,12,.75); z-index:60; display:flex; align-items:flex-start; justify-content:center; padding:24px 14px; overflow:auto; }
-  .modal-caixa { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px; width:min(94vw,640px); }
-  .modal-topo { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
-  .modal-topo h2 { font-size:19px; }
+  .arquivos li .f-ico { width:34px; height:34px; border-radius:9px; background:var(--accent-dim); color:var(--accent2); display:flex; align-items:center; justify-content:center; flex:none; }
+  .arquivos li .f-ico svg { width:17px; height:17px; }
+  .arquivos li .f-nome { flex:1; min-width:0; word-break:break-all; }
+  .arquivos li .f-tam { color:var(--text2); font-size:12.5px; white-space:nowrap; }
+  .arquivos li .f-seta { color:var(--text3); font-size:16px; }
+  .editor { margin-top:14px; background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:14px; }
+  .editor .nome-arquivo { font-size:13.5px; color:var(--text2); margin-bottom:8px; word-break:break-all; display:flex; align-items:center; gap:8px; }
+  .editor textarea { background:#0a0e1a; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  label.rotulo { display:block; font-size:13px; font-weight:600; color:var(--text2); margin:12px 0 6px; }
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px) { .form-grid { grid-template-columns:1fr; } }
+
+  /* ===== Domínio ===== */
+  .dom-card { border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; background:var(--surface2); }
+  .dom-card h4 { font-size:15px; display:flex; align-items:center; gap:8px; }
+  .dom-card p { color:var(--text2); font-size:13.5px; margin:6px 0 12px; }
+  .input-addon { display:flex; align-items:stretch; gap:0; }
+  .input-addon input { border-radius:var(--radius-sm) 0 0 var(--radius-sm); border-right:none; }
+  .input-addon .sufixo { display:flex; align-items:center; background:var(--surface3); border:1px solid var(--border); border-radius:0 var(--radius-sm) var(--radius-sm) 0; padding:0 12px; font-size:14px; color:var(--text2); white-space:nowrap; }
+  .ok-linha { display:flex; align-items:center; gap:8px; font-size:13.5px; color:#86efac; margin-top:10px; }
+  .ok-linha svg { width:16px; height:16px; flex:none; }
+  .dns { background:var(--bg2); border:1px dashed var(--border2); border-radius:var(--radius-sm); padding:13px 14px; font-size:13.5px; color:var(--text2); margin-top:12px; line-height:1.7; }
+  .dns code { background:var(--surface3); padding:2px 7px; border-radius:6px; color:var(--text); word-break:break-all; }
+  .dns .copiar { margin-left:6px; vertical-align:middle; }
+
+  /* ===== Backend / ajuda ===== */
+  details.ajuda { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin-top:16px; }
+  details.ajuda summary { cursor:pointer; font-weight:600; font-size:14.5px; list-style:none; display:flex; align-items:center; gap:8px; }
+  details.ajuda summary::-webkit-details-marker { display:none; }
+  details.ajuda summary::before { content:"›"; color:var(--accent2); font-size:18px; line-height:1; transition:transform .15s; }
+  details.ajuda[open ] summary::before { transform:rotate(90deg); }
+  details.ajuda .corpo { color:var(--text2); font-size:14px; line-height:1.65; margin-top:12px; }
+  details.ajuda p, details.ajuda li { margin-bottom:8px; }
+  details.ajuda ul { padding-left:20px; }
+  details.ajuda code { background:var(--surface2); padding:2px 6px; border-radius:6px; color:var(--text); font-size:13px; }
+  details.ajuda pre { background:#0a0e1a; border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; overflow:auto; margin:8px 0; font-size:13px; color:var(--text); }
+  .danger-zone { border:1px solid var(--red-border); background:var(--red-bg); border-radius:var(--radius); padding:20px; }
+  .danger-zone h3 { color:#fca5a5; }
+  .danger-zone p { color:var(--text2); font-size:13.5px; margin:4px 0 14px; }
+
+  /* ===== Pop-up de criação ===== */
+  .modal { position:fixed; inset:0; background:rgba(3,5,12,.78); z-index:60; display:flex; align-items:flex-start; justify-content:center; padding:24px 14px; overflow:auto; }
+  .modal-caixa { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:22px; width:min(94vw,660px); box-shadow:var(--shadow); }
+  .modal-topo { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:6px; }
+  .modal-topo h2 { font-size:20px; }
+  .modal-topo p { color:var(--text2); font-size:13.5px; margin-top:3px; }
+  .btn-x { background:var(--surface2); border:1px solid var(--border); color:var(--text2); width:32px; height:32px; border-radius:9px; cursor:pointer; font-size:15px; flex:none; }
+  .btn-x:hover { border-color:var(--accent); color:var(--text); }
+  .steps { display:flex; align-items:center; gap:0; margin:16px 0 20px; }
+  .step { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text3); font-weight:600; }
+  .step .n { width:26px; height:26px; border-radius:50%; border:1.5px solid var(--border2); display:flex; align-items:center; justify-content:center; font-size:12.5px; flex:none; background:var(--surface2); }
+  .step.ativo { color:var(--text); }
+  .step.ativo .n { border-color:var(--accent); background:var(--accent); color:#fff; }
+  .step.feito { color:var(--text2); }
+  .step.feito .n { border-color:var(--green); background:var(--green-bg); color:#86efac; }
+  .step-linha { flex:1; height:1.5px; background:var(--border2); margin:0 10px; min-width:16px; }
+  .step-linha.feito { background:var(--green); }
+  .previa { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; margin-top:12px; font-size:14px; display:flex; align-items:center; gap:9px; }
+  .previa svg { width:16px; height:16px; color:var(--accent2); flex:none; }
+  .previa code { word-break:break-all; }
+  .arquivo-bloco { border:1px solid var(--border); border-radius:12px; padding:13px; margin-bottom:12px; background:var(--surface2); }
+  .arquivo-bloco textarea { min-height:140px; background:#0a0e1a; margin-top:9px; }
+  .arquivo-topo { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .arquivo-nome { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; }
+  .arquivo-nome .f-ico { width:30px; height:30px; border-radius:8px; background:var(--accent-dim); color:var(--accent2); display:flex; align-items:center; justify-content:center; }
+  .arquivo-nome .f-ico svg { width:15px; height:15px; }
+  .tag { font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:3px 8px; border-radius:99px; background:var(--accent-dim); color:var(--accent2); border:1px solid rgba(79,140,255,.35); }
+  .btn-add { width:100%; border:1.5px dashed var(--border2); background:transparent; color:var(--text2); border-radius:var(--radius-sm); padding:11px; font-size:14px; font-weight:600; cursor:pointer; }
+  .btn-add:hover { border-color:var(--accent); color:var(--accent2); }
+  .opt-card { border:1px solid var(--border); border-radius:12px; padding:15px; margin-bottom:12px; background:var(--surface2); }
+  .opt-card h4 { font-size:15px; display:flex; align-items:center; gap:8px; }
+  .opt-card p { color:var(--text2); font-size:13.5px; margin:6px 0 12px; }
+  .opt-card .ok-linha { color:#86efac; }
+  .erro { background:var(--red-bg); border:1px solid var(--red-border); color:#fca5a5; border-radius:var(--radius-sm); padding:11px 13px; font-size:14px; margin-top:14px; }
+  .modal-rodape { display:flex; justify-content:space-between; gap:10px; margin-top:18px; }
+  .modal-rodape .dir { display:flex; gap:8px; }
   .wz-passos { color:var(--text2); font-size:13px; margin-bottom:10px; }
-  .arquivo-bloco { border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px; background:var(--surface2); }
-  .arquivo-bloco textarea { min-height:140px; background:#0a0e1a; }
-  .erro { background:#2a1215; border:1px solid #7f1d1d; color:#fca5a5; border-radius:10px; padding:10px 12px; font-size:14px; margin-top:12px; }
+
+  /* ===== Toasts ===== */
+  #toasts { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:70; display:flex; flex-direction:column; gap:8px; width:min(92vw,420px); }
+  .toast { background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; font-size:14px; box-shadow:var(--shadow); }
+  .toast.error { border-color:var(--red-border); color:#fca5a5; }
+  .toast.success { border-color:var(--green-border); color:#86efac; }
   .code { background:#0a0e1a; padding:2px 6px; border-radius:6px; color:var(--text); font-size:13px; }
+
+  @media (max-width:720px) {
+    .stats { grid-template-columns:1fr; }
+    main.wrap { padding:18px 14px 60px; }
+    .hero h2 { font-size:21px; }
+    .topbar .wrap { padding:10px 14px; }
+    .brand small { display:none; }
+    .site-head .acoes { width:100%; }
+    .site-head .acoes .btn { flex:1; }
+  }
 </style>
 </head>
 <body>
-<header class="hero">
+<header class="topbar">
   <div class="wrap">
-    <a class="voltar" href="/">← Voltar para a página principal</a>
-    <h1>Kloewa <span>Hosting</span></h1>
-    <p>Hospede seus sites aqui: HTML, CSS e JavaScript — tudo dentro do seu Workspace.</p>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3z"/></svg></div>
+      <div>
+        <h1>Kloewa <span>Hosting</span></h1>
+        <small>Seus sites no ar, direto do Workspace</small>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <a class="voltar" href="/">← Voltar</a>
+    <button class="btn pri" id="btnAbrirWizard" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Criar hosting</button>
   </div>
 </header>
 
 <main class="wrap">
   <!-- ======= VISTA: LISTA ======= -->
   <section id="viewLista">
-    <div class="card">
-      <h2>Armazenamento</h2>
-      <p class="sub">Os arquivos dos sites usam o mesmo espaço do seu Workspace (o limite é o do seu plano).</p>
-      <div class="pbar"><i id="usoBarra"></i></div>
-      <small id="usoTexto">Carregando...</small>
+    <div class="hero">
+      <h2>Meus hostings</h2>
+      <p>Hospede seus sites aqui: HTML, CSS e JavaScript — tudo guardado no seu Workspace.</p>
     </div>
 
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <div style="flex:1;min-width:220px">
-          <h2>Criar um hosting</h2>
-          <p class="sub" style="margin-bottom:0">Dê um nome, coloque os arquivos iniciais e, se quiser, um domínio. Depois de publicar, dá pra colocar um backend no seu site.</p>
-        </div>
-        <button class="btn pri" id="btnAbrirWizard" type="button">Criar hosting</button>
+    <div class="stats">
+      <div class="stat">
+        <div class="rot">Hostings</div>
+        <div class="val" id="statSites">—</div>
+        <div class="sub" id="statSitesSub">sites publicados</div>
+      </div>
+      <div class="stat">
+        <div class="rot">Armazenamento</div>
+        <div class="val" id="statUso">—</div>
+        <div class="pbar"><i id="usoBarra"></i></div>
+        <div class="sub" id="usoTexto">Carregando...</div>
+      </div>
+      <div class="stat">
+        <div class="rot">Domínios</div>
+        <div class="val" id="statDominios">—</div>
+        <div class="sub" id="statDominiosSub">ligados aos seus sites</div>
       </div>
     </div>
 
-    <h2 style="font-size:18px;margin:4px 0 12px">Meus hostings</h2>
+    <div class="sec-head">
+      <h2>Seus sites</h2>
+      <span class="muted" id="listaContagem"></span>
+    </div>
     <div id="listaSites"><p class="vazio">Carregando...</p></div>
+
+    <div class="hint" style="margin-top:18px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>
+      <div>Depois de publicar, dá pra colocar um <b>backend</b> no seu site — ele atende nas rotas <span class="mono">/api/...</span>. É só abrir o hosting e ir na aba Backend.</div>
+    </div>
   </section>
 
   <!-- ======= VISTA: GERENCIAR (abre ao clicar num hosting) ======= -->
   <section id="viewGerenciar" class="hidden">
-    <button class="btn sm" id="btnVoltar" type="button">← Meus hostings</button>
-
-    <div class="card" style="margin-top:12px">
-      <h2 id="gerNome" style="margin:0 0 4px">Site</h2>
-      <div class="slug" id="gerSlug" style="color:var(--text2);font-size:13px;margin:2px 0 10px"></div>
-      <a class="link" id="gerLink" href="#" target="_blank" rel="noopener" style="color:var(--accent2);font-size:14px;word-break:break-all;text-decoration:none;display:block;margin-bottom:10px"></a>
-      <div id="gerDominio"></div>
-    </div>
+    <button class="btn ghost sm" id="btnVoltar" type="button" style="margin-bottom:14px">← Meus hostings</button>
 
     <div class="card">
-      <h2>Arquivos</h2>
-      <p class="sub">Clique num arquivo para editar. Os arquivos ficam no Workspace, na pasta do site.</p>
-      <div id="listaArquivos"><p class="vazio">Carregando...</p></div>
-      <div id="editorArea" class="editor"></div>
-      <label class="rotulo">Novo arquivo</label>
-      <div class="row">
-        <div style="flex:2;min-width:180px"><input type="text" id="novoNome" placeholder="nome do arquivo (ex.: contato.html)"></div>
-        <div style="flex:1;min-width:120px"><input type="text" id="novoPasta" placeholder="pasta (opcional, ex.: css)"></div>
+      <div class="site-head">
+        <div class="avatar grande" id="gerAvatar">K</div>
+        <div class="info">
+          <h2 id="gerNome">Site</h2>
+          <div class="slug" id="gerSlug"></div>
+          <a class="url" id="gerLink" href="#" target="_blank" rel="noopener"></a>
+          <div class="pills" id="gerPills"></div>
+        </div>
+        <div class="acoes">
+          <a class="btn pri" id="btnAbrirSite" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/></svg>Abrir site</a>
+          <button class="btn" id="btnCopiarLink" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copiar link</button>
+        </div>
       </div>
-      <textarea id="novoConteudo" rows="6" placeholder="Conteúdo do arquivo..." style="min-height:120px;margin-top:10px"></textarea>
-      <div class="row">
-        <button class="btn sm pri" id="btnSalvarNovo" type="button">Salvar arquivo</button>
-        <label class="btn sm" for="uploadArquivo" style="cursor:pointer">Enviar arquivo</label>
-        <input type="file" id="uploadArquivo" class="hidden">
-      </div>
-      <p class="muted" style="margin-top:10px">Para imagens e outros arquivos, envie pelo Workspace dentro da pasta <code class="code" id="pastaWorkspace"></code>.</p>
     </div>
 
-    <div class="card">
-      <h2>Backend</h2>
-      <p class="sub">O backend do site atende em <code class="code" id="apiBaseTexto"></code>. Escreva o código do backend aqui e publique — ele passa a responder nas rotas <code class="code">/api/...</code> do site.</p>
-      <div id="backendStatus" class="muted"></div>
-      <textarea id="backendCodigo" rows="12" spellcheck="false" placeholder="export default {
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tabBtnVisao" type="button" data-aba="visao">Visão geral</button>
+      <button class="tab" id="tabBtnArquivos" type="button" data-aba="arquivos">Arquivos</button>
+      <button class="tab" id="tabBtnBackend" type="button" data-aba="backend">Backend</button>
+      <button class="tab" id="tabBtnDominio" type="button" data-aba="dominio">Domínio</button>
+      <button class="tab danger-tab" id="tabBtnExcluir" type="button" data-aba="excluir">Excluir</button>
+    </div>
+
+    <!-- Aba: Visão geral -->
+    <div id="abaVisao">
+      <div class="tiles">
+        <div class="tile">
+          <div class="rot">Endereço</div>
+          <div class="val"><a id="ovEndereco" href="#" target="_blank" rel="noopener">—</a></div>
+          <div class="sub">É o endereço público do site.</div>
+        </div>
+        <div class="tile">
+          <div class="rot">Domínio</div>
+          <div class="val" id="ovDominio">—</div>
+          <div class="sub" id="ovDominioSub"></div>
+        </div>
+        <div class="tile">
+          <div class="rot">Arquivos</div>
+          <div class="val" id="ovArquivos">—</div>
+          <div class="sub" id="ovArquivosSub"></div>
+        </div>
+        <div class="tile">
+          <div class="rot">Backend</div>
+          <div class="val" id="ovBackend">—</div>
+          <div class="sub" id="ovBackendSub"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Ações rápidas</h3>
+        <p class="sub">O que você quer fazer agora?</p>
+        <div class="quick">
+          <button class="btn sm" type="button" data-ir-aba="arquivos">Editar arquivos</button>
+          <button class="btn sm" type="button" data-ir-aba="backend">Publicar backend</button>
+          <button class="btn sm" type="button" data-ir-aba="dominio">Adicionar domínio</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aba: Arquivos -->
+    <div id="abaArquivos" class="hidden">
+      <div class="card">
+        <h3>Arquivos</h3>
+        <p class="sub">Clique num arquivo para editar. Os arquivos ficam no Workspace, na pasta do site.</p>
+        <div class="toolbar">
+          <input type="text" id="filtroArquivos" placeholder="Buscar arquivo..." autocomplete="off">
+          <label class="btn sm" for="uploadArquivo" style="cursor:pointer">Enviar arquivo</label>
+          <input type="file" id="uploadArquivo" class="hidden">
+        </div>
+        <div id="listaArquivos"><p class="vazio">Carregando...</p></div>
+        <div id="editorArea" class="editor hidden"></div>
+      </div>
+
+      <div class="card">
+        <h3>Novo arquivo</h3>
+        <p class="sub">Crie um arquivo novo dentro do site.</p>
+        <div class="form-grid">
+          <div>
+            <label class="rotulo" style="margin-top:0">Nome do arquivo</label>
+            <input type="text" id="novoNome" placeholder="ex.: contato.html">
+          </div>
+          <div>
+            <label class="rotulo" style="margin-top:0">Pasta (opcional)</label>
+            <input type="text" id="novoPasta" placeholder="ex.: css">
+          </div>
+        </div>
+        <label class="rotulo">Conteúdo</label>
+        <textarea id="novoConteudo" rows="6" placeholder="Conteúdo do arquivo..." style="min-height:120px"></textarea>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm pri" id="btnSalvarNovo" type="button">Salvar arquivo</button>
+        </div>
+        <p class="muted" style="margin-top:12px">Para imagens e outros arquivos, envie pelo Workspace dentro da pasta <code class="code" id="pastaWorkspace"></code>.</p>
+      </div>
+    </div>
+
+    <!-- Aba: Backend -->
+    <div id="abaBackend" class="hidden">
+      <div class="card">
+        <h3>Backend</h3>
+        <p class="sub">O backend do site atende em <code class="code" id="apiBaseTexto"></code>. Escreva o código do backend aqui e publique — ele passa a responder nas rotas <code class="code">/api/...</code> do site.</p>
+        <div id="backendStatus" class="muted" style="margin-bottom:10px"></div>
+        <textarea id="backendCodigo" rows="12" spellcheck="false" placeholder="export default {
   async fetch(request) {
     return Response.json({ mensagem: 'Olá!' });
   }
 };"></textarea>
-      <div class="row">
-        <button class="btn sm pri" id="btnPublicarBackend" type="button">Publicar backend</button>
-        <button class="btn sm danger hidden" id="btnDespublicarBackend" type="button">Despublicar</button>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm pri" id="btnPublicarBackend" type="button">Publicar backend</button>
+          <button class="btn sm danger hidden" id="btnDespublicarBackend" type="button">Despublicar</button>
+        </div>
+        <p class="muted" style="margin-top:12px">Um único arquivo, sem importar outros arquivos. Ele não tem acesso aos dados da Kloewa — só responde às rotas <code class="code">/api/...</code> do seu site.</p>
       </div>
-      <p class="muted" style="margin-top:10px">Um único arquivo, sem importar outros arquivos. Ele não tem acesso aos dados da Kloewa — só responde às rotas <code class="code">/api/...</code> do seu site.</p>
-    </div>
 
-    <div class="card">
-      <h2>Domínio</h2>
-      <label class="rotulo">Subdomínio grátis</label>
-      <div class="row">
-        <div style="flex:1;min-width:160px"><input type="text" id="inputSubdominio" placeholder="ex.: meusite"></div>
-        <span class="muted">.kloewajeje.dpdns.org</span>
-        <button class="btn sm pri" id="btnSalvarSubdominio" type="button">Usar subdomínio grátis</button>
-      </div>
-      <label class="rotulo">Domínio próprio (CNAME)</label>
-      <div class="row">
-        <div style="flex:1;min-width:160px"><input type="text" id="inputDominio" placeholder="ex.: meusite.com"></div>
-        <button class="btn sm pri" id="btnSalvarDominio" type="button">Salvar</button>
-      </div>
-      <div class="dns" id="dnsInfo"></div>
-    </div>
-
-    <div class="card">
-      <h2>Excluir hosting</h2>
-      <p class="sub">Exclui o site e todos os arquivos dele. Não dá pra desfazer.</p>
-      <button class="btn danger" id="btnExcluirSite" type="button">Excluir hosting</button>
-    </div>
-
-    <div class="ajuda">
-      <h2>Como funciona o backend (/api/)</h2>
-      <p>O backend é um arquivo de código que você escreve aqui e publica. Ele atende nas rotas <code>/api/...</code> do site. Um exemplo:</p>
-      <pre>export default {
+      <details class="ajuda">
+        <summary>Como funciona o backend (/api/)</summary>
+        <div class="corpo">
+          <p>O backend é um arquivo de código que você escreve aqui e publica. Ele atende nas rotas <code>/api/...</code> do site. Um exemplo:</p>
+          <pre>export default {
   async fetch(request) {
     const url = new URL(request.url);
     const nome = url.searchParams.get("nome") || "mundo";
     return Response.json({ mensagem: "Olá, " + nome + "!" });
   }
 };</pre>
-      <p>Também dá pra fazer um backend simples em JSON: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
-      <pre>{
+          <p>Também dá pra fazer um backend simples em JSON: crie um arquivo <code>api/&lt;nome&gt;.json</code> dentro do site e ele vira o endpoint <code>/api/&lt;nome&gt;</code>. O arquivo pode ser um JSON direto:</p>
+          <pre>{
   "mensagem": "Olá, {{query.nome}}!",
   "hora": "{{agora}}"
 }</pre>
-      <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
-      <pre>{
+          <p>Abrindo <code>/api/ola?nome=Alexandre</code>, a resposta é <code>{"mensagem": "Olá, Alexandre!", ...}</code>. Também dá para definir <code>status</code>, <code>headers</code> e <code>metodos</code>:</p>
+          <pre>{
   "status": 200,
   "metodos": ["GET", "POST"],
   "body": { "ok": true }
 }</pre>
-      <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. O backend em JSON não roda código de servidor de verdade nem tem banco de dados — é só uma resposta definida em JSON.</p>
-      <h2 style="margin-top:16px">Domínio próprio (CNAME)</h2>
-      <ul>
-        <li>Um domínio só pode apontar para <b>um</b> site. Se ligar o mesmo domínio em outro site, ele muda de site.</li>
-        <li>Depois de ligar o domínio aqui, crie um registro <b>CNAME</b> no painel onde você comprou o domínio, apontando para <code>proud-flower-677b.braatzjunioralexandre5.workers.dev</code>.</li>
-        <li>O subdomínio grátis (<code>.kloewajeje.dpdns.org</code>) já funciona na hora, sem configurar nada.</li>
-        <li>Depois que o DNS propagar (alguns minutos), o site abre no seu domínio — e só aquele site responde por ele.</li>
-      </ul>
+          <p>Modelos disponíveis dentro das strings: <code>{{query.campo}}</code> (o que veio na URL), <code>{{method}}</code>, <code>{{path}}</code>, <code>{{host}}</code> e <code>{{agora}}</code>. O backend em JSON não roda código de servidor de verdade nem tem banco de dados — é só uma resposta definida em JSON.</p>
+        </div>
+      </details>
+    </div>
+
+    <!-- Aba: Domínio -->
+    <div id="abaDominio" class="hidden">
+      <div class="card">
+        <h3>Domínio</h3>
+        <p class="sub">O endereço do seu site. O subdomínio grátis funciona na hora; o domínio próprio precisa apontar para o endereço do servidor.</p>
+
+        <div class="dom-card">
+          <h4>Subdomínio grátis</h4>
+          <p>Escolha um nome e o site já fica no ar nesse endereço, sem esperar nada.</p>
+          <div class="input-addon">
+            <input type="text" id="inputSubdominio" placeholder="ex.: meusite" autocomplete="off">
+            <span class="sufixo">.kloewajeje.dpdns.org</span>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn sm pri" id="btnSalvarSubdominio" type="button">Usar subdomínio grátis</button>
+          </div>
+          <div id="subAtual"></div>
+        </div>
+
+        <div class="dom-card">
+          <h4>Domínio próprio</h4>
+          <p>Use um domínio que você já tem. Depois de salvar aqui, aponte o domínio para o endereço do servidor.</p>
+          <input type="text" id="inputDominio" placeholder="ex.: meusite.com" autocomplete="off">
+          <div class="row" style="margin-top:12px">
+            <button class="btn sm pri" id="btnSalvarDominio" type="button">Salvar domínio</button>
+          </div>
+          <div id="domAtual"></div>
+          <div class="dns" id="dnsInfo"></div>
+        </div>
+
+        <details class="ajuda" style="margin-top:0">
+          <summary>Sobre os domínios</summary>
+          <div class="corpo">
+            <ul>
+              <li>Um domínio só pode apontar para <b>um</b> site. Se ligar o mesmo domínio em outro site, ele muda de site.</li>
+              <li>O subdomínio grátis (<code>.kloewajeje.dpdns.org</code>) aponta para o endereço do servidor e já funciona na hora, sem configurar nada.</li>
+              <li>Depois que o DNS propagar (alguns minutos), o site abre no seu domínio — e só aquele site responde por ele.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- Aba: Excluir -->
+    <div id="abaExcluir" class="hidden">
+      <div class="danger-zone">
+        <h3>Excluir hosting</h3>
+        <p>Exclui o site e todos os arquivos dele. Não dá pra desfazer.</p>
+        <button class="btn danger" id="btnExcluirSite" type="button">Excluir hosting</button>
+      </div>
     </div>
   </section>
 </main>
@@ -217,53 +503,76 @@
 <div id="wizard" class="modal hidden">
   <div class="modal-caixa">
     <div class="modal-topo">
-      <h2 id="wzTitulo">Criar hosting</h2>
-      <button class="btn sm" id="wzFechar" type="button">✕</button>
+      <div>
+        <h2 id="wzTitulo">Criar hosting</h2>
+        <p>Em 3 passos, seu site já fica no ar.</p>
+      </div>
+      <button class="btn-x" id="wzFechar" type="button" aria-label="Fechar">✕</button>
     </div>
-    <div class="wz-passos" id="wzPassos">Passo 1 de 3</div>
+
+    <div class="steps" id="wzSteps">
+      <div class="step ativo" data-step="1"><span class="n">1</span>Nome</div>
+      <div class="step-linha" data-linha="1"></div>
+      <div class="step" data-step="2"><span class="n">2</span>Arquivos</div>
+      <div class="step-linha" data-linha="2"></div>
+      <div class="step" data-step="3"><span class="n">3</span>Domínio</div>
+    </div>
 
     <!-- Passo 1: nome -->
     <div id="wzPasso1">
-      <label class="rotulo">Qual é o nome do site?</label>
+      <label class="rotulo" style="margin-top:0">Qual é o nome do site?</label>
       <input type="text" id="wzNome" placeholder="ex.: Minha Padaria" autocomplete="off" maxlength="100">
-      <p class="muted" style="margin-top:10px">O endereço vai ser: <code class="code" id="wzEndereco">—</code></p>
-      <div class="row" style="justify-content:flex-end;margin-top:14px">
-        <button class="btn sm" id="wzCancelar1" type="button">Cancelar</button>
-        <button class="btn sm pri" id="wzPara2" type="button">Continuar</button>
+      <div class="previa">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3z"/></svg>
+        <span>O endereço vai ser: <code class="code" id="wzEndereco">—</code></span>
+      </div>
+      <div class="modal-rodape">
+        <button class="btn" id="wzCancelar1" type="button">Cancelar</button>
+        <button class="btn pri" id="wzPara2" type="button">Continuar</button>
       </div>
     </div>
 
     <!-- Passo 2: arquivos iniciais -->
     <div id="wzPasso2" class="hidden">
-      <label class="rotulo">Arquivos iniciais</label>
-      <p class="muted" style="margin:0 0 10px">Coloque o conteúdo ou envie os arquivos. O <code class="code">index.html</code> é obrigatório — é a página que abre quando alguém entra no site.</p>
+      <label class="rotulo" style="margin-top:0">Arquivos iniciais</label>
+      <p class="muted" style="margin:0 0 12px">Coloque o conteúdo ou envie os arquivos. O <code class="code">index.html</code> é obrigatório — é a página que abre quando alguém entra no site.</p>
       <div id="wzArquivos"></div>
-      <button class="btn sm" id="wzAddArquivo" type="button">+ Adicionar outro arquivo</button>
-      <div class="row" style="justify-content:space-between;margin-top:14px">
-        <button class="btn sm" id="wzVolta1" type="button">Voltar</button>
-        <button class="btn sm pri" id="wzPara3" type="button">Continuar</button>
+      <button class="btn-add" id="wzAddArquivo" type="button">+ Adicionar outro arquivo</button>
+      <div class="modal-rodape">
+        <button class="btn" id="wzVolta1" type="button">Voltar</button>
+        <button class="btn pri" id="wzPara3" type="button">Continuar</button>
       </div>
     </div>
 
     <!-- Passo 3: domínio -->
     <div id="wzPasso3" class="hidden">
-      <label class="rotulo">Domínio (opcional)</label>
-      <p class="muted" style="margin:0 0 10px">Escolha um subdomínio grátis ou ligue um domínio seu. Dá pra pular e colocar depois.</p>
-      <label class="rotulo">Subdomínio grátis</label>
-      <div class="row">
-        <div style="flex:1;min-width:140px"><input type="text" id="wzSub" placeholder="ex.: meusite"></div>
-        <span class="muted">.kloewajeje.dpdns.org</span>
-        <button class="btn sm" id="wzUsarSub" type="button">Usar este</button>
+      <label class="rotulo" style="margin-top:0">Domínio (opcional)</label>
+      <p class="muted" style="margin:0 0 12px">Escolha um subdomínio grátis ou ligue um domínio seu. Dá pra pular e colocar depois.</p>
+
+      <div class="opt-card">
+        <h4>Subdomínio grátis</h4>
+        <p>Funciona na hora — aponta para o endereço do servidor e não precisa esperar.</p>
+        <div class="input-addon">
+          <input type="text" id="wzSub" placeholder="ex.: meusite" autocomplete="off">
+          <span class="sufixo">.kloewajeje.dpdns.org</span>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm" id="wzUsarSub" type="button">Usar este</button>
+        </div>
+        <div id="wzSubEscolhido" class="ok-linha hidden"></div>
       </div>
-      <div id="wzSubEscolhido" class="muted hidden" style="margin-top:8px"></div>
-      <label class="rotulo">Domínio próprio (CNAME)</label>
-      <input type="text" id="wzDom" placeholder="ex.: meusite.com">
-      <p class="muted" style="margin-top:10px">Depois de criar, crie um CNAME do seu domínio apontando para <code class="code">proud-flower-677b.braatzjunioralexandre5.workers.dev</code>.</p>
-      <div class="row" style="justify-content:space-between;margin-top:14px">
-        <button class="btn sm" id="wzVolta2" type="button">Voltar</button>
-        <div class="row">
-          <button class="btn sm" id="wzPular" type="button">Pular</button>
-          <button class="btn sm pri" id="wzCriar" type="button">Criar hosting</button>
+
+      <div class="opt-card">
+        <h4>Domínio próprio</h4>
+        <p>Depois de criar, aponte o CNAME do seu domínio para <code class="code">cname.kloewajeje.dpdns.org</code>.</p>
+        <input type="text" id="wzDom" placeholder="ex.: meusite.com" autocomplete="off">
+      </div>
+
+      <div class="modal-rodape">
+        <button class="btn" id="wzVolta2" type="button">Voltar</button>
+        <div class="dir">
+          <button class="btn" id="wzPular" type="button">Pular</button>
+          <button class="btn pri" id="wzCriar" type="button">Criar hosting</button>
         </div>
       </div>
     </div>
@@ -290,14 +599,18 @@ const firebaseConfig = {
 };
 const API = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev";
 const LOGIN_URL = "https://kloewa.ooguy.com/";
-const WORKER_HOST = "proud-flower-677b.braatzjunioralexandre5.workers.dev";
+const LINK_BASE = "https://proud-flower-677b.braatzjunioralexandre5.workers.dev/site/";
 const DOMINIO_GRATIS = "kloewajeje.dpdns.org";
+const SERVIDOR_ENDERECO = "cname.kloewajeje.dpdns.org";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const tamanho = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? (b / 1024).toFixed(1) + " KB" : b + " B";
 const NET_ERR = "Erro de conexão. Verifique sua internet.";
+const ICO_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+const ICO_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+const ICO_ARQ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>';
 
 function toast(msg, tipo = "") {
   const t = document.createElement("div");
@@ -336,29 +649,69 @@ const SLUG_ATUAL = params.get("site") || "";
 let SITES = [];
 let SITE = null;
 let ARQUIVOS = [];
+let FILTRO = "";
 
 function mostrarVista(nome) {
   $("viewLista").classList.toggle("hidden", nome !== "lista");
   $("viewGerenciar").classList.toggle("hidden", nome !== "gerenciar");
 }
 
+// O subdomínio grátis aponta para o endereço do servidor e funciona na hora:
+// ele sempre aparece como ativo — só o domínio próprio pode ficar verificando.
+function ehGratis(dominio) { return !!dominio && dominio.endsWith("." + DOMINIO_GRATIS); }
+function badgeDominio(s) {
+  if (!s.dominio) return "";
+  if (ehGratis(s.dominio)) return `<span class="badge ok"><span class="dot"></span>Ativo</span>`;
+  return s.dominioVerificado
+    ? `<span class="badge ok"><span class="dot"></span>Ativo</span>`
+    : `<span class="badge warn"><span class="dot"></span>Verificando</span>`;
+}
+
 function renderUso(u) {
   $("usoBarra").style.width = (u.porcentagem || u.percentage || 0) + "%";
   const usado = u.usado ?? u.usedBytes ?? 0, limite = u.limite ?? u.limitBytes ?? 0, resto = u.restante ?? u.remainingBytes ?? 0;
+  $("statUso").textContent = tamanho(usado) + " de " + tamanho(limite);
   $("usoTexto").textContent = `${tamanho(usado)} de ${tamanho(limite)} usados (${u.porcentagem ?? u.percentage ?? 0}%). ${tamanho(resto)} livres.`;
 }
 
 function renderSites() {
   const el = $("listaSites");
-  if (!SITES.length) { el.innerHTML = '<p class="vazio">Você ainda não tem nenhum hosting. Crie o primeiro ali em cima.</p>'; return; }
-  el.innerHTML = '<div class="grid">' + SITES.map(s => `
+  const comDominio = SITES.filter(s => s.dominio).length;
+  $("statSites").textContent = SITES.length;
+  $("statSitesSub").textContent = SITES.length === 1 ? "site publicado" : "sites publicados";
+  $("statDominios").textContent = comDominio;
+  $("statDominiosSub").textContent = comDominio === 1 ? "domínio ligado" : "domínios ligados";
+  $("listaContagem").textContent = SITES.length ? SITES.length + (SITES.length === 1 ? " hosting" : " hostings") : "";
+  if (!SITES.length) {
+    el.innerHTML = `<div class="empty">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3z"/></svg></div>
+      <h3>Você ainda não tem nenhum hosting</h3>
+      <p>Crie o primeiro e ele aparece aqui. Dê um nome, coloque os arquivos iniciais e pronto — seu site já fica no ar.</p>
+      <button class="btn pri" type="button" onclick="document.getElementById('btnAbrirWizard').click()">Criar meu primeiro hosting</button>
+    </div>`;
+    return;
+  }
+  el.innerHTML = '<div class="grid">' + SITES.map(s => {
+    const letra = (s.nome || s.slug || "?").trim().charAt(0).toUpperCase();
+    const dom = s.dominio ? `<div class="site-dom"><span class="dom">${esc(s.dominio)}</span>${badgeDominio(s)}</div>` : "";
+    return `
     <div class="site" data-slug="${esc(s.slug)}">
-      <h3>${esc(s.nome)}</h3>
-      <div class="slug">/${esc(s.slug)}/</div>
-      <a class="link" href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.link)}</a>
-      ${s.dominio ? `<div class="badge ${s.dominioVerificado ? "ok" : "warn"}">${s.dominioVerificado ? "Domínio ativo" : "Domínio aguardando ativação"}: ${esc(s.dominio)}</div><br><a class="link" href="https://${esc(s.dominio)}/" target="_blank" rel="noopener">https://${esc(s.dominio)}/</a>` : ""}
-      <div class="row"><span class="muted">Clique para gerenciar</span></div>
-    </div>`).join("") + "</div>";
+      <div class="site-top">
+        <div class="avatar">${esc(letra)}</div>
+        <div class="site-nome">
+          <h3>${esc(s.nome)}</h3>
+          <div class="slug">/${esc(s.slug)}/</div>
+        </div>
+        <span class="pill ok"><span class="dot"></span>No ar</span>
+      </div>
+      <a class="site-url" href="${esc(s.link)}" target="_blank" rel="noopener">${ICO_LINK}<span>${esc(s.link)}</span></a>
+      ${dom}
+      <div class="site-foot">
+        <a class="btn sm" href="${esc(s.link)}" target="_blank" rel="noopener">Abrir</a>
+        <button class="btn sm pri" type="button" data-gerenciar>Gerenciar</button>
+      </div>
+    </div>`;
+  }).join("") + "</div>";
 }
 
 async function carregar() {
@@ -369,9 +722,18 @@ async function carregar() {
   renderSites();
 }
 
+// ---------- Abas da vista gerenciar ----------
+function mostrarAba(nome) {
+  ["visao", "arquivos", "backend", "dominio", "excluir"].forEach(a => {
+    $("aba" + a.charAt(0).toUpperCase() + a.slice(1)).classList.toggle("hidden", a !== nome);
+    $("tabBtn" + a.charAt(0).toUpperCase() + a.slice(1)).classList.toggle("active", a === nome);
+  });
+}
+
 // ---------- Vista gerenciar ----------
 async function carregarGerenciar(slug) {
   mostrarVista("gerenciar");
+  mostrarAba("visao");
   const d = await run(() => get(`/api/ia/hosting/${encodeURIComponent(slug)}`));
   if (!d) { mostrarVista("lista"); await carregar(); return; }
   SITE = d.site; ARQUIVOS = d.arquivos || [];
@@ -382,23 +744,51 @@ async function carregarGerenciar(slug) {
 
 function renderGerenciar() {
   const s = SITE;
+  const letra = (s.nome || s.slug || "?").trim().charAt(0).toUpperCase();
+  $("gerAvatar").textContent = letra;
   $("gerNome").textContent = s.nome;
   $("gerSlug").textContent = "/" + s.slug + "/";
   const a = $("gerLink"); a.href = s.link; a.textContent = s.link;
-  $("gerDominio").innerHTML = s.dominio ? `<div class="badge ${s.dominioVerificado ? "ok" : "warn"}">${s.dominioVerificado ? "Domínio ativo" : "Domínio aguardando ativação"}: ${esc(s.dominio)}</div> <a class="link" href="https://${esc(s.dominio)}/" target="_blank" rel="noopener">https://${esc(s.dominio)}/</a>` : "";
+  $("btnAbrirSite").href = s.link;
+  const backendPub = s.backend && s.backend.publicado;
+  $("gerPills").innerHTML = `<span class="pill ok"><span class="dot"></span>No ar</span>` +
+    (backendPub ? `<span class="pill ok"><span class="dot"></span>Backend publicado</span>` : "");
   $("apiBaseTexto").textContent = s.link + "api/";
   $("pastaWorkspace").textContent = "Hosting/" + s.slug;
-  $("inputDominio").value = s.dominio || "";
-  $("inputSubdominio").value = s.dominio && s.dominio.endsWith("." + DOMINIO_GRATIS) ? s.dominio.slice(0, -(DOMINIO_GRATIS.length + 1)) : "";
-  $("dnsInfo").innerHTML = `Para ativar um domínio próprio: crie um CNAME de <code>${esc(s.dominio || "seu-dominio.com")}</code> apontando para <code>${WORKER_HOST}</code> <button class="btn sm copiar" type="button" data-copiar="${WORKER_HOST}">Copiar</button><br>Depois que propagar, o site abre no seu domínio. O subdomínio grátis já funciona na hora, sem configurar nada.`;
+  $("inputDominio").value = s.dominio && !ehGratis(s.dominio) ? s.dominio : "";
+  $("inputSubdominio").value = ehGratis(s.dominio) ? s.dominio.slice(0, -(DOMINIO_GRATIS.length + 1)) : "";
+  $("subAtual").innerHTML = ehGratis(s.dominio)
+    ? `<div class="ok-linha">${ICO_CHECK}<span><b>${esc(s.dominio)}</b> está ativo — aponta para <code class="code">${SERVIDOR_ENDERECO}</code> e funciona na hora.</span></div>` : "";
+  $("domAtual").innerHTML = (s.dominio && !ehGratis(s.dominio))
+    ? `<div class="ok-linha" style="color:${s.dominioVerificado ? "#86efac" : "#fde68a"}">${ICO_CHECK}<span><b>${esc(s.dominio)}</b> — ${s.dominioVerificado ? "ativo." : "verificando. Depois que o DNS propagar, o site abre no seu domínio."}</span></div>` : "";
+  $("dnsInfo").innerHTML = `Para ativar um domínio próprio: crie um CNAME de <code>${esc(s.dominio && !ehGratis(s.dominio) ? s.dominio : "seu-dominio.com")}</code> apontando para <code>${SERVIDOR_ENDERECO}</code> <button class="btn sm copiar" type="button" data-copiar="${SERVIDOR_ENDERECO}">Copiar</button><br>O subdomínio grátis já funciona na hora, sem configurar nada.`;
+  $("editorArea").classList.add("hidden");
   $("editorArea").innerHTML = "";
   renderArquivos();
+  renderVisao();
+}
+
+function renderVisao() {
+  const s = SITE;
+  const totalBytes = ARQUIVOS.reduce((t, a) => t + (a.tamanho || 0), 0);
+  const ovE = $("ovEndereco"); ovE.href = s.link; ovE.textContent = s.link;
+  $("ovDominio").textContent = s.dominio || "Nenhum";
+  $("ovDominioSub").textContent = ehGratis(s.dominio)
+    ? "Subdomínio grátis — ativo na hora."
+    : s.dominio ? (s.dominioVerificado ? "Domínio próprio — ativo." : "Domínio próprio — verificando o DNS.") : "Adicione um na aba Domínio.";
+  $("ovArquivos").textContent = ARQUIVOS.length + (ARQUIVOS.length === 1 ? " arquivo" : " arquivos");
+  $("ovArquivosSub").textContent = "Total: " + tamanho(totalBytes) + " · Pasta Hosting/" + s.slug;
+  const backendPub = s.backend && s.backend.publicado;
+  $("ovBackend").textContent = backendPub ? "Publicado" : "Não publicado";
+  $("ovBackendSub").textContent = backendPub ? "Atende em " + s.link + "api/" : "Dá pra colocar depois, na aba Backend.";
 }
 
 function renderArquivos() {
   const el = $("listaArquivos");
+  const lista = ARQUIVOS.filter(a => !FILTRO || a.caminho.toLowerCase().includes(FILTRO.toLowerCase()));
   if (!ARQUIVOS.length) { el.innerHTML = '<p class="vazio">Nenhum arquivo ainda.</p>'; return; }
-  el.innerHTML = '<ul class="arquivos">' + ARQUIVOS.map(a => `<li data-arquivo="${esc(a.caminho)}">${esc(a.caminho)} <span class="tam">(${tamanho(a.tamanho || 0)})</span></li>`).join("") + "</ul>";
+  if (!lista.length) { el.innerHTML = '<p class="vazio">Nenhum arquivo com esse nome.</p>'; return; }
+  el.innerHTML = '<ul class="arquivos">' + lista.map(a => `<li data-arquivo="${esc(a.caminho)}"><span class="f-ico">${ICO_ARQ}</span><span class="f-nome">${esc(a.caminho)}</span><span class="f-tam">${tamanho(a.tamanho || 0)}</span><span class="f-seta">›</span></li>`).join("") + "</ul>";
 }
 
 async function recarregarArquivos() {
@@ -406,6 +796,7 @@ async function recarregarArquivos() {
   if (!d) return;
   SITE = d.site; ARQUIVOS = d.arquivos || [];
   renderArquivos();
+  renderVisao();
 }
 
 async function lerArquivo(caminho) {
@@ -414,15 +805,18 @@ async function lerArquivo(caminho) {
   const partes = caminho.split("/");
   const nome = partes.pop();
   const pasta = partes.join("/");
-  $("editorArea").innerHTML = `
-    <div class="nome-arquivo">Editando: ${esc(caminho)}</div>
+  const area = $("editorArea");
+  area.classList.remove("hidden");
+  area.innerHTML = `
+    <div class="nome-arquivo">${ICO_ARQ} Editando: ${esc(caminho)}</div>
     <textarea id="editorTexto" rows="12" spellcheck="false">${esc(d.conteudo || "")}</textarea>
-    <div class="row"><button class="btn sm pri" id="btnSalvarEdicao" type="button">Salvar alterações</button></div>`;
+    <div class="row" style="margin-top:10px"><button class="btn sm pri" id="btnSalvarEdicao" type="button">Salvar alterações</button></div>`;
   $("btnSalvarEdicao").onclick = async () => {
     const conteudo = $("editorTexto").value;
     const r = await run(() => post(`/api/ia/hosting/${encodeURIComponent(SITE.slug)}/arquivos`, { nome, conteudo, pasta }), "Alterações salvas!");
     if (r) await recarregarArquivos();
   };
+  area.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 // ---------- Backend (só na vista gerenciar, depois de publicado) ----------
@@ -433,9 +827,10 @@ async function carregarBackend() {
   $("backendCodigo").value = d.codigo || "";
   const pub = d.publicado;
   st.innerHTML = pub
-    ? `Backend publicado em ${new Date(d.publicadoEm || 0).toLocaleString("pt-BR")}. Atende em <a class="link" href="${esc(d.apiBase || "")}" target="_blank" rel="noopener">${esc(d.apiBase || "")}</a>`
+    ? `Backend publicado em ${new Date(d.publicadoEm || 0).toLocaleString("pt-BR")}. Atende em <a href="${esc(d.apiBase || "")}" target="_blank" rel="noopener">${esc(d.apiBase || "")}</a>`
     : "Backend ainda não publicado. Escreva o código e clique em \"Publicar backend\".";
   $("btnDespublicarBackend").classList.toggle("hidden", !pub);
+  renderVisao();
 }
 
 // ---------- Assistente de criação (pop-up) ----------
@@ -466,24 +861,32 @@ function wzMostrar(passo) {
   $("wzPasso1").classList.toggle("hidden", passo !== 1);
   $("wzPasso2").classList.toggle("hidden", passo !== 2);
   $("wzPasso3").classList.toggle("hidden", passo !== 3);
-  $("wzPassos").textContent = "Passo " + passo + " de 3";
+  document.querySelectorAll("#wzSteps .step").forEach(el => {
+    const n = Number(el.dataset.step);
+    el.classList.toggle("ativo", n === passo);
+    el.classList.toggle("feito", n < passo);
+    el.querySelector(".n").innerHTML = n < passo ? "✓" : String(n);
+  });
+  document.querySelectorAll("#wzSteps .step-linha").forEach(el => {
+    el.classList.toggle("feito", Number(el.dataset.linha) < passo);
+  });
   $("wzErro").classList.add("hidden");
 }
 function wzErro(msg) { const e = $("wzErro"); e.textContent = msg; e.classList.remove("hidden"); }
 function wzAtualizarEndereco() {
   const s = slugDe($("wzNome").value);
-  $("wzEndereco").textContent = s ? "https://kloewa.ooguy.com/site/" + s + "/" : "—";
+  $("wzEndereco").textContent = s ? LINK_BASE + s + "/" : "—";
 }
 function wzBlocoArquivo(nome, conteudo, obrigatorio) {
   const div = document.createElement("div");
   div.className = "arquivo-bloco";
   div.dataset.nome = nome;
   div.innerHTML = `
-    <div class="row" style="justify-content:space-between">
-      <label class="rotulo" style="margin:0">${esc(nome)}${obrigatorio ? " (obrigatório)" : ""}</label>
+    <div class="arquivo-topo">
+      <span class="arquivo-nome"><span class="f-ico">${ICO_ARQ}</span>${esc(nome)}${obrigatorio ? ' <span class="tag">obrigatório</span>' : ""}</span>
       <label class="btn sm" style="cursor:pointer">Enviar arquivo<input type="file" class="hidden" data-wz-upload></label>
     </div>
-    <textarea rows="8" spellcheck="false" data-wz-texto style="margin-top:8px">${esc(conteudo)}</textarea>`;
+    <textarea rows="8" spellcheck="false" data-wz-texto>${esc(conteudo)}</textarea>`;
   div.querySelector("[data-wz-upload]").addEventListener("change", async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
@@ -497,6 +900,7 @@ function wzAbrir() {
   $("wzNome").value = "";
   $("wzSub").value = ""; $("wzDom").value = "";
   $("wzSubEscolhido").classList.add("hidden");
+  $("wzSubEscolhido").innerHTML = "";
   const area = $("wzArquivos");
   area.innerHTML = "";
   area.append(wzBlocoArquivo("index.html", MODELO_INDEX, true));
@@ -578,7 +982,7 @@ $("wzUsarSub").onclick = () => {
   if (!sub) { wzErro("Escolha um nome para o subdomínio."); return; }
   WZ.dominio = sub + "." + DOMINIO_GRATIS;
   const el = $("wzSubEscolhido");
-  el.textContent = "Subdomínio escolhido: " + WZ.dominio;
+  el.innerHTML = `${ICO_CHECK}<span><b>${esc(WZ.dominio)}</b> — funciona na hora, aponta para <code class="code">${SERVIDOR_ENDERECO}</code>.</span>`;
   el.classList.remove("hidden");
   $("wzDom").value = "";
 };
@@ -589,8 +993,19 @@ $("wzCriar").onclick = () => {
   wzCriar(true);
 };
 
-// Gerenciar: voltar, arquivos, backend, domínio, excluir.
+// Gerenciar: voltar, abas, arquivos, backend, domínio, excluir.
 $("btnVoltar").onclick = () => { location.href = "/hosting/"; };
+$("btnCopiarLink").onclick = async () => {
+  try { await navigator.clipboard.writeText($("gerLink").textContent); toast("Link copiado!", "success"); }
+  catch { toast("Não consegui copiar.", "error"); }
+};
+document.querySelectorAll(".tab").forEach(t => {
+  t.addEventListener("click", () => mostrarAba(t.dataset.aba));
+});
+document.querySelectorAll("[data-ir-aba]").forEach(b => {
+  b.addEventListener("click", () => mostrarAba(b.dataset.irAba));
+});
+$("filtroArquivos").addEventListener("input", (ev) => { FILTRO = ev.target.value.trim(); renderArquivos(); });
 $("listaArquivos").addEventListener("click", (ev) => {
   const li = ev.target.closest("[data-arquivo]");
   if (li) lerArquivo(li.dataset.arquivo);
