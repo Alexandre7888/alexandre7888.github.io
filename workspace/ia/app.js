@@ -700,6 +700,34 @@ async function responderBannerComerciais(aceitou) {
   if (banner) banner.classList.add("hidden");
   mostrarToast(aceitou ? "Notificações comerciais ativadas." : "Tudo bem, sem ofertas.", "sucesso");
 }
+
+/* ---------- Popup: instalar o Kloewa Code IA CLI ---------- */
+// Aparece uma vez por aparelho, ao entrar na IA depois do login.
+// "Sim, quero" abre a documentação na aba do CLI e não mostra de novo;
+// "Não, não quero" fecha e não mostra de novo. O X só fecha (mostra
+// de novo na próxima visita). Quem recusou volta por Configurações >
+// Instalar CLI, que abre a mesma documentação.
+const POPUP_CLI_CHAVE = "kloewa-cli-popup";
+const DOCS_CLI_URL = "/docs.html#cli";
+function abrirDocsCli() { try { window.open(DOCS_CLI_URL, "_blank"); } catch { location.href = DOCS_CLI_URL; } }
+function verificarPopupCli() {
+  const modal = $("popupCli");
+  if (!modal) return;
+  let escolha = null;
+  try { escolha = localStorage.getItem(POPUP_CLI_CHAVE); } catch {}
+  if (escolha) return;
+  setTimeout(() => {
+    try { if (localStorage.getItem(POPUP_CLI_CHAVE)) return; } catch {}
+    modal.classList.add("open");
+  }, 1500);
+}
+function responderPopupCli(aceitou) {
+  const modal = $("popupCli");
+  try { localStorage.setItem(POPUP_CLI_CHAVE, aceitou ? "sim" : "nao"); } catch {}
+  if (modal) modal.classList.remove("open");
+  if (aceitou) abrirDocsCli();
+}
+function fecharPopupCli() { const modal = $("popupCli"); if (modal) modal.classList.remove("open"); }
 // Página de Notificações nas Configurações: três interruptores
 // (calendário, curiosidades, comerciais), salvos no servidor na hora.
 let notifSalva = { comerciais: null, calendario: true, curiosidades: true };
@@ -1863,6 +1891,10 @@ function cardArquivo(tipo, payload) {
 // salvar. Só vale para mensagens da IA (as do usuário não passam aqui).
 function limparTextoIA(t) {
   let s = String(t || "");
+  // Normaliza para a forma composta (NFC): o modelo às vezes escreve
+  // "Amão" com o til separado (a + til combinante), que o padrão abaixo
+  // não enxerga — sem isso o "Amão." aparecia na tela mesmo com o corte.
+  s = s.normalize("NFC");
   s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu, "");
   const padrao = /[ \t]*(?:amao|amão|tá na mão|ta na mão|posso ajudar em mais alguma coisa|precisa de mais alguma coisa|se precisar é só chamar|se precisar é só falar|qualquer coisa é só chamar|qualquer coisa é só falar|estou à disposição|fico à disposição)[ \t.!?…]*(\n\n\[|\s*$)/giu;
   let antes;
@@ -3138,11 +3170,13 @@ function mostrarContinuar() {
   const b = el("button", "btn btn-continuar", "▶ Continuar");
   b.type = "button";
   b.style.cssText = "align-self:flex-start;flex-shrink:0";
+  // "Continuar" reenvia a última pergunta de verdade do usuário: mandar
+  // o texto "Continue de onde parou." como mensagem sujava a conversa e
+  // a IA passava a responder isso até para um simples "oi".
   b.onclick = () => {
     if (S.sending) return;
     b.remove();
-    $("inputMsg").value = "Continue de onde parou.";
-    enviarMensagem();
+    reenviarUltimaPergunta();
   };
   const estavaNoFim = pertoDoFim($("messages"));
   $("messages").appendChild(b);
@@ -3452,6 +3486,7 @@ onAuthStateChanged(auth, async u => {
   carregarSugestoes();
   carregarChats(); carregarUso();
   verificarBannerComerciais();
+  verificarPopupCli();
   concluirOAuthPortOS();
   concluirOAuthTuya();
   concluirOAuthGoogle();
@@ -3521,6 +3556,12 @@ ligar("btnNotifCuriosidades", () => alternarNotificacao("curiosidades", $("btnNo
 ligar("btnNotifComerciais", () => alternarNotificacao("comerciais", $("btnNotifComerciais")));
 ligar("btnBannerPermitir", () => responderBannerComerciais(true));
 ligar("btnBannerRecusar", () => responderBannerComerciais(false));
+// Popup do CLI + "Instalar CLI" nas Configurações: abrem a
+// documentação já na aba do CLI (/docs.html#cli).
+ligar("btnPopupCliSim", () => responderPopupCli(true));
+ligar("btnPopupCliNao", () => responderPopupCli(false));
+ligar("btnPopupCliFechar", fecharPopupCli);
+ligar("btnCfgCli", () => { fecharConfig(); abrirDocsCli(); });
 // Artefato (link público #artefato=<id>): visualizador + ZIP + renovar.
 ligar("btnVoltarArtefato", voltarParaChat);
 ligar("btnArtefatoVoltarChat", voltarParaChat);

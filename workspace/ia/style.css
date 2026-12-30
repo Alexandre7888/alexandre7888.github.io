@@ -1025,3 +1025,14 @@ button { font:inherit; color:inherit; }
   font:inherit; font-size:1rem;
 }
 .proj-novo input:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+
+/* ==================== POPUP: INSTALAR O CLI ==================== */
+/* Popup pequeno na IA: o mascote pula em loop dentro de uma caixa
+   clara (o desenho tem traço preto e some no tema escuro sem ela). */
+.popup-cli-card { position:relative; text-align:center; }
+.popup-cli-card h2 { font-size:1.1rem; margin:2px 0 4px; }
+.popup-cli-fechar { position:absolute; top:8px; right:8px; }
+.popup-cli-mascote { width:140px; height:92px; margin:0 auto 10px; background:#eef2f8; border:1px solid var(--border); border-radius:14px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.popup-cli-mascote img { width:128px; height:80px; image-rendering:pixelated; animation:popupCliPulo 1.2s ease-in-out infinite; }
+@keyframes popupCliPulo { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+.popup-cli-card .modal-acoes { justify-content:center; }
