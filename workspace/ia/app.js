@@ -3201,6 +3201,83 @@ function destravarSeTravado() {
   mostrarContinuar();
 }
 
+/* ---------- Ponte da IA reserva (WebSim) ----------
+   Quando os neurons acabam e a reserva no servidor não responde, o
+   Worker manda o erro de neurons com usarPonte + treino + historico.
+   A ponte é uma página invisível no projeto WebSim que roda a IA no
+   navegador (window.websim.chat.completions) e fala por postMessage.
+   Nada aqui fala "reserva" para o usuário: a resposta da ponte aparece
+   como qualquer resposta da IA, e é gravada no Firebase pelo Worker. */
+const PONTE_URL = "https://kloewa.on.websim.com/ponte";
+const PONTE_ORIGEM = "https://kloewa.on.websim.com";
+let ponteIframe = null, pontePronta = false;
+const pontePendentes = new Map();
+const ponteEspera = [];
+let ponteSeq = 0;
+
+function garantirPonte() {
+  if (ponteIframe) return ponteIframe;
+  const f = document.createElement("iframe");
+  f.src = PONTE_URL;
+  f.style.display = "none";
+  f.setAttribute("aria-hidden", "true");
+  f.tabIndex = -1;
+  document.body.appendChild(f);
+  ponteIframe = f;
+  return f;
+}
+
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== PONTE_ORIGEM) return;
+  const d = ev.data || {};
+  if (d.tipo === "kloewa-ponte-pronta") {
+    pontePronta = true;
+    for (const r of ponteEspera.splice(0)) { try { r(); } catch {} }
+    return;
+  }
+  if ((d.tipo === "kloewa-resposta" || d.tipo === "kloewa-erro") && d.id) {
+    const p = pontePendentes.get(d.id);
+    if (!p) return;
+    pontePendentes.delete(d.id);
+    clearTimeout(p.timer);
+    if (d.tipo === "kloewa-resposta") p.ok(d.texto || "");
+    else p.erro(new Error(d.erro || "A ponte falhou."));
+  }
+});
+
+function ponteEsperarPronta(timeoutMs) {
+  if (pontePronta) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const i = ponteEspera.indexOf(res);
+      if (i >= 0) ponteEspera.splice(i, 1);
+      reject(new Error("A ponte não carregou."));
+    }, timeoutMs);
+    const res = () => { clearTimeout(timer); resolve(); };
+    ponteEspera.push(res);
+  });
+}
+
+// Chama a ponte: treino = prompt do sistema (plano atual), historico =
+// últimas mensagens (sem a atual), mensagem = a pergunta dele.
+// Devolve o texto da resposta. Timeout de 60s.
+async function chamarPonte(treino, historico, mensagem) {
+  garantirPonte();
+  await ponteEsperarPronta(15000);
+  const mensagens = [];
+  if (treino) mensagens.push({ role: "system", content: treino });
+  for (const m of (historico || [])) {
+    if (m && m.role && m.content) mensagens.push({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content).slice(0, 4000) });
+  }
+  mensagens.push({ role: "user", content: mensagem });
+  const id = "chat-" + (++ponteSeq) + "-" + Date.now();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pontePendentes.delete(id); reject(new Error("A ponte demorou demais.")); }, 60000);
+    pontePendentes.set(id, { ok: (t) => resolve(t), erro: (e) => reject(e), timer });
+    ponteIframe.contentWindow.postMessage({ tipo: "kloewa-chat", id, mensagens }, PONTE_ORIGEM);
+  });
+}
+
 /* ---------- Envio (streaming SSE) ---------- */
 async function enviarMensagem() {
   destravarSeTravado();
@@ -3230,7 +3307,7 @@ async function enviarMensagem() {
   // conexão (fetch() pode ficar pendurado para sempre nesse caso), isto
   // garante que o envio sempre acaba se destravando e liberando a tela.
   const travaMs = setTimeout(() => { try { meuControle.abort(); } catch {} }, TEMPO_MAX_TRAVADO);
-  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false, rejeitadoPlano = false; $("stepsTxt").textContent = ""; S.statusFixo = false;
+  let msgDiv = null, full = "", concluiu = false, falhou = false, emSegundoPlano = false, precisaRecarregar = false, rejeitadoPlano = false, ponteTentada = false; $("stepsTxt").textContent = ""; S.statusFixo = false;
 
   let fileId;
   if (file) {
@@ -3386,6 +3463,23 @@ async function enviarMensagem() {
           }
           else if (ev === "warn") addAviso(obj.erro);
           else if (ev === "error") {
+            // Neurons acabaram e a reserva no servidor falhou: tenta a
+            // ponte no navegador antes de mostrar o erro. A resposta da
+            // ponte entra como a resposta normal (nada de "reserva" na
+            // tela) e é gravada no Firebase. Se a ponte falhar, cai no
+            // erro normal abaixo.
+            if (obj.codigo === "neurons" && obj.usarPonte && !ponteTentada) {
+              ponteTentada = true;
+              try {
+                const textoPonte = await chamarPonte(obj.treino || "", obj.historico || [], obj.mensagem || msg);
+                if (textoPonte && textoPonte.trim()) {
+                  appendDelta(textoPonte);
+                  try { await apiPost("/api/ia/chat/salvar-ponte", { chatId: S.chatId, texto: limparTextoIA(full) }); } catch {}
+                  concluiu = true;
+                  continue;
+                }
+              } catch {}
+            }
             falhou = true;
             sairSegundoPlano();
             esconderArte();
