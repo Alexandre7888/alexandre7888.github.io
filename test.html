@@ -1,3 +1,33 @@
-<a href="intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.google.android.apps.nbu.files;end">
-  Abrir Arquivos do Google
-</a>
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selecionar arquivo</title>
+</head>
+<body>
+
+<h3>Upload de arquivo</h3>
+
+<input
+  type="file"
+  id="arquivo"
+  onchange="mostrarArquivo()"
+>
+
+<p id="nome">Nenhum arquivo selecionado.</p>
+
+<script>
+function mostrarArquivo() {
+  const arquivo = document.getElementById("arquivo").files[0];
+
+  if (arquivo) {
+    document.getElementById("nome").textContent =
+      "Selecionado: " + arquivo.name;
+  }
+}
+</script>
+
+</body>
+</html>
