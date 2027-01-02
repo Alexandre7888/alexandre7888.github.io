@@ -372,7 +372,7 @@ async function carregarConectores() {
 // os arquivos dele (código, site, app). Criar um projeto aqui ou pelo
 // chat cria a mesma pasta. Ativar um projeto manda projetoId em toda
 // mensagem e a IA usa a pasta dele em tudo.
-function abrirProjetos() { $("paginaProjetos").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarProjetos(); }
+function abrirProjetos() { $("paginaProjetos").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); projetoDetalheId = null; const det = $("projetoDetalhe"); if (det) det.classList.add("hidden"); const listaWrap = $("projetosListaWrap"); if (listaWrap) listaWrap.classList.remove("hidden"); esconderSeletorIcone(); pintarIcone($("iconeNovoProjetoPrev"), iconeNovoProjeto); carregarProjetos(); }
 function fecharProjetos() { const p = $("paginaProjetos"); if (p) p.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); }
 function abrirProjetosDoMenu() { fecharMenu(); abrirProjetos(); }
 function renderProjetoChip() {
@@ -398,10 +398,136 @@ function sairProjeto() {
   S.projetoNome = "";
   renderProjetoChip();
 }
+// ---------- Ícones SVG dos projetos (Iconify) ----------
+// A API do Iconify é pública e gratuita, sem chave: mais de 200 mil
+// ícones SVG de código aberto (Material, Lucide, Font Awesome, Tabler...).
+// Buscar: GET https://api.iconify.design/search?query=<termo>&limit=32
+// SVG:    GET https://api.iconify.design/<prefixo>/<nome>.svg
+// O SVG usa fill="currentColor", então quando vai para dentro da página
+// ele pega a cor do tema (claro/escuro) sozinho. Ícone é sempre SVG,
+// nunca emoji.
+const ICONIFY_BASE = "https://api.iconify.design";
+const ICONE_PASTA_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em"><path fill="currentColor" d="M10 4H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z"/></svg>';
+const cacheIconeSvg = new Map();
+const cacheBuscaIcone = new Map();
+function iconeSvgUrl(id) {
+  const i = String(id || "").indexOf(":");
+  if (i <= 0) return "";
+  return ICONIFY_BASE + "/" + id.slice(0, i) + "/" + id.slice(i + 1) + ".svg";
+}
+async function buscarIcones(termo) {
+  const t = String(termo || "").trim().toLowerCase();
+  if (!t) return [];
+  if (cacheBuscaIcone.has(t)) return cacheBuscaIcone.get(t);
+  const r = await fetch(ICONIFY_BASE + "/search?query=" + encodeURIComponent(t) + "&limit=32");
+  if (!r.ok) throw new Error("Não consegui buscar os ícones.");
+  const d = await r.json().catch(() => ({}));
+  const ids = Array.isArray(d.icons) ? d.icons.filter(x => typeof x === "string" && x.includes(":")).slice(0, 32) : [];
+  cacheBuscaIcone.set(t, ids);
+  return ids;
+}
+async function svgIcone(id) {
+  if (!id || !id.includes(":")) return null;
+  if (cacheIconeSvg.has(id)) return cacheIconeSvg.get(id);
+  try {
+    const r = await fetch(iconeSvgUrl(id));
+    if (!r.ok) return null;
+    let svg = await r.text();
+    svg = svg.replace(/width="[^"]*"/, 'width="1em"').replace(/height="[^"]*"/, 'height="1em"');
+    cacheIconeSvg.set(id, svg);
+    return svg;
+  } catch { return null; }
+}
+// Pinta um <span> com o ícone (ou a pasta padrão, se não tiver ícone).
+async function pintarIcone(elm, id) {
+  if (!elm) return;
+  if (!id) { elm.innerHTML = ICONE_PASTA_SVG; return; }
+  const svg = await svgIcone(id);
+  elm.innerHTML = svg || ICONE_PASTA_SVG;
+}
+// Ícone escolhido ao criar um projeto, e o projeto alvo ao mudar o ícone.
+let iconeNovoProjeto = "";
+let iconeAlvoProjeto = null;
+let listaProjetos = [];
+function mostrarSeletorIcone() { const s = $("seletorIcone"); if (s) s.classList.remove("hidden"); }
+function esconderSeletorIcone() { const s = $("seletorIcone"); if (s) s.classList.add("hidden"); }
+function renderGradeIcones(ids) {
+  const grade = $("gradeIcones");
+  if (!grade) return;
+  grade.textContent = "";
+  const msg = $("gradeIconesMsg");
+  if (!ids.length) { if (msg) msg.textContent = "Nenhum ícone achado. Tente outra palavra."; return; }
+  if (msg) msg.textContent = ids.length + " ícones — toque em um para escolher.";
+  const atual = iconeAlvoProjeto ? ((listaProjetos || []).find(x => x && x.id === iconeAlvoProjeto) || {}).icone || "" : iconeNovoProjeto;
+  for (const id of ids) {
+    const b = el("button", "grade-icone" + (id === atual ? " selecionado" : ""));
+    b.type = "button";
+    b.title = id;
+    const sp = el("span");
+    sp.innerHTML = ICONE_PASTA_SVG;
+    b.appendChild(sp);
+    b.onclick = () => escolherIcone(id);
+    grade.appendChild(b);
+    pintarIcone(sp, id);
+  }
+}
+async function buscarIconesPicker() {
+  const inp = $("txtBuscarIcone");
+  const termo = inp ? inp.value.trim() : "";
+  const grade = $("gradeIcones");
+  const msg = $("gradeIconesMsg");
+  if (!termo) { if (msg) msg.textContent = "Digite uma palavra para buscar ícones."; if (grade) grade.textContent = ""; return; }
+  if (msg) msg.textContent = "Buscando ícones…";
+  try {
+    const ids = await buscarIcones(termo);
+    renderGradeIcones(ids);
+  } catch (e) {
+    if (msg) msg.textContent = "Não consegui buscar os ícones: " + (e.message || "erro");
+  }
+}
+function abrirSeletorIconeParaCriar() {
+  iconeAlvoProjeto = null;
+  mostrarSeletorIcone();
+  const inp = $("txtBuscarIcone");
+  if (inp && !inp.value.trim()) inp.value = "folder";
+  buscarIconesPicker();
+}
+function abrirSeletorIconeParaMudar(pid) {
+  iconeAlvoProjeto = pid;
+  mostrarSeletorIcone();
+  const inp = $("txtBuscarIcone");
+  if (inp && !inp.value.trim()) inp.value = "folder";
+  buscarIconesPicker();
+}
+async function escolherIcone(id) {
+  if (iconeAlvoProjeto) {
+    const pid = iconeAlvoProjeto;
+    iconeAlvoProjeto = null;
+    esconderSeletorIcone();
+    try {
+      await apiPatch("/api/ia/projetos/" + encodeURIComponent(pid), { icone: id });
+      mostrarToast("Ícone do projeto atualizado.", "sucesso");
+      const p = (listaProjetos || []).find(x => x && x.id === pid);
+      if (p) p.icone = id;
+      carregarProjetos();
+      if (projetoDetalheId === pid) abrirDetalheProjeto(pid);
+    } catch (e) {
+      mostrarToast("Não consegui mudar o ícone: " + (e.message || "erro"), "erro");
+    }
+    return;
+  }
+  iconeNovoProjeto = id;
+  pintarIcone($("iconeNovoProjetoPrev"), id);
+  esconderSeletorIcone();
+}
+function contarChatsProjeto(id) {
+  return (S.chats || []).filter(c => c && c.projetoId === id).length;
+}
 function renderProjetos(lista, limite) {
   const wrap = $("projetosLista");
   if (!wrap) return;
   wrap.textContent = "";
+  listaProjetos = Array.isArray(lista) ? lista : [];
   const er = $("projErro");
   if (er) er.classList.add("hidden");
   if (typeof limite === "number") {
@@ -411,20 +537,87 @@ function renderProjetos(lista, limite) {
     wrap.appendChild(el("p", "modal-sub", "Nenhum projeto ainda. Crie um acima ou peça para a IA criar um no chat."));
     return;
   }
+  // Pasta do projeto (como no ChatGPT): ícone + nome + data e nº de
+  // chats dentro. Tocar na pasta abre os chats dela.
   for (const p of lista) {
-    const card = el("div", "conn-card" + (S.projetoId === p.id ? " ativo" : ""));
-    const topo = el("div", "conn-topo");
-    const info = el("div", "conn-info");
+    const card = el("div", "proj-pasta" + (S.projetoId === p.id ? " ativo" : ""));
+    const iconeWrap = el("div", "proj-pasta-icone");
+    const iconeSpan = el("span");
+    iconeSpan.innerHTML = ICONE_PASTA_SVG;
+    iconeWrap.appendChild(iconeSpan);
+    pintarIcone(iconeSpan, p.icone || "");
+    const info = el("div", "proj-pasta-info");
     info.appendChild(el("strong", null, p.nome));
-    const sub = (p.pasta || "") + ((p.planilhas && p.planilhas.length) ? " · " + p.planilhas.length + " planilha" + (p.planilhas.length > 1 ? "s" : "") + ": " + p.planilhas.map(s => s.nome).join(", ") : "");
+    const n = contarChatsProjeto(p.id);
+    const data = p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "";
+    const sub = [data, n + (n === 1 ? " chat" : " chats")].filter(Boolean).join(" · ") + ((p.planilhas && p.planilhas.length) ? " · " + p.planilhas.length + " planilha" + (p.planilhas.length > 1 ? "s" : "") : "");
     info.appendChild(el("small", null, sub));
-    topo.appendChild(info);
+    card.appendChild(iconeWrap);
+    card.appendChild(info);
     const btn = el("button", "btn" + (S.projetoId === p.id ? " pri" : ""), S.projetoId === p.id ? "Ativo ✓" : "Usar projeto");
-    btn.onclick = () => ativarProjeto(p.id, p.nome);
-    topo.appendChild(btn);
-    card.appendChild(topo);
+    btn.onclick = (e) => { e.stopPropagation(); ativarProjeto(p.id, p.nome); };
+    card.appendChild(btn);
+    card.onclick = () => abrirDetalheProjeto(p.id);
     wrap.appendChild(card);
   }
+}
+// Detalhe de um projeto: os chats guardados dentro da pasta.
+let projetoDetalheId = null;
+function abrirDetalheProjeto(id) {
+  const p = (listaProjetos || []).find(x => x && x.id === id);
+  if (!p) return;
+  projetoDetalheId = id;
+  const listaWrap = $("projetosListaWrap");
+  if (listaWrap) listaWrap.classList.add("hidden");
+  const det = $("projetoDetalhe");
+  if (det) det.classList.remove("hidden");
+  esconderSeletorIcone();
+  const nomeEl = $("detalheNome");
+  if (nomeEl) nomeEl.textContent = p.nome;
+  const n = contarChatsProjeto(p.id);
+  const data = p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "";
+  const subEl = $("detalheSub");
+  if (subEl) subEl.textContent = [data, n + (n === 1 ? " chat" : " chats"), p.pasta || ""].filter(Boolean).join(" · ");
+  pintarIcone($("detalheIcone"), p.icone || "");
+  renderDetalheChats(p);
+}
+function renderDetalheChats(p) {
+  const wrap = $("detalheChats");
+  if (!wrap) return;
+  wrap.textContent = "";
+  const chats = (S.chats || []).filter(c => c && c.projetoId === p.id);
+  if (!chats.length) {
+    wrap.appendChild(el("p", "modal-sub", "Nenhum chat nesta pasta ainda. Toque em \"Novo chat\" para criar um aqui dentro."));
+    return;
+  }
+  for (const c of chats) {
+    const row = el("div", "proj-pasta");
+    const info = el("div", "proj-pasta-info");
+    info.appendChild(el("strong", null, c.title || "Conversa"));
+    info.appendChild(el("small", null, c.updatedAt ? new Date(c.updatedAt).toLocaleDateString("pt-BR") : ""));
+    row.appendChild(info);
+    row.onclick = () => { fecharProjetos(); abrirChat(c.id); };
+    wrap.appendChild(row);
+  }
+}
+function voltarListaProjetos() {
+  projetoDetalheId = null;
+  const det = $("projetoDetalhe");
+  if (det) det.classList.add("hidden");
+  const listaWrap = $("projetosListaWrap");
+  if (listaWrap) listaWrap.classList.remove("hidden");
+  esconderSeletorIcone();
+}
+function voltarProjetos() {
+  // Na pasta aberta, voltar vai para a lista de pastas; na lista, fecha a página.
+  if (projetoDetalheId) { voltarListaProjetos(); return; }
+  fecharProjetos();
+}
+function novoChatProjeto() {
+  const p = (listaProjetos || []).find(x => x && x.id === projetoDetalheId);
+  if (!p) return;
+  ativarProjeto(p.id, p.nome);
+  novoChat();
 }
 async function carregarProjetos() {
   const wrap = $("projetosLista");
@@ -432,6 +625,8 @@ async function carregarProjetos() {
   wrap.textContent = "";
   wrap.appendChild(el("p", "modal-sub", "Carregando projetos…"));
   try {
+    // A contagem de chats de cada pasta precisa da lista de conversas.
+    if (!S.chats.length) { try { await carregarChats(); } catch {} }
     const d = await apiGet("/api/ia/projetos");
     renderProjetos(d.projetos || [], d.limiteProjetos);
   } catch (e) {
@@ -449,8 +644,11 @@ async function criarProjeto() {
   const btn = $("btnCriarProjeto");
   if (btn) btn.disabled = true;
   try {
-    const d = await apiPost("/api/ia/projetos", { nome });
+    const d = await apiPost("/api/ia/projetos", { nome, icone: iconeNovoProjeto || "" });
     if (inp) inp.value = "";
+    iconeNovoProjeto = "";
+    pintarIcone($("iconeNovoProjetoPrev"), "");
+    esconderSeletorIcone();
     mostrarToast("Projeto \"" + (d.projeto && d.projeto.nome ? d.projeto.nome : nome) + "\" criado na pasta " + (d.projeto && d.projeto.pasta ? d.projeto.pasta : "") + ".", "sucesso");
     carregarProjetos();
   } catch (e) {
@@ -3719,8 +3917,20 @@ ligar("btnMenuProjetos", abrirProjetosDoMenu);
 // "Fazer o plano": abre a página de assinatura levando a IA em voltar=,
 // para voltar para o chat depois do pagamento.
 ligar("btnMenuPlano", () => { fecharMenu(); window.location.href = "/assinaturas/?voltar=" + encodeURIComponent(location.href); });
-ligar("btnVoltarProjetos", fecharProjetos);
+ligar("btnVoltarProjetos", voltarProjetos);
 ligar("btnCriarProjeto", criarProjeto);
+ligar("btnIconeNovoProjeto", abrirSeletorIconeParaCriar);
+ligar("btnBuscarIcone", buscarIconesPicker);
+ligar("btnVoltarDetalheProjeto", voltarListaProjetos);
+ligar("btnNovoChatProjeto", novoChatProjeto);
+ligar("btnUsarProjetoDetalhe", () => { const p = (listaProjetos || []).find(x => x && x.id === projetoDetalheId); if (p) ativarProjeto(p.id, p.nome); });
+ligar("btnMudarIconeProjeto", () => { if (projetoDetalheId) abrirSeletorIconeParaMudar(projetoDetalheId); });
+(function () {
+  const inp = $("txtBuscarIcone");
+  if (inp) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); buscarIconesPicker(); } });
+  const nome = $("txtNovoProjeto");
+  if (nome) nome.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); criarProjeto(); } });
+})();
 ligar("projetoChipX", sairProjeto);
 const _txtNovoProjeto = $("txtNovoProjeto");
 if (_txtNovoProjeto) _txtNovoProjeto.addEventListener("keydown", (e) => { if (e.key === "Enter") criarProjeto(); });
