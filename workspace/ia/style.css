@@ -1025,6 +1025,33 @@ button { font:inherit; color:inherit; }
   font:inherit; font-size:1rem;
 }
 .proj-novo input:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+/* Ícone do projeto (SVG, nunca emoji): o botão mostra o ícone escolhido
+   e abre o seletor; a grade mostra os ícones do Iconify. */
+.proj-icone-btn { flex:0 0 auto; width:44px; height:44px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.proj-icone-btn span { display:flex; align-items:center; justify-content:center; width:26px; height:26px; }
+.proj-icone-btn span svg { width:26px; height:26px; }
+.grade-icones { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+.grade-icone { width:46px; height:46px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+.grade-icone span { display:flex; align-items:center; justify-content:center; width:26px; height:26px; }
+.grade-icone span svg { width:26px; height:26px; }
+.grade-icone.selecionado { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+/* Pasta do projeto (como no ChatGPT): ícone + nome + data e nº de chats. */
+.proj-pasta { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); cursor:pointer; }
+.proj-pasta.ativo { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.proj-pasta-icone { flex:0 0 auto; width:46px; height:46px; border-radius:12px; background:var(--surface-2, var(--surface)); color:var(--accent); display:flex; align-items:center; justify-content:center; }
+.proj-pasta-icone span { display:flex; align-items:center; justify-content:center; width:28px; height:28px; }
+.proj-pasta-icone span svg { width:28px; height:28px; }
+.proj-pasta-info { flex:1; min-width:0; }
+.proj-pasta-info strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.proj-pasta-info small { color:var(--text-2); }
+/* Detalhe do projeto: ícone + nome no topo, chats dentro da pasta. */
+.proj-detalhe-topo { display:flex; align-items:center; gap:12px; margin:12px 0; }
+.proj-detalhe-icone { flex:0 0 auto; width:46px; height:46px; border-radius:12px; background:var(--surface-2, var(--surface)); color:var(--accent); display:flex; align-items:center; justify-content:center; }
+.proj-detalhe-icone span { display:flex; align-items:center; justify-content:center; width:28px; height:28px; }
+.proj-detalhe-icone span svg { width:28px; height:28px; }
+.proj-detalhe-info { flex:1; min-width:0; }
+.proj-detalhe-info strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.proj-detalhe-info small { color:var(--text-2); }
 
 /* ==================== POPUP: INSTALAR O CLI ==================== */
 /* Popup pequeno na IA: o mascote pula em loop dentro de uma caixa
