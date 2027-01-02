@@ -1442,7 +1442,10 @@ async function enviarChat(tokenid, body, signal) {
   }
   try { const j = await resp.json(); if (j && j.taskId) taskId = j.taskId; } catch {}
   if (taskId) { streamsPorTarefa.set(taskId, controlador); tarefasLocais.add(taskId); }
-  if (signal) signal.removeEventListener("abort", aoAbortar);
+  // NAO tira o ouvinte de abort aqui: o botao Parar precisa dele depois
+  // do POST (o POST so cria a tarefa; a resposta chega pelo SSE do chat
+  // e o abort e o que erra este stream e destrava a tela). O ouvinte e
+  // { once: true }, entao some sozinho quando disparar.
   return { ok: true, status: 200, body: stream, json: async () => ({}) };
 }
 
@@ -3115,15 +3118,15 @@ async function subirArquivo(file) {
 
 /* ---------- Parar e continuar ---------- */
 let travaDesde = 0;
-// Envios em paralelo: cada envio tem o seu controle (parar um não para
-// o outro). O botão de parar só aparece com 1 envio ativo; com 2 ou
-// mais, o quadradinho de parar some — e o botão de enviar fica sempre
-// disponível, para mandar a próxima mensagem enquanto a outra gera.
+// Envios em paralelo: cada envio tem o seu controle. O botão de parar
+// aparece sempre que há pelo menos 1 envio ativo (1 ou 10) e para
+// TODOS de uma vez — e o botão de enviar fica sempre disponível, para
+// mandar a próxima mensagem enquanto a outra gera.
 const controlesEnvio = new Set();
 function atualizarBotoesEnvio() {
   const b = $("btnSend"), p = $("btnParar");
   if (b) b.disabled = !!S.uploading;
-  if (p) p.classList.toggle("hidden", S.enviosAtivos !== 1);
+  if (p) p.classList.toggle("hidden", S.enviosAtivos < 1);
 }
 function atualizarIndicadorMultiplo() {
   // 2 ou mais tarefas ao mesmo tempo: mostra isso embaixo do campo, no
@@ -3150,9 +3153,25 @@ function envioTerminou(ctrl) {
   atualizarIndicadorMultiplo();
 }
 function pararEnvio() {
-  // Só há botão de parar com 1 envio ativo: para ele.
-  if (S.enviosAtivos !== 1) return;
-  for (const c of controlesEnvio) { try { c.abort(); } catch {} }
+  // Para TODOS os envios ativos (1 ou 10): aborta o fetch de cada um,
+  // erra o stream local de cada um (para o loop de leitura sair) e
+  // limpa a tela na hora, sem depender do servidor responder.
+  if (S.enviosAtivos < 1 && controlesEnvio.size === 0) return;
+  for (const c of [...controlesEnvio]) { try { c.abort(); } catch {} }
+  for (const tid of [...tarefasLocais]) {
+    const ctrl = streamsPorTarefa.get(tid);
+    if (ctrl) { try { ctrl.error(new DOMException("Abortado", "AbortError")); } catch {} }
+    streamsPorTarefa.delete(tid);
+  }
+  tarefasLocais.clear();
+  controlesEnvio.clear();
+  S.enviosAtivos = 0; S.sending = false; S.uploading = false; travaDesde = 0;
+  atualizarBotoesEnvio();
+  removerDigitando();
+  esconderArte();
+  if (!S.statusFixo) $("stepsTxt").textContent = "";
+  addAviso("Resposta interrompida.");
+  mostrarContinuar();
 }
 function novoIdChat() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
