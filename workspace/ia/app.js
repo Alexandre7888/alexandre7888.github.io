@@ -1925,6 +1925,9 @@ function reenviarUltimaPergunta() {
     if (S.messages[i].role === "user") { texto = S.messages[i].content || ""; break; }
   }
   if (!texto.trim()) return;
+  // Continua de onde parou: leva o pedaço já respondido para o Worker
+  // continuar dele em vez de recomeçar do zero.
+  if (parcialContinuar) enviarComParcial = true;
   $("inputMsg").value = texto;
   $("inputMsg").focus();
   enviarMensagem();
@@ -3201,6 +3204,18 @@ function destravarSeTravado() {
   mostrarContinuar();
 }
 
+/* ---------- Continuar de onde parou ----------
+   Quando a resposta corta no meio (limite de subrequisições do
+   Cloudflare), o pedaço já respondido volta como respostaParcial para
+   o Worker continuar dele em vez de recomeçar. E o front continua
+   sozinho até 3 vezes, sem esperar o botão Continuar. */
+let parcialContinuar = "";
+let cortouSubrequest = false;
+let querAutoContinuar = false;
+let autoContinuarN = 0;
+const MAX_AUTO_CONTINUAR = 3;
+let enviarComParcial = false;
+
 /* ---------- Ponte da IA reserva (WebSim) ----------
    Quando os neurons acabam e a reserva no servidor não responde, o
    Worker manda o erro de neurons com usarPonte + treino + historico.
@@ -3366,12 +3381,21 @@ async function enviarMensagem() {
     telaCompartilhada: telaCompartilhadaCodeIA(),
     ...(editar && editar.id ? { editarId: editar.id } : {}),
     ...(editar && Number.isInteger(editar.indice) ? { editarIndice: editar.indice } : {}),
+    // Continua de onde parou: o pedaço já respondido vai como
+    // respostaParcial para o Worker continuar dele.
+    ...(enviarComParcial && parcialContinuar ? { respostaParcial: parcialContinuar } : {}),
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
     ...(window.__workspaceContext ? {
       context: window.__workspaceContext.context,
       metadata: window.__workspaceContext.metadata
     } : {})
   };
+  // O parcial foi consumido (ou descartado, se era mensagem nova).
+  // Mensagem nova zera o contador de continuações automáticas.
+  const eraContinuacao = enviarComParcial && !!parcialContinuar;
+  enviarComParcial = false;
+  parcialContinuar = "";
+  if (!eraContinuacao) { autoContinuarN = 0; querAutoContinuar = false; cortouSubrequest = false; }
 
   try {
     const tokenid = await token();
@@ -3480,6 +3504,22 @@ async function enviarMensagem() {
                 }
               } catch {}
             }
+            // Limite de subrequisições: a resposta cortou no meio.
+            // Não mostra o erro ainda: o pedaço já respondido vai
+            // voltar como respostaParcial e o front continua sozinho
+            // (até 3 vezes). Só mostra o erro e o botão Continuar
+            // quando acabarem as continuações automáticas.
+            if (obj.codigo === "subrequests") {
+              cortouSubrequest = true;
+              if (autoContinuarN < MAX_AUTO_CONTINUAR) {
+                autoContinuarN++;
+                querAutoContinuar = true;
+                concluiu = true;
+                if (S.enviosAtivos < 2) $("stepsTxt").textContent = "Continuando de onde parou...";
+                mostrarDigitando();
+                continue;
+              }
+            }
             falhou = true;
             sairSegundoPlano();
             esconderArte();
@@ -3541,6 +3581,19 @@ async function enviarMensagem() {
     bolhasAoVivo.delete(msgUsuarioObj);
     envioTerminou(meuControle);
     travaDesde = 0; if (!S.statusFixo) $("stepsTxt").textContent = "";
+    // Cortou no meio (subrequests): guarda o pedaço já respondido
+    // para o próximo envio continuar dele.
+    if (cortouSubrequest) {
+      if (full && full.trim()) parcialContinuar = limparTextoIA(full);
+      cortouSubrequest = false;
+    }
+    // Continua sozinho, sem esperar o botão Continuar. Se outro envio
+    // estiver rodando, mostra o botão em vez de continuar por cima.
+    if (querAutoContinuar) {
+      querAutoContinuar = false;
+      if (!S.sending) reenviarUltimaPergunta();
+      else mostrarContinuar();
+    }
     if ((!concluiu || falhou) && !rejeitadoPlano) mostrarContinuar();
     carregarChats(); carregarUso();
     // A conversa estava carregando quando o envio começou e o carregamento
