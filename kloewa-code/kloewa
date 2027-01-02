@@ -14,7 +14,8 @@
 #    1) Acha o cli.js (lugar guardado, pasta do comando,
 #       ~/kloewa-code, $PREFIX/kloewa-code, ./kloewa-code,
 #       ou procurando na pasta do usuário).
-#    2) Verifica se o Node.js existe (precisa do 18 ou mais novo).
+#    2) Acha o Node.js: primeiro o que veio junto com o Kloewa
+#       (pasta node/ ao lado do cli.js), senão o do sistema.
 #    3) Confere os arquivos essenciais e baixa de novo os que
 #       estiverem faltando.
 #    4) Roda o CLI passando todos os argumentos (--auto, etc.).
@@ -114,17 +115,31 @@ localizar_cli() {
   return 1
 }
 
-# --- verifica se o Node.js existe (no Termux, tenta instalar uma vez) ---
-verificar_node() {
-  if command -v node >/dev/null 2>&1; then
+# --- acha o Node.js: primeiro o que veio junto com o Kloewa
+#     (pasta node/ ao lado do cli.js), senão o do sistema.
+#     No Termux, tenta instalar uma vez. Devolve NODE_EXE. ---
+resolver_node() {
+  # $1 = pasta do kloewa-code
+  NODE_EXE=""
+  if [ -x "$1/node/bin/node" ]; then
+    NODE_EXE="$1/node/bin/node"
     return 0
+  fi
+  if command -v node >/dev/null 2>&1; then
+    V=$(node -v 2>/dev/null | sed 's/^v//')
+    MAIOR=${V%%.*}
+    case "$MAIOR" in ''|*[!0-9]*) MAIOR=0 ;; esac
+    if [ "$MAIOR" -ge 18 ]; then
+      NODE_EXE="node"
+      return 0
+    fi
   fi
   case "${PREFIX:-}" in
     *com.termux*)
       if command -v pkg >/dev/null 2>&1; then
-        echo "Node.js não encontrado. Tentando instalar no Termux..."
         pkg install nodejs -y >/dev/null 2>&1
         if command -v node >/dev/null 2>&1; then
+          NODE_EXE="node"
           return 0
         fi
       fi
@@ -160,33 +175,7 @@ echo "  Kloewa Code IA - terminal"
 echo "=============================================="
 echo ""
 
-# 1) Node.js
-if ! verificar_node; then
-  echo "Não achei o Node.js instalado."
-  echo "Para instalar o Node.js 18 ou mais novo:"
-  echo "  Termux: pkg install nodejs"
-  echo "  Linux:  sudo apt install nodejs  (ou baixe em https://nodejs.org)"
-  echo "  Mac:    baixe em https://nodejs.org"
-  echo "Depois rode kloewa de novo."
-  echo ""
-  exit 1
-fi
-
-VERSAO_NODE=$(node -v 2>/dev/null | sed 's/^v//')
-MAIOR=${VERSAO_NODE%%.*}
-case "$MAIOR" in
-  ''|*[!0-9]*) MAIOR=0 ;;
-esac
-if [ "$MAIOR" -lt 18 ]; then
-  echo "O Node.js instalado é muito antigo (versão $VERSAO_NODE). Precisa do 18 ou mais novo."
-  echo "Baixe em https://nodejs.org e rode kloewa de novo."
-  echo ""
-  exit 1
-fi
-echo "Node.js $VERSAO_NODE encontrado."
-echo ""
-
-# 2) Acha o cli.js, confere os arquivos e roda (até 3 tentativas)
+# 1) Acha o cli.js e o Node.js, confere os arquivos e roda (até 3 tentativas)
 TENTATIVA=1
 ULTIMA_LINHA=""
 while [ "$TENTATIVA" -le "$MAX_TENTATIVAS" ]; do
@@ -217,9 +206,15 @@ while [ "$TENTATIVA" -le "$MAX_TENTATIVAS" ]; do
   if ! conferir_arquivos "$PASTA_CLI"; then
     exit 1
   fi
+  if ! resolver_node "$PASTA_CLI"; then
+    echo "Não achei o Node.js."
+    echo "Reinstale com o comando da documentação e tente de novo."
+    echo ""
+    exit 1
+  fi
 
   ERRO_TMP="${TMPDIR:-/tmp}/kloewa-erro-$$.log"
-  node "$CLI_JS" "$@" 2>"$ERRO_TMP"
+  "$NODE_EXE" "$CLI_JS" "$@" 2>"$ERRO_TMP"
   CODIGO=$?
   if [ "$CODIGO" -eq 0 ]; then
     rm -f "$ERRO_TMP"

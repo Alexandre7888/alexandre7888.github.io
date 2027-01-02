@@ -38,6 +38,32 @@ if not exist start.cmd (
   exit /b 1
 )
 
+REM Baixa o Node.js junto (só se não tiver um Node.js 18 ou mais novo no sistema)
+where node >nul 2>&1
+if errorlevel 1 goto BAIXAR_NODE
+for /f "tokens=*" %%v in ('node -v') do set "VERSAO_NODE=%%v"
+set "VERSAO_NUM=%VERSAO_NODE:~1%"
+for /f "tokens=1 delims=." %%m in ("%VERSAO_NUM%") do set "MAIOR=%%m"
+if %MAIOR% GEQ 18 goto NODE_PRONTO
+:BAIXAR_NODE
+echo Baixando o Node.js (vem junto com o Kloewa)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip' -OutFile 'node.zip'"
+if not exist node.zip (
+  echo Não consegui baixar o Node.js. Veja se tem internet e tente de novo.
+  pause
+  exit /b 1
+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path 'node.zip' -DestinationPath '.' -Force"
+if exist node rmdir /s /q node
+if exist node-v26.15.1-win-x64 ren node-v26.15.1-win-x64 node
+del node.zip >nul 2>&1
+if not exist node\node.exe (
+  echo Não consegui instalar o Node.js. Veja se tem internet e tente de novo.
+  pause
+  exit /b 1
+)
+:NODE_PRONTO
+
 REM Guarda onde o programa está (o comando kloewa usa para achar o cli.js)
 if not exist "%USERPROFILE%\.kloewa-code" mkdir "%USERPROFILE%\.kloewa-code"
 > "%USERPROFILE%\.kloewa-code\instalacao.json" echo {"caminho": "%CD%"}

@@ -37,6 +37,63 @@ if [ ! -s cli.js ] || [ ! -s package.json ] || [ ! -s start.sh ]; then
   exit 1
 fi
 
+# Baixa o Node.js junto (só se não tiver um Node.js 18 ou mais novo no sistema)
+NODE_OK=0
+if command -v node >/dev/null 2>&1; then
+  V=$(node -v 2>/dev/null | sed 's/^v//')
+  MAIOR=${V%%.*}
+  case "$MAIOR" in ''|*[!0-9]*) MAIOR=0 ;; esac
+  [ "$MAIOR" -ge 18 ] && NODE_OK=1
+fi
+if [ "$NODE_OK" -eq 0 ]; then
+  echo "Baixando o Node.js (vem junto com o Kloewa)..."
+  if [ -n "$PREFIX" ]; then
+    # Termux (Android): instala pelo gerenciador de pacotes
+    pkg install nodejs -y >/dev/null 2>&1
+    command -v node >/dev/null 2>&1 && NODE_OK=1
+  else
+    SO=$(uname -s)
+    ARQ=$(uname -m)
+    case "$SO" in
+      Darwin) PLAT="darwin" ;;
+      *) PLAT="linux" ;;
+    esac
+    case "$ARQ" in
+      arm64|aarch64) ARCH="arm64" ;;
+      *) ARCH="x64" ;;
+    esac
+    if [ "$PLAT" = "darwin" ]; then
+      URL_NODE="https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-$ARCH.tar.gz"
+    else
+      URL_NODE="https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-$ARCH.tar.xz"
+    fi
+    if command -v curl >/dev/null 2>&1; then
+      curl -sL "$URL_NODE" -o node.tar
+    else
+      wget -q "$URL_NODE" -O node.tar
+    fi
+    if [ ! -s node.tar ]; then
+      echo "Não consegui baixar o Node.js. Veja se tem internet e tente de novo."
+      exit 1
+    fi
+    rm -rf node-v26.15.1-* node
+    tar -xf node.tar 2>/dev/null
+    rm -f node.tar
+    DIR_NODE=$(ls -d node-v26.15.1-* 2>/dev/null | head -n 1)
+    if [ -n "$DIR_NODE" ]; then
+      mv "$DIR_NODE" node
+    fi
+    [ -x node/bin/node ] || {
+      echo "Não consegui instalar o Node.js. Veja se tem internet e tente de novo."
+      exit 1
+    }
+  fi
+  if [ "$NODE_OK" -eq 0 ] && ! command -v node >/dev/null 2>&1 && [ ! -x node/bin/node ]; then
+    echo "Não consegui instalar o Node.js. Veja se tem internet e tente de novo."
+    exit 1
+  fi
+fi
+
 chmod +x start.sh
 chmod +x kloewa 2>/dev/null
 

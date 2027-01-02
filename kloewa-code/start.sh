@@ -10,7 +10,8 @@
 #  (como --auto) passam para o CLI.
 #
 #  O que ele faz:
-#    1) Verifica se o Node.js existe (precisa do 18 ou mais novo).
+#    1) Acha o Node.js: primeiro o que veio junto com o Kloewa
+#       (pasta node/ ao lado deste arquivo), senão o do sistema.
 #    2) Roda o CLI (node cli.js).
 #
 #  A instalação das bibliotecas e a animação do mascote ficam
@@ -33,18 +34,25 @@ echo "  Kloewa Code IA - terminal"
 echo "=============================================="
 echo ""
 
-# 1) Verifica se o Node.js existe
-if ! command -v node >/dev/null 2>&1; then
-  echo "Não achei o Node.js instalado."
-  echo "Baixe o Node.js 18 ou mais novo em https://nodejs.org"
-  echo "Depois rode ./start.sh de novo."
+# 1) Acha o Node.js: primeiro o que veio junto, senão o do sistema.
+PASTA=$(cd "$(dirname "$0")" && pwd)
+NODE_EXE=""
+if [ -x "$PASTA/node/bin/node" ]; then
+  NODE_EXE="$PASTA/node/bin/node"
+elif command -v node >/dev/null 2>&1; then
+  V=$(node -v 2>/dev/null | sed 's/^v//')
+  MAIOR=${V%%.*}
+  case "$MAIOR" in ''|*[!0-9]*) MAIOR=0 ;; esac
+  if [ "$MAIOR" -ge 18 ]; then
+    NODE_EXE="node"
+  fi
+fi
+if [ -z "$NODE_EXE" ]; then
+  echo "Não achei o Node.js."
+  echo "Reinstale com o comando da documentação e tente de novo."
   echo ""
   exit 1
 fi
-
-VERSAO_NODE=$(node -v)
-echo "Node.js $VERSAO_NODE encontrado."
-echo ""
 
 # Avisa sobre o ImageMagick no Linux (só para o print da tela).
 if [ "$(uname)" = "Linux" ]; then
@@ -59,4 +67,4 @@ fi
 # 2) Roda o CLI (o único Node.js; o start.cmd roda o mesmo).
 #    Na primeira vez ele instala as bibliotecas e mostra o mascote.
 #    Os argumentos passam para o CLI (ex.: ./start.sh --auto).
-node cli.js "$@"
+"$NODE_EXE" cli.js "$@"

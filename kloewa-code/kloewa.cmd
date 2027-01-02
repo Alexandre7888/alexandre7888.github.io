@@ -7,8 +7,9 @@ REM    kloewa        abre o CLI e mostra o menu de funções
 REM    kloewa --auto pula o menu e usa a escolha guardada
 REM
 REM  Pode rodar de qualquer pasta: ele mesmo acha onde está o
-REM  cli.js, chama o Node.js, verifica o ambiente e, se der um
-REM  erro que dá para corrigir, tenta corrigir e roda de novo.
+REM  cli.js, acha o Node.js (primeiro o que veio junto com o
+REM  Kloewa, senão o do sistema), verifica o ambiente e, se der
+REM  um erro que dá para corrigir, tenta corrigir e roda de novo.
 REM
 REM  Ele nunca apaga nem mexe na sessão, nas configurações ou
 REM  em arquivos pessoais (só guarda onde está o programa).
@@ -22,37 +23,15 @@ set "TENTATIVA=1"
 set "IGNORAR="
 set "CLI_JS="
 set "ULTIMO_ERRO="
+set "NODE_EXE="
 
 echo ==============================================
 echo   Kloewa Code IA - terminal
 echo ==============================================
 echo.
 
-REM 1) Verifica se o Node.js existe
-where node >nul 2>&1
-if errorlevel 1 (
-  echo Não achei o Node.js instalado.
-  echo Baixe o Node.js 18 ou mais novo em https://nodejs.org
-  echo Depois rode kloewa de novo.
-  echo.
-  exit /b 1
-)
-
-REM 2) Versão do Node.js (precisa do 18 ou mais novo)
-for /f "tokens=*" %%v in ('node -v') do set "VERSAO_NODE=%%v"
-set "VERSAO_NUM=%VERSAO_NODE:~1%"
-for /f "tokens=1 delims=." %%m in ("%VERSAO_NUM%") do set "MAIOR=%%m"
-if %MAIOR% LSS 18 (
-  echo O Node.js instalado é muito antigo (versão %VERSAO_NODE%). Precisa do 18 ou mais novo.
-  echo Baixe em https://nodejs.org e rode kloewa de novo.
-  echo.
-  exit /b 1
-)
-echo Node.js %VERSAO_NODE% encontrado.
-echo.
-
 :RODAR
-REM 3) Acha o cli.js
+REM 1) Acha o cli.js
 call :LOCALIZAR_CLI
 if not defined CLI_JS (
   if %TENTATIVA% GTR 1 (
@@ -70,18 +49,23 @@ if not defined CLI_JS (
   exit /b 1
 )
 
-REM 4) Guarda o lugar certo (corrige a referência guardada, se mudou)
+REM 2) Guarda o lugar certo (corrige a referência guardada, se mudou)
 for %%p in ("%CLI_JS%") do set "PASTA_CLI=%%~dp%%p"
 if "%PASTA_CLI:~-1%"=="\" set "PASTA_CLI=%PASTA_CLI:~0,-1%"
 call :GUARDAR_LOCAL "%PASTA_CLI%"
 
-REM 5) Confere os arquivos essenciais
+REM 3) Confere os arquivos essenciais
 call :CONFERIR_ARQUIVOS "%PASTA_CLI%"
 if errorlevel 1 exit /b 1
 
-REM 6) Roda o CLI (passa todos os argumentos)
+REM 4) Acha o Node.js: primeiro o que veio junto com o Kloewa
+REM    (pasta node\ ao lado do cli.js), senão o do sistema.
+call :RESOLVER_NODE "%PASTA_CLI%"
+if not defined NODE_EXE exit /b 1
+
+REM 5) Roda o CLI (passa todos os argumentos)
 set "ERRO_TMP=%TEMP%\kloewa-erro.txt"
-node "%CLI_JS%" %* 2> "%ERRO_TMP%"
+"%NODE_EXE%" "%CLI_JS%" %* 2> "%ERRO_TMP%"
 set "CODIGO=%ERRORLEVEL%"
 if %CODIGO% EQU 0 (
   del "%ERRO_TMP%" >nul 2>&1
@@ -117,6 +101,33 @@ exit /b %CODIGO%
 REM ============================================================
 REM  Sub-rotinas
 REM ============================================================
+
+:RESOLVER_NODE
+REM %1 = pasta do kloewa-code
+REM Devolve NODE_EXE: o Node que veio junto (node\node.exe) ou o do sistema.
+set "NODE_EXE="
+if exist "%~1\node\node.exe" (
+  set "NODE_EXE=%~1\node\node.exe"
+  exit /b 0
+)
+where node >nul 2>&1
+if errorlevel 1 (
+  echo Não achei o Node.js.
+  echo Reinstale com o comando da documentação e tente de novo.
+  echo.
+  exit /b 1
+)
+for /f "tokens=*" %%v in ('node -v') do set "VERSAO_NODE=%%v"
+set "VERSAO_NUM=%VERSAO_NODE:~1%"
+for /f "tokens=1 delims=." %%m in ("%VERSAO_NUM%") do set "MAIOR=%%m"
+if %MAIOR% LSS 18 (
+  echo O Node.js instalado é muito antigo (versão %VERSAO_NODE%). Precisa do 18 ou mais novo.
+  echo Baixe em https://nodejs.org e rode kloewa de novo.
+  echo.
+  exit /b 1
+)
+set "NODE_EXE=node"
+exit /b 0
 
 :LOCALIZAR_CLI
 set "CLI_JS="

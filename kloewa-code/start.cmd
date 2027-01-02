@@ -9,7 +9,8 @@ REM  o menu). Este start.cmd também funciona, e os argumentos
 REM  (como --auto) passam para o CLI.
 REM
 REM  O que ele faz:
-REM    1) Verifica se o Node.js existe (precisa do 18 ou mais novo).
+REM    1) Acha o Node.js: primeiro o que veio junto com o Kloewa
+REM       (pasta node\ ao lado deste arquivo), senão o do sistema.
 REM    2) Roda o CLI (node cli.js).
 REM
 REM  A instalação das bibliotecas e a animação do mascote ficam
@@ -27,25 +28,36 @@ echo   Kloewa Code IA - terminal
 echo ==============================================
 echo.
 
-REM 1) Verifica se o Node.js existe
+REM 1) Acha o Node.js: primeiro o que veio junto, senão o do sistema.
+if exist "%~dp0node\node.exe" (
+  set "NODE_EXE=%~dp0node\node.exe"
+  goto RODAR
+)
 where node >nul 2>&1
 if errorlevel 1 (
   echo Nao achei o Node.js instalado.
-  echo Baixe o Node.js 18 ou mais novo em https://nodejs.org
-  echo Depois clique duas vezes aqui de novo.
+  echo Reinstale com o comando da documentação e tente de novo.
   echo.
   pause
   exit /b 1
 )
+for /f "tokens=*" %%v in ('node -v') do set "VERSAO_NODE=%%v"
+set "VERSAO_NUM=%VERSAO_NODE:~1%"
+for /f "tokens=1 delims=." %%m in ("%VERSAO_NUM%") do set "MAIOR=%%m"
+if %MAIOR% LSS 18 (
+  echo O Node.js instalado é muito antigo (versão %VERSAO_NODE%). Precisa do 18 ou mais novo.
+  echo Baixe em https://nodejs.org e rode de novo.
+  echo.
+  pause
+  exit /b 1
+)
+set "NODE_EXE=node"
 
-for /f "tokens=*" %%v in ('node -v') do set VERSAO_NODE=%%v
-echo Node.js %VERSAO_NODE% encontrado.
-echo.
-
+:RODAR
 REM 2) Roda o CLI (o unico Node.js; o start.sh roda o mesmo).
 REM    Na primeira vez ele instala as bibliotecas e mostra o mascote.
 REM    Os argumentos passam para o CLI (ex.: start.cmd --auto).
-node cli.js %*
+"%NODE_EXE%" cli.js %*
 
 REM Se o CLI sair com erro, nao fecha a janela na hora.
 if errorlevel 1 (
