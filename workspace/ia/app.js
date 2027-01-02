@@ -597,7 +597,17 @@ function renderDetalheChats(p, chats) {
     info.appendChild(el("strong", null, c.title || "Conversa"));
     info.appendChild(el("small", null, c.updatedAt ? new Date(c.updatedAt).toLocaleDateString("pt-BR") : ""));
     row.appendChild(info);
-    row.onclick = () => { fecharProjetos(); abrirChat(c.id); };
+    row.onclick = () => {
+      // Entrar no chat já ativa o projeto sozinho, sem botão nenhum:
+      // o chat passa a ser da pasta e some do histórico. Tocar na
+      // pasta abre ela; tocar no chat dentro dela entra no chat com
+      // o projeto ativo.
+      S.projetoId = p.id;
+      S.projetoNome = p.nome || "";
+      renderProjetoChip();
+      fecharProjetos();
+      abrirChat(c.id);
+    };
     wrap.appendChild(row);
   }
 }
@@ -639,14 +649,20 @@ async function carregarProjetos() {
     if (er) { er.textContent = "Não consegui carregar os projetos: " + (e.message || "erro"); er.classList.remove("hidden"); }
   }
 }
+// Trava da criação de projeto: enquanto uma criação está no ar, o
+// botão fica rodando e outro clique (ou Enter) não faz outra requisição.
+let criandoProjeto = false;
 async function criarProjeto() {
+  if (criandoProjeto) return;
   const inp = $("txtNovoProjeto");
   const nome = inp ? inp.value.trim() : "";
   const er = $("projErro");
   if (er) er.classList.add("hidden");
   if (!nome) { if (er) { er.textContent = "Dê um nome para o projeto."; er.classList.remove("hidden"); } return; }
   const btn = $("btnCriarProjeto");
-  if (btn) btn.disabled = true;
+  criandoProjeto = true;
+  const txtBtn = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.classList.add("carregando"); btn.textContent = "Criando…"; }
   try {
     const d = await apiPost("/api/ia/projetos", { nome, icone: iconeNovoProjeto || "" });
     if (inp) inp.value = "";
@@ -658,7 +674,8 @@ async function criarProjeto() {
   } catch (e) {
     if (er) { er.textContent = e.message || "Não consegui criar o projeto."; er.classList.remove("hidden"); }
   } finally {
-    if (btn) btn.disabled = false;
+    criandoProjeto = false;
+    if (btn) { btn.disabled = false; btn.classList.remove("carregando"); btn.textContent = txtBtn || "Criar projeto"; }
   }
 }
 // Port OS (MCP): mesmo padrão do Google, mas o login é no Port OS
@@ -2672,6 +2689,7 @@ function cancelarPressMsg() {
 }
 function selecionarMensagem(i) {
   if (i < 0 || i >= S.messages.length) return;
+  limparSelecaoTexto();
   S.msgSel = i;
   document.querySelectorAll("#messages .ia-msg").forEach((d) => {
     d.classList.toggle("selecionada", Number(d.dataset.idx) === i);
@@ -2680,8 +2698,33 @@ function selecionarMensagem(i) {
 }
 function fecharSelecaoMsg() {
   S.msgSel = -1;
+  limparSelecaoTexto();
   document.querySelectorAll("#messages .ia-msg.selecionada").forEach((d) => d.classList.remove("selecionada"));
   renderBarraMsg();
+}
+// Tira a classe que deixa o texto selecionável e limpa qualquer seleção
+// nativa que esteja ativa (ao fechar o painel ou trocar de mensagem).
+function limparSelecaoTexto() {
+  document.querySelectorAll("#messages .ia-msg.texto-selecionavel").forEach((d) => d.classList.remove("texto-selecionavel"));
+  try { const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); } catch {}
+}
+// "Selecionar texto": só quando a pessoa toca nesse botão o texto da
+// mensagem fica selecionável (e já vem selecionado, com as alças do
+// sistema, para copiar ou ajustar). Segurar a mensagem não seleciona.
+function selecionarTextoMensagem() {
+  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
+  if (!sel) return;
+  const div = document.querySelector('#messages .ia-msg[data-idx="' + S.msgSel + '"]');
+  if (!div) return;
+  limparSelecaoTexto();
+  div.classList.add("texto-selecionavel");
+  try {
+    const s = window.getSelection();
+    s.removeAllRanges();
+    const r = document.createRange();
+    r.selectNodeContents(div);
+    s.addRange(r);
+  } catch {}
 }
 function montarBarraMsg() {
   if (barraMsgEl) return;
@@ -2691,6 +2734,11 @@ function montarBarraMsg() {
   copiar.type = "button";
   copiar.textContent = "⧉ Copiar";
   copiar.onclick = copiarMensagem;
+  const selecionar = el("button", "msg-bar-btn");
+  selecionar.type = "button";
+  selecionar.id = "btnMsgSelecionarTexto";
+  selecionar.textContent = "Selecionar texto";
+  selecionar.onclick = selecionarTextoMensagem;
   const editar = el("button", "msg-bar-btn");
   editar.type = "button";
   editar.id = "btnMsgEditar";
@@ -2704,16 +2752,26 @@ function montarBarraMsg() {
   fechar.type = "button";
   fechar.textContent = "✕";
   fechar.onclick = fecharSelecaoMsg;
-  barraMsgEl.append(copiar, editar, reenviar, fechar);
+  barraMsgEl.append(copiar, selecionar, editar, reenviar, fechar);
   document.querySelector(".composer-wrap").insertBefore(barraMsgEl, document.querySelector(".ia-compose"));
 }
 function renderBarraMsg() {
   montarBarraMsg();
   const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
   if (!sel) { barraMsgEl.style.display = "none"; return; }
-  barraMsgEl.querySelector("#btnMsgReenviar").textContent = sel.role === "user" ? "↺ Enviar de novo" : "↺ Gerar de novo";
+  const btnReenviar = barraMsgEl.querySelector("#btnMsgReenviar");
+  if (btnReenviar) {
+    btnReenviar.textContent = sel.role === "user" ? "↺ Enviar de novo" : "↺ Gerar de novo";
+    // Enquanto uma resposta gera, Editar e Enviar/Gerar de novo ficam
+    // desativados: tocar neles de novo faria outra requisição do mesmo
+    // texto. Copiar e Selecionar texto continuam liberados.
+    btnReenviar.disabled = !!S.sending;
+  }
   const btnEditar = barraMsgEl.querySelector("#btnMsgEditar");
-  if (btnEditar) btnEditar.style.display = sel.role === "user" ? "" : "none";
+  if (btnEditar) {
+    btnEditar.style.display = sel.role === "user" ? "" : "none";
+    btnEditar.disabled = !!S.sending;
+  }
   barraMsgEl.style.display = "flex";
 }
 // Copia um texto (clipboard, com fallback de textarea). Usado pelo botão
@@ -2740,9 +2798,19 @@ async function copiarMensagem() {
 // Corta a conversa no índice (a mensagem e tudo depois somem) e reenvia
 // o texto como mensagem nova, dizendo ao Worker qual era a mensagem
 // (id ou índice) para ele cortar o histórico guardado no mesmo ponto.
+// Trava: enquanto uma resposta gera, não corta nem reenvia de novo —
+// tocar em Editar/Enviar de novo duas vezes faria duas requisições.
 function cortarEEnviar(indice, texto, id) {
   if (indice < 0 || indice >= S.messages.length) return;
   if (!texto || !texto.trim()) return;
+  if (S.sending) {
+    const st = $("stepsTxt");
+    if (st) {
+      st.textContent = "Aguarde a resposta terminar.";
+      setTimeout(() => { if (st.textContent === "Aguarde a resposta terminar.") st.textContent = ""; }, 2000);
+    }
+    return;
+  }
   fecharSelecaoMsg();
   S.messages = S.messages.slice(0, indice);
   renderMensagens();
@@ -2900,7 +2968,13 @@ function criarItemChat(c) {
       return;
     }
     if (S.selectMode) toggleSelecionado(c.id);
-    else abrirChat(c.id);
+    else {
+      // Chat do histórico principal: não é de pasta nenhuma, então
+      // limpa o projeto (senão o projeto do chat anterior vazaria
+      // para este). O abrirChat confirma pelo servidor ao carregar.
+      if (S.projetoId) { S.projetoId = null; S.projetoNome = ""; renderProjetoChip(); }
+      abrirChat(c.id);
+    }
   };
   return b;
 }
@@ -3280,6 +3354,17 @@ async function abrirChat(chatId, forcar) {
       // envio. O fim do envio recarrega a conversa completa.
       if (S.sending) { S.carregandoChat = false; S.chatPendenteRecarga = true; return; }
       S.messages = d.messages || [];
+      // O servidor diz de qual pasta o chat é (meta.projetoId): o
+      // projeto ativa sozinho ao entrar no chat, sem botão, e limpa
+      // quando o chat não é de pasta nenhuma.
+      const pid = d.meta && d.meta.projetoId ? String(d.meta.projetoId) : null;
+      if (pid !== S.projetoId) {
+        S.projetoId = pid;
+        const proj = pid ? (listaProjetos || []).find(x => x && x.id === pid) : null;
+        S.projetoNome = proj ? (proj.nome || "") : (pid ? S.projetoNome : "");
+        if (pid && !proj) { try { carregarProjetos(); } catch {} }
+        renderProjetoChip();
+      }
       S.carregandoChat = false;
       S.forcarFim = true; // mensagens carregadas: vai para a última
       renderMensagens();
