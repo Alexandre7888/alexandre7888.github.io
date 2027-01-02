@@ -3540,7 +3540,7 @@ let parcialContinuar = "";
 let cortouSubrequest = false;
 let querAutoContinuar = false;
 let autoContinuarN = 0;
-const MAX_AUTO_CONTINUAR = 6;
+const MAX_AUTO_CONTINUAR = 15;
 let enviarComParcial = false;
 
 /* ---------- Ponte da IA reserva (WebSim) ----------
