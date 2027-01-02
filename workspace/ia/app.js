@@ -2267,6 +2267,40 @@ function criarOpcoesMsg(opcoes) {
   });
   return wrap;
 }
+// Detalhes do erro: bloco expansível embaixo da mensagem de erro com o
+// código e o detalhe técnico, e um botão para copiar tudo e mandar
+// para quem for corrigir.
+function criarDetalhesErro(d) {
+  const wrap = el("div", "msg-erro-detalhes");
+  wrap.style.cssText = "align-self:flex-start;max-width:92%;margin:2px 0 10px;";
+  const texto = "Código: " + (d.codigo || "—") + "\nDetalhe: " + (d.detalhe || "—") + "\nHora: " + (d.hora || "—");
+  const btn = el("button", "btn", "Detalhes do erro");
+  btn.type = "button";
+  btn.style.cssText = "padding:6px 12px;font-size:.85rem;";
+  const corpo = el("div");
+  corpo.style.cssText = "display:none;margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);";
+  const pre = el("pre");
+  pre.style.cssText = "margin:0;white-space:pre-wrap;word-break:break-word;font-size:.85rem;color:var(--text);";
+  pre.textContent = texto;
+  corpo.appendChild(pre);
+  const copiar = el("button", "btn", "Copiar detalhes");
+  copiar.type = "button";
+  copiar.style.cssText = "margin-top:8px;padding:6px 12px;font-size:.85rem;";
+  copiar.onclick = async () => {
+    await copiarTexto(texto);
+    copiar.textContent = "Copiado ✓";
+    setTimeout(() => { copiar.textContent = "Copiar detalhes"; }, 1500);
+  };
+  corpo.appendChild(copiar);
+  btn.onclick = () => {
+    const aberto = corpo.style.display !== "none";
+    corpo.style.display = aberto ? "none" : "block";
+    btn.textContent = aberto ? "Detalhes do erro" : "Esconder detalhes";
+  };
+  wrap.appendChild(btn);
+  wrap.appendChild(corpo);
+  return wrap;
+}
 function renderMensagens() {
   const box = $("messages");
   // Guarda se o usuário estava no fim ANTES de reconstruir a tela: é
@@ -2348,6 +2382,9 @@ function renderMensagens() {
     // numa coloca o texto dela no campo para o usuário enviar quando
     // quiser — nunca envia sozinho.
     if (Array.isArray(m.opcoes) && m.opcoes.length) box.appendChild(criarOpcoesMsg(m.opcoes));
+    // Detalhes do erro: bloco expansível com o código e o detalhe
+    // técnico, para copiar e mandar para quem for corrigir.
+    if (m.erroDetalhe) box.appendChild(criarDetalhesErro(m.erroDetalhe));
     // Resposta rodando em segundo plano: avisa embaixo da última mensagem
     // do usuário enquanto a resposta não chega.
     if (S.sending && S.respostaEmSegundoPlano && m.role === "user" && i === S.messages.length - 1) {
@@ -3213,7 +3250,7 @@ let parcialContinuar = "";
 let cortouSubrequest = false;
 let querAutoContinuar = false;
 let autoContinuarN = 0;
-const MAX_AUTO_CONTINUAR = 3;
+const MAX_AUTO_CONTINUAR = 6;
 let enviarComParcial = false;
 
 /* ---------- Ponte da IA reserva (WebSim) ----------
@@ -3526,7 +3563,10 @@ async function enviarMensagem() {
             if (full) { inserirResposta(full); full = ""; }
             bolhasAoVivo.delete(msgUsuarioObj);
             msgDiv = null;
-            addMensagem("assistant", "Erro: " + obj.erro);
+            // Detalhes do erro: o código e o detalhe técnico vão num
+            // bloco expansível embaixo da mensagem, para copiar e
+            // mandar para quem for corrigir.
+            addMensagem("assistant", "Erro: " + obj.erro, { erroDetalhe: { codigo: obj.codigo || "", detalhe: obj.detalhe || "", hora: new Date().toISOString() } });
           }
           else if (ev === "done") {
             esconderArte();
