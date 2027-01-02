@@ -386,13 +386,6 @@ function renderProjetoChip() {
     chip.classList.add("hidden");
   }
 }
-function ativarProjeto(id, nome) {
-  S.projetoId = id;
-  S.projetoNome = nome || "";
-  renderProjetoChip();
-  fecharProjetos();
-  mostrarToast("Projeto \"" + S.projetoNome + "\" ativo. A IA vai usar a pasta dele.", "sucesso");
-}
 function sairProjeto() {
   S.projetoId = null;
   S.projetoNome = "";
@@ -538,9 +531,10 @@ function renderProjetos(lista, limite) {
     return;
   }
   // Pasta do projeto (como no ChatGPT): ícone + nome + data e nº de
-  // chats dentro. Tocar na pasta abre os chats dela.
+  // chats dentro. Tocar na pasta abre os chats dela. Não tem "usar
+  // projeto" aqui — a pasta é só uma pasta de chats, não uma ativação.
   for (const p of lista) {
-    const card = el("div", "proj-pasta" + (S.projetoId === p.id ? " ativo" : ""));
+    const card = el("div", "proj-pasta");
     const iconeWrap = el("div", "proj-pasta-icone");
     const iconeSpan = el("span");
     iconeSpan.innerHTML = ICONE_PASTA_SVG;
@@ -548,22 +542,21 @@ function renderProjetos(lista, limite) {
     pintarIcone(iconeSpan, p.icone || "");
     const info = el("div", "proj-pasta-info");
     info.appendChild(el("strong", null, p.nome));
-    const n = contarChatsProjeto(p.id);
+    // A contagem vem do Worker (GET /api/ia/projetos traz "chats" por
+    // pasta); se não vier, conta na lista carregada.
+    const n = typeof p.chats === "number" ? p.chats : contarChatsProjeto(p.id);
     const data = p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "";
     const sub = [data, n + (n === 1 ? " chat" : " chats")].filter(Boolean).join(" · ") + ((p.planilhas && p.planilhas.length) ? " · " + p.planilhas.length + " planilha" + (p.planilhas.length > 1 ? "s" : "") : "");
     info.appendChild(el("small", null, sub));
     card.appendChild(iconeWrap);
     card.appendChild(info);
-    const btn = el("button", "btn" + (S.projetoId === p.id ? " pri" : ""), S.projetoId === p.id ? "Ativo ✓" : "Usar projeto");
-    btn.onclick = (e) => { e.stopPropagation(); ativarProjeto(p.id, p.nome); };
-    card.appendChild(btn);
     card.onclick = () => abrirDetalheProjeto(p.id);
     wrap.appendChild(card);
   }
 }
 // Detalhe de um projeto: os chats guardados dentro da pasta.
 let projetoDetalheId = null;
-function abrirDetalheProjeto(id) {
+async function abrirDetalheProjeto(id) {
   const p = (listaProjetos || []).find(x => x && x.id === id);
   if (!p) return;
   projetoDetalheId = id;
@@ -574,18 +567,26 @@ function abrirDetalheProjeto(id) {
   esconderSeletorIcone();
   const nomeEl = $("detalheNome");
   if (nomeEl) nomeEl.textContent = p.nome;
-  const n = contarChatsProjeto(p.id);
+  const n = typeof p.chats === "number" ? p.chats : contarChatsProjeto(p.id);
   const data = p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "";
   const subEl = $("detalheSub");
   if (subEl) subEl.textContent = [data, n + (n === 1 ? " chat" : " chats"), p.pasta || ""].filter(Boolean).join(" · ");
   pintarIcone($("detalheIcone"), p.icone || "");
-  renderDetalheChats(p);
+  // Os chats da pasta vêm do Worker (o histórico principal não traz
+  // os chats de pasta, então a pasta busca os dela aqui).
+  const wrap = $("detalheChats");
+  if (wrap) { wrap.textContent = ""; wrap.appendChild(el("p", "modal-sub", "Carregando chats…")); }
+  try {
+    const d = await apiGet("/api/ia/chats?projetoId=" + encodeURIComponent(id));
+    renderDetalheChats(p, d.chats || []);
+  } catch (e) {
+    if (wrap) { wrap.textContent = ""; wrap.appendChild(el("p", "modal-sub", "Não consegui carregar os chats da pasta: " + (e.message || "erro"))); }
+  }
 }
-function renderDetalheChats(p) {
+function renderDetalheChats(p, chats) {
   const wrap = $("detalheChats");
   if (!wrap) return;
   wrap.textContent = "";
-  const chats = (S.chats || []).filter(c => c && c.projetoId === p.id);
   if (!chats.length) {
     wrap.appendChild(el("p", "modal-sub", "Nenhum chat nesta pasta ainda. Toque em \"Novo chat\" para criar um aqui dentro."));
     return;
@@ -616,7 +617,12 @@ function voltarProjetos() {
 function novoChatProjeto() {
   const p = (listaProjetos || []).find(x => x && x.id === projetoDetalheId);
   if (!p) return;
-  ativarProjeto(p.id, p.nome);
+  // O chat novo nasce DENTRO da pasta: guarda o projeto no chat sem
+  // "ativar" nada nem avisar — a pasta é só uma pasta de chats.
+  S.projetoId = p.id;
+  S.projetoNome = p.nome || "";
+  renderProjetoChip();
+  fecharProjetos();
   novoChat();
 }
 async function carregarProjetos() {
@@ -625,8 +631,6 @@ async function carregarProjetos() {
   wrap.textContent = "";
   wrap.appendChild(el("p", "modal-sub", "Carregando projetos…"));
   try {
-    // A contagem de chats de cada pasta precisa da lista de conversas.
-    if (!S.chats.length) { try { await carregarChats(); } catch {} }
     const d = await apiGet("/api/ia/projetos");
     renderProjetos(d.projetos || [], d.limiteProjetos);
   } catch (e) {
@@ -3218,7 +3222,10 @@ async function carregarChats() {
   } finally {
     S.carregandoLista = false;
   }
-  if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
+  // Um chat que está numa pasta não volta para o histórico principal:
+  // ele fica só dentro da pasta (o Worker já não manda os chats de
+  // pasta aqui, e este trecho não recoloca o chat atual se ele é de pasta).
+  if (S.chatId && S.messages.length && !S.projetoId && !S.chats.some(c => c.id === S.chatId)) {
     S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
   }
   cacheAtualizar({ chats: S.chats });
@@ -3923,7 +3930,6 @@ ligar("btnIconeNovoProjeto", abrirSeletorIconeParaCriar);
 ligar("btnBuscarIcone", buscarIconesPicker);
 ligar("btnVoltarDetalheProjeto", voltarListaProjetos);
 ligar("btnNovoChatProjeto", novoChatProjeto);
-ligar("btnUsarProjetoDetalhe", () => { const p = (listaProjetos || []).find(x => x && x.id === projetoDetalheId); if (p) ativarProjeto(p.id, p.nome); });
 ligar("btnMudarIconeProjeto", () => { if (projetoDetalheId) abrirSeletorIconeParaMudar(projetoDetalheId); });
 (function () {
   const inp = $("txtBuscarIcone");
