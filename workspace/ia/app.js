@@ -1467,6 +1467,14 @@ function mostrarRespostaRemota(ev, obj, tid) {
     r.full += obj.text || "";
     renderConteudoIA(r.msgDiv, r.full);
     if (estavaNoFim) $("messages").scrollTop = $("messages").scrollHeight;
+  } else if (ev === "nova_resposta") {
+    // Segunda resposta da mesma pergunta num outro aparelho: fecha o
+    // balão atual e o próximo delta abre outro.
+    const r = remoto[tid];
+    if (r) {
+      if (r.full) S.messages.push({ role: "assistant", content: limparTextoIA(r.full), ts: Date.now() });
+      delete remoto[tid];
+    }
   } else if (ev === "step") {
     if (!S.sending) { $("stepsTxt").textContent = obj.text || ""; mostrarDigitando(); }
   } else if (ev === "done") {
@@ -3569,7 +3577,7 @@ let enviarComParcial = false;
    navegador (window.websim.chat.completions) e fala por postMessage.
    Nada aqui fala "reserva" para o usuário: a resposta da ponte aparece
    como qualquer resposta da IA, e é gravada no Firebase pelo Worker. */
-const PONTE_URL = "https://kloewa.on.websim.com/ponte";
+const PONTE_URL = "https://kloewa.on.websim.com/api/ponte";
 const PONTE_ORIGEM = "https://kloewa.on.websim.com";
 let ponteIframe = null, pontePronta = false;
 const pontePendentes = new Map();
@@ -3702,11 +3710,15 @@ async function enviarMensagem() {
   // S.messages (não no fim): com dois envios ao mesmo tempo, o fim
   // seria a ordem errada. A chave é o objeto da mensagem, que não
   // muda quando outra resposta entra no meio.
+  // Várias respostas para uma pergunta: cada parte entra logo depois da
+  // anterior (não todas logo depois da pergunta, que inverteria a ordem).
+  let qtdRespostas = 0;
   const inserirResposta = (conteudo) => {
     const r = { role: "assistant", content: conteudo, ts: Date.now() };
     const pos = S.messages.indexOf(msgUsuarioObj);
-    if (pos >= 0) S.messages.splice(pos + 1, 0, r);
+    if (pos >= 0) S.messages.splice(pos + 1 + qtdRespostas, 0, r);
     else S.messages.push(r);
+    qtdRespostas++;
   };
   // Sai do "segundo plano" só deste envio (o aviso global só some
   // quando nenhum envio estiver mais em segundo plano).
@@ -3828,6 +3840,15 @@ async function enviarMensagem() {
             $("stepsTxt").textContent = obj.text || "";
           }
           else if (ev === "arte") { removerDigitando(); atualizarArte(obj); }
+          else if (ev === "nova_resposta") {
+            // A IA vai dar uma segunda resposta para a mesma pergunta
+            // (ex.: o resultado do ping depois do "Ok, vou fazer..."):
+            // fecha o balão atual como uma mensagem pronta e o próximo
+            // delta abre outro balão, embaixo dele.
+            if (full) { inserirResposta(limparTextoIA(full)); full = ""; }
+            if (msgDiv) { bolhasAoVivo.delete(msgUsuarioObj); msgDiv = null; }
+            mostrarDigitando();
+          }
           else if (ev === "delta") {
             if (emSegundoPlano) continue;
             if (obj.text.includes("[IMAGE]")) esconderArte();
