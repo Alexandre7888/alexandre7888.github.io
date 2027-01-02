@@ -45,16 +45,6 @@ button { font:inherit; color:inherit; }
 .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; }
 .btn.pri:hover { color:#fff; filter:brightness(1.1); }
 .btn:disabled { opacity:.6; cursor:default; }
-/* Botão rodando (ex.: Criar projeto): o anel gira enquanto a
-   requisição está no ar e o botão não aceita outro clique. */
-.btn.carregando { cursor:wait; }
-.btn.carregando::before {
-  content:""; width:12px; height:12px; flex-shrink:0;
-  border:2px solid currentColor;
-  border-top-color:transparent;
-  border-radius:50%;
-  animation:spin .7s linear infinite;
-}
 
 .ico {
   width:16px; height:16px;
@@ -445,18 +435,6 @@ button { font:inherit; color:inherit; }
   font-size:.95rem; line-height:1.65;
   white-space:pre-wrap; word-break:break-word;
   animation:in .25s ease;
-  /* O texto da mensagem não seleciona no long-press: segurar abre só
-     o painel (Copiar / Editar / Gerar de novo). O texto só fica
-     selecionável quando a pessoa toca em "Selecionar texto" no painel,
-     que põe a classe .texto-selecionavel no balão. */
-  user-select:none;
-  -webkit-user-select:none;
-  -webkit-touch-callout:none;
-}
-.ia-msg.texto-selecionavel {
-  user-select:text;
-  -webkit-user-select:text;
-  -webkit-touch-callout:default;
 }
 .ia-msg.user {
   align-self:flex-end;
@@ -1047,33 +1025,6 @@ button { font:inherit; color:inherit; }
   font:inherit; font-size:1rem;
 }
 .proj-novo input:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
-/* Ícone do projeto (SVG, nunca emoji): o botão mostra o ícone escolhido
-   e abre o seletor; a grade mostra os ícones do Iconify. */
-.proj-icone-btn { flex:0 0 auto; width:44px; height:44px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; }
-.proj-icone-btn span { display:flex; align-items:center; justify-content:center; width:26px; height:26px; }
-.proj-icone-btn span svg { width:26px; height:26px; }
-.grade-icones { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
-.grade-icone { width:46px; height:46px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
-.grade-icone span { display:flex; align-items:center; justify-content:center; width:26px; height:26px; }
-.grade-icone span svg { width:26px; height:26px; }
-.grade-icone.selecionado { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-/* Pasta do projeto (como no ChatGPT): ícone + nome + data e nº de chats. */
-.proj-pasta { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); cursor:pointer; }
-.proj-pasta.ativo { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-.proj-pasta-icone { flex:0 0 auto; width:46px; height:46px; border-radius:12px; background:var(--surface-2, var(--surface)); color:var(--accent); display:flex; align-items:center; justify-content:center; }
-.proj-pasta-icone span { display:flex; align-items:center; justify-content:center; width:28px; height:28px; }
-.proj-pasta-icone span svg { width:28px; height:28px; }
-.proj-pasta-info { flex:1; min-width:0; }
-.proj-pasta-info strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.proj-pasta-info small { color:var(--text-2); }
-/* Detalhe do projeto: ícone + nome no topo, chats dentro da pasta. */
-.proj-detalhe-topo { display:flex; align-items:center; gap:12px; margin:12px 0; }
-.proj-detalhe-icone { flex:0 0 auto; width:46px; height:46px; border-radius:12px; background:var(--surface-2, var(--surface)); color:var(--accent); display:flex; align-items:center; justify-content:center; }
-.proj-detalhe-icone span { display:flex; align-items:center; justify-content:center; width:28px; height:28px; }
-.proj-detalhe-icone span svg { width:28px; height:28px; }
-.proj-detalhe-info { flex:1; min-width:0; }
-.proj-detalhe-info strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.proj-detalhe-info small { color:var(--text-2); }
 
 /* ==================== POPUP: INSTALAR O CLI ==================== */
 /* Popup pequeno na IA: o mascote pula em loop dentro de uma caixa

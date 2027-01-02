@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kloewa IA</title>
 <link rel="icon" type="image/png" href="https://api.kloewa.ooguy.com/assets/icon.png">
-<link rel="stylesheet" href="/workspace/ia/style.css?v=32">
+<link rel="stylesheet" href="/workspace/ia/style.css?v=31">
 
 <!-- Ajuste local: sobe o campo de conversar para não ficar atrás da barra do AppShell -->
 <style>
@@ -213,42 +213,13 @@
       <div class="topbar-title"><span>Projetos</span></div>
     </header>
     <div class="conn-pagina">
-      <!-- Lista de pastas (como no ChatGPT: cada pasta guarda os chats dentro) -->
-      <div id="projetosListaWrap">
-        <p class="modal-sub">Crie um projeto para a IA guardar os arquivos dele numa pasta do Workspace.</p>
-        <div class="proj-novo">
-          <button class="icon-btn proj-icone-btn" id="btnIconeNovoProjeto" title="Escolher ícone"><span id="iconeNovoProjetoPrev"></span></button>
-          <input type="text" id="txtNovoProjeto" placeholder="Nome do projeto" maxlength="100">
-          <button class="btn pri" id="btnCriarProjeto">Criar projeto</button>
-        </div>
-        <!-- Seletor de ícones SVG (Iconify: mais de 200 mil ícones gratuitos) -->
-        <div id="seletorIcone" class="hidden">
-          <div class="proj-novo">
-            <input type="text" id="txtBuscarIcone" placeholder="Buscar ícone (ex.: pasta, código, música)" maxlength="60">
-            <button class="btn" id="btnBuscarIcone">Buscar</button>
-          </div>
-          <div id="gradeIcones" class="grade-icones"></div>
-          <p class="modal-sub" id="gradeIconesMsg">Ícones do Iconify — mais de 200 mil ícones SVG gratuitos.</p>
-        </div>
-        <p class="conn-erro hidden" id="projErro"></p>
-        <div class="conn-list" id="projetosLista"></div>
+      <p class="modal-sub">Crie um projeto para a IA guardar os arquivos dele numa pasta do Workspace.</p>
+      <div class="proj-novo">
+        <input type="text" id="txtNovoProjeto" placeholder="Nome do projeto" maxlength="100">
+        <button class="btn pri" id="btnCriarProjeto">Criar projeto</button>
       </div>
-      <!-- Detalhe de um projeto: os chats guardados dentro da pasta -->
-      <div id="projetoDetalhe" class="hidden">
-        <div class="proj-detalhe-topo">
-          <button class="icon-btn" id="btnVoltarDetalheProjeto" title="Voltar para Projetos">
-            <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
-          </button>
-          <span class="proj-detalhe-icone" id="detalheIcone"></span>
-          <div class="proj-detalhe-info"><strong id="detalheNome"></strong><small id="detalheSub"></small></div>
-        </div>
-        <div class="proj-novo">
-          <button class="btn pri" id="btnNovoChatProjeto">Novo chat</button>
-          <button class="btn" id="btnMudarIconeProjeto">Mudar ícone</button>
-        </div>
-        <p class="conn-erro hidden" id="detalheErro"></p>
-        <div class="conn-list" id="detalheChats"></div>
-      </div>
+      <p class="conn-erro hidden" id="projErro"></p>
+      <div class="conn-list" id="projetosLista"></div>
     </div>
   </div>
 
@@ -515,6 +486,6 @@
 </script>
 
 <!-- Script principal da aplicação -->
-<script type="module" src="/workspace/ia/app.js?v=62"></script>
+<script type="module" src="/workspace/ia/app.js?v=58"></script>
 </body>
 </html>

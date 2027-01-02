@@ -372,7 +372,7 @@ async function carregarConectores() {
 // os arquivos dele (código, site, app). Criar um projeto aqui ou pelo
 // chat cria a mesma pasta. Ativar um projeto manda projetoId em toda
 // mensagem e a IA usa a pasta dele em tudo.
-function abrirProjetos() { $("paginaProjetos").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); projetoDetalheId = null; const det = $("projetoDetalhe"); if (det) det.classList.add("hidden"); const listaWrap = $("projetosListaWrap"); if (listaWrap) listaWrap.classList.remove("hidden"); esconderSeletorIcone(); pintarIcone($("iconeNovoProjetoPrev"), iconeNovoProjeto); carregarProjetos(); }
+function abrirProjetos() { $("paginaProjetos").classList.remove("hidden"); document.body.classList.add("pagina-aberta"); carregarProjetos(); }
 function fecharProjetos() { const p = $("paginaProjetos"); if (p) p.classList.add("hidden"); document.body.classList.remove("pagina-aberta"); }
 function abrirProjetosDoMenu() { fecharMenu(); abrirProjetos(); }
 function renderProjetoChip() {
@@ -386,141 +386,22 @@ function renderProjetoChip() {
     chip.classList.add("hidden");
   }
 }
+function ativarProjeto(id, nome) {
+  S.projetoId = id;
+  S.projetoNome = nome || "";
+  renderProjetoChip();
+  fecharProjetos();
+  mostrarToast("Projeto \"" + S.projetoNome + "\" ativo. A IA vai usar a pasta dele.", "sucesso");
+}
 function sairProjeto() {
   S.projetoId = null;
   S.projetoNome = "";
   renderProjetoChip();
 }
-// ---------- Ícones SVG dos projetos (Iconify) ----------
-// A API do Iconify é pública e gratuita, sem chave: mais de 200 mil
-// ícones SVG de código aberto (Material, Lucide, Font Awesome, Tabler...).
-// Buscar: GET https://api.iconify.design/search?query=<termo>&limit=32
-// SVG:    GET https://api.iconify.design/<prefixo>/<nome>.svg
-// O SVG usa fill="currentColor", então quando vai para dentro da página
-// ele pega a cor do tema (claro/escuro) sozinho. Ícone é sempre SVG,
-// nunca emoji.
-const ICONIFY_BASE = "https://api.iconify.design";
-const ICONE_PASTA_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em"><path fill="currentColor" d="M10 4H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z"/></svg>';
-const cacheIconeSvg = new Map();
-const cacheBuscaIcone = new Map();
-function iconeSvgUrl(id) {
-  const i = String(id || "").indexOf(":");
-  if (i <= 0) return "";
-  return ICONIFY_BASE + "/" + id.slice(0, i) + "/" + id.slice(i + 1) + ".svg";
-}
-async function buscarIcones(termo) {
-  const t = String(termo || "").trim().toLowerCase();
-  if (!t) return [];
-  if (cacheBuscaIcone.has(t)) return cacheBuscaIcone.get(t);
-  const r = await fetch(ICONIFY_BASE + "/search?query=" + encodeURIComponent(t) + "&limit=32");
-  if (!r.ok) throw new Error("Não consegui buscar os ícones.");
-  const d = await r.json().catch(() => ({}));
-  const ids = Array.isArray(d.icons) ? d.icons.filter(x => typeof x === "string" && x.includes(":")).slice(0, 32) : [];
-  cacheBuscaIcone.set(t, ids);
-  return ids;
-}
-async function svgIcone(id) {
-  if (!id || !id.includes(":")) return null;
-  if (cacheIconeSvg.has(id)) return cacheIconeSvg.get(id);
-  try {
-    const r = await fetch(iconeSvgUrl(id));
-    if (!r.ok) return null;
-    let svg = await r.text();
-    svg = svg.replace(/width="[^"]*"/, 'width="1em"').replace(/height="[^"]*"/, 'height="1em"');
-    cacheIconeSvg.set(id, svg);
-    return svg;
-  } catch { return null; }
-}
-// Pinta um <span> com o ícone (ou a pasta padrão, se não tiver ícone).
-async function pintarIcone(elm, id) {
-  if (!elm) return;
-  if (!id) { elm.innerHTML = ICONE_PASTA_SVG; return; }
-  const svg = await svgIcone(id);
-  elm.innerHTML = svg || ICONE_PASTA_SVG;
-}
-// Ícone escolhido ao criar um projeto, e o projeto alvo ao mudar o ícone.
-let iconeNovoProjeto = "";
-let iconeAlvoProjeto = null;
-let listaProjetos = [];
-function mostrarSeletorIcone() { const s = $("seletorIcone"); if (s) s.classList.remove("hidden"); }
-function esconderSeletorIcone() { const s = $("seletorIcone"); if (s) s.classList.add("hidden"); }
-function renderGradeIcones(ids) {
-  const grade = $("gradeIcones");
-  if (!grade) return;
-  grade.textContent = "";
-  const msg = $("gradeIconesMsg");
-  if (!ids.length) { if (msg) msg.textContent = "Nenhum ícone achado. Tente outra palavra."; return; }
-  if (msg) msg.textContent = ids.length + " ícones — toque em um para escolher.";
-  const atual = iconeAlvoProjeto ? ((listaProjetos || []).find(x => x && x.id === iconeAlvoProjeto) || {}).icone || "" : iconeNovoProjeto;
-  for (const id of ids) {
-    const b = el("button", "grade-icone" + (id === atual ? " selecionado" : ""));
-    b.type = "button";
-    b.title = id;
-    const sp = el("span");
-    sp.innerHTML = ICONE_PASTA_SVG;
-    b.appendChild(sp);
-    b.onclick = () => escolherIcone(id);
-    grade.appendChild(b);
-    pintarIcone(sp, id);
-  }
-}
-async function buscarIconesPicker() {
-  const inp = $("txtBuscarIcone");
-  const termo = inp ? inp.value.trim() : "";
-  const grade = $("gradeIcones");
-  const msg = $("gradeIconesMsg");
-  if (!termo) { if (msg) msg.textContent = "Digite uma palavra para buscar ícones."; if (grade) grade.textContent = ""; return; }
-  if (msg) msg.textContent = "Buscando ícones…";
-  try {
-    const ids = await buscarIcones(termo);
-    renderGradeIcones(ids);
-  } catch (e) {
-    if (msg) msg.textContent = "Não consegui buscar os ícones: " + (e.message || "erro");
-  }
-}
-function abrirSeletorIconeParaCriar() {
-  iconeAlvoProjeto = null;
-  mostrarSeletorIcone();
-  const inp = $("txtBuscarIcone");
-  if (inp && !inp.value.trim()) inp.value = "folder";
-  buscarIconesPicker();
-}
-function abrirSeletorIconeParaMudar(pid) {
-  iconeAlvoProjeto = pid;
-  mostrarSeletorIcone();
-  const inp = $("txtBuscarIcone");
-  if (inp && !inp.value.trim()) inp.value = "folder";
-  buscarIconesPicker();
-}
-async function escolherIcone(id) {
-  if (iconeAlvoProjeto) {
-    const pid = iconeAlvoProjeto;
-    iconeAlvoProjeto = null;
-    esconderSeletorIcone();
-    try {
-      await apiPatch("/api/ia/projetos/" + encodeURIComponent(pid), { icone: id });
-      mostrarToast("Ícone do projeto atualizado.", "sucesso");
-      const p = (listaProjetos || []).find(x => x && x.id === pid);
-      if (p) p.icone = id;
-      carregarProjetos();
-      if (projetoDetalheId === pid) abrirDetalheProjeto(pid);
-    } catch (e) {
-      mostrarToast("Não consegui mudar o ícone: " + (e.message || "erro"), "erro");
-    }
-    return;
-  }
-  iconeNovoProjeto = id;
-  pintarIcone($("iconeNovoProjetoPrev"), id);
-  esconderSeletorIcone();
-}
-function contarChatsProjeto(id) {
-  return (S.chats || []).filter(c => c && c.projetoId === id).length;
-}
 function renderProjetos(lista, limite) {
   const wrap = $("projetosLista");
   if (!wrap) return;
   wrap.textContent = "";
-  listaProjetos = Array.isArray(lista) ? lista : [];
   const er = $("projErro");
   if (er) er.classList.add("hidden");
   if (typeof limite === "number") {
@@ -530,110 +411,20 @@ function renderProjetos(lista, limite) {
     wrap.appendChild(el("p", "modal-sub", "Nenhum projeto ainda. Crie um acima ou peça para a IA criar um no chat."));
     return;
   }
-  // Pasta do projeto (como no ChatGPT): ícone + nome + data e nº de
-  // chats dentro. Tocar na pasta abre os chats dela. Não tem "usar
-  // projeto" aqui — a pasta é só uma pasta de chats, não uma ativação.
   for (const p of lista) {
-    const card = el("div", "proj-pasta");
-    const iconeWrap = el("div", "proj-pasta-icone");
-    const iconeSpan = el("span");
-    iconeSpan.innerHTML = ICONE_PASTA_SVG;
-    iconeWrap.appendChild(iconeSpan);
-    pintarIcone(iconeSpan, p.icone || "");
-    const info = el("div", "proj-pasta-info");
+    const card = el("div", "conn-card" + (S.projetoId === p.id ? " ativo" : ""));
+    const topo = el("div", "conn-topo");
+    const info = el("div", "conn-info");
     info.appendChild(el("strong", null, p.nome));
-    // A contagem vem do Worker (GET /api/ia/projetos traz "chats" por
-    // pasta); se não vier, conta na lista carregada.
-    const n = typeof p.chats === "number" ? p.chats : contarChatsProjeto(p.id);
-    const data = p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "";
-    const sub = [data, n + (n === 1 ? " chat" : " chats")].filter(Boolean).join(" · ") + ((p.planilhas && p.planilhas.length) ? " · " + p.planilhas.length + " planilha" + (p.planilhas.length > 1 ? "s" : "") : "");
+    const sub = (p.pasta || "") + ((p.planilhas && p.planilhas.length) ? " · " + p.planilhas.length + " planilha" + (p.planilhas.length > 1 ? "s" : "") + ": " + p.planilhas.map(s => s.nome).join(", ") : "");
     info.appendChild(el("small", null, sub));
-    card.appendChild(iconeWrap);
-    card.appendChild(info);
-    card.onclick = () => abrirDetalheProjeto(p.id);
+    topo.appendChild(info);
+    const btn = el("button", "btn" + (S.projetoId === p.id ? " pri" : ""), S.projetoId === p.id ? "Ativo ✓" : "Usar projeto");
+    btn.onclick = () => ativarProjeto(p.id, p.nome);
+    topo.appendChild(btn);
+    card.appendChild(topo);
     wrap.appendChild(card);
   }
-}
-// Detalhe de um projeto: os chats guardados dentro da pasta.
-let projetoDetalheId = null;
-async function abrirDetalheProjeto(id) {
-  const p = (listaProjetos || []).find(x => x && x.id === id);
-  if (!p) return;
-  projetoDetalheId = id;
-  const listaWrap = $("projetosListaWrap");
-  if (listaWrap) listaWrap.classList.add("hidden");
-  const det = $("projetoDetalhe");
-  if (det) det.classList.remove("hidden");
-  esconderSeletorIcone();
-  const nomeEl = $("detalheNome");
-  if (nomeEl) nomeEl.textContent = p.nome;
-  const n = typeof p.chats === "number" ? p.chats : contarChatsProjeto(p.id);
-  const data = p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "";
-  const subEl = $("detalheSub");
-  if (subEl) subEl.textContent = [data, n + (n === 1 ? " chat" : " chats"), p.pasta || ""].filter(Boolean).join(" · ");
-  pintarIcone($("detalheIcone"), p.icone || "");
-  // Os chats da pasta vêm do Worker (o histórico principal não traz
-  // os chats de pasta, então a pasta busca os dela aqui).
-  const wrap = $("detalheChats");
-  if (wrap) { wrap.textContent = ""; wrap.appendChild(el("p", "modal-sub", "Carregando chats…")); }
-  try {
-    const d = await apiGet("/api/ia/chats?projetoId=" + encodeURIComponent(id));
-    renderDetalheChats(p, d.chats || []);
-  } catch (e) {
-    if (wrap) { wrap.textContent = ""; wrap.appendChild(el("p", "modal-sub", "Não consegui carregar os chats da pasta: " + (e.message || "erro"))); }
-  }
-}
-function renderDetalheChats(p, chats) {
-  const wrap = $("detalheChats");
-  if (!wrap) return;
-  wrap.textContent = "";
-  if (!chats.length) {
-    wrap.appendChild(el("p", "modal-sub", "Nenhum chat nesta pasta ainda. Toque em \"Novo chat\" para criar um aqui dentro."));
-    return;
-  }
-  for (const c of chats) {
-    const row = el("div", "proj-pasta");
-    const info = el("div", "proj-pasta-info");
-    info.appendChild(el("strong", null, c.title || "Conversa"));
-    info.appendChild(el("small", null, c.updatedAt ? new Date(c.updatedAt).toLocaleDateString("pt-BR") : ""));
-    row.appendChild(info);
-    row.onclick = () => {
-      // Entrar no chat já ativa o projeto sozinho, sem botão nenhum:
-      // o chat passa a ser da pasta e some do histórico. Tocar na
-      // pasta abre ela; tocar no chat dentro dela entra no chat com
-      // o projeto ativo.
-      S.projetoId = p.id;
-      S.projetoNome = p.nome || "";
-      renderProjetoChip();
-      fecharProjetos();
-      abrirChat(c.id);
-    };
-    wrap.appendChild(row);
-  }
-}
-function voltarListaProjetos() {
-  projetoDetalheId = null;
-  const det = $("projetoDetalhe");
-  if (det) det.classList.add("hidden");
-  const listaWrap = $("projetosListaWrap");
-  if (listaWrap) listaWrap.classList.remove("hidden");
-  esconderSeletorIcone();
-}
-function voltarProjetos() {
-  // Na pasta aberta, voltar vai para a lista de pastas; na lista, fecha a página.
-  if (projetoDetalheId) { voltarListaProjetos(); return; }
-  fecharProjetos();
-}
-function novoChatProjeto() {
-  const p = (listaProjetos || []).find(x => x && x.id === projetoDetalheId);
-  if (!p) return;
-  // O chat novo nasce DENTRO da pasta: guarda o projeto no chat sem
-  // "ativar" nada nem avisar — a pasta é só uma pasta de chats.
-  S.projetoId = p.id;
-  S.projetoNome = p.nome || "";
-  renderProjetoChip();
-  fecharProjetos();
-  novoChat();
 }
 async function carregarProjetos() {
   const wrap = $("projetosLista");
@@ -649,33 +440,23 @@ async function carregarProjetos() {
     if (er) { er.textContent = "Não consegui carregar os projetos: " + (e.message || "erro"); er.classList.remove("hidden"); }
   }
 }
-// Trava da criação de projeto: enquanto uma criação está no ar, o
-// botão fica rodando e outro clique (ou Enter) não faz outra requisição.
-let criandoProjeto = false;
 async function criarProjeto() {
-  if (criandoProjeto) return;
   const inp = $("txtNovoProjeto");
   const nome = inp ? inp.value.trim() : "";
   const er = $("projErro");
   if (er) er.classList.add("hidden");
   if (!nome) { if (er) { er.textContent = "Dê um nome para o projeto."; er.classList.remove("hidden"); } return; }
   const btn = $("btnCriarProjeto");
-  criandoProjeto = true;
-  const txtBtn = btn ? btn.textContent : "";
-  if (btn) { btn.disabled = true; btn.classList.add("carregando"); btn.textContent = "Criando…"; }
+  if (btn) btn.disabled = true;
   try {
-    const d = await apiPost("/api/ia/projetos", { nome, icone: iconeNovoProjeto || "" });
+    const d = await apiPost("/api/ia/projetos", { nome });
     if (inp) inp.value = "";
-    iconeNovoProjeto = "";
-    pintarIcone($("iconeNovoProjetoPrev"), "");
-    esconderSeletorIcone();
     mostrarToast("Projeto \"" + (d.projeto && d.projeto.nome ? d.projeto.nome : nome) + "\" criado na pasta " + (d.projeto && d.projeto.pasta ? d.projeto.pasta : "") + ".", "sucesso");
     carregarProjetos();
   } catch (e) {
     if (er) { er.textContent = e.message || "Não consegui criar o projeto."; er.classList.remove("hidden"); }
   } finally {
-    criandoProjeto = false;
-    if (btn) { btn.disabled = false; btn.classList.remove("carregando"); btn.textContent = txtBtn || "Criar projeto"; }
+    if (btn) btn.disabled = false;
   }
 }
 // Port OS (MCP): mesmo padrão do Google, mas o login é no Port OS
@@ -2689,7 +2470,6 @@ function cancelarPressMsg() {
 }
 function selecionarMensagem(i) {
   if (i < 0 || i >= S.messages.length) return;
-  limparSelecaoTexto();
   S.msgSel = i;
   document.querySelectorAll("#messages .ia-msg").forEach((d) => {
     d.classList.toggle("selecionada", Number(d.dataset.idx) === i);
@@ -2698,33 +2478,8 @@ function selecionarMensagem(i) {
 }
 function fecharSelecaoMsg() {
   S.msgSel = -1;
-  limparSelecaoTexto();
   document.querySelectorAll("#messages .ia-msg.selecionada").forEach((d) => d.classList.remove("selecionada"));
   renderBarraMsg();
-}
-// Tira a classe que deixa o texto selecionável e limpa qualquer seleção
-// nativa que esteja ativa (ao fechar o painel ou trocar de mensagem).
-function limparSelecaoTexto() {
-  document.querySelectorAll("#messages .ia-msg.texto-selecionavel").forEach((d) => d.classList.remove("texto-selecionavel"));
-  try { const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); } catch {}
-}
-// "Selecionar texto": só quando a pessoa toca nesse botão o texto da
-// mensagem fica selecionável (e já vem selecionado, com as alças do
-// sistema, para copiar ou ajustar). Segurar a mensagem não seleciona.
-function selecionarTextoMensagem() {
-  const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
-  if (!sel) return;
-  const div = document.querySelector('#messages .ia-msg[data-idx="' + S.msgSel + '"]');
-  if (!div) return;
-  limparSelecaoTexto();
-  div.classList.add("texto-selecionavel");
-  try {
-    const s = window.getSelection();
-    s.removeAllRanges();
-    const r = document.createRange();
-    r.selectNodeContents(div);
-    s.addRange(r);
-  } catch {}
 }
 function montarBarraMsg() {
   if (barraMsgEl) return;
@@ -2734,11 +2489,6 @@ function montarBarraMsg() {
   copiar.type = "button";
   copiar.textContent = "⧉ Copiar";
   copiar.onclick = copiarMensagem;
-  const selecionar = el("button", "msg-bar-btn");
-  selecionar.type = "button";
-  selecionar.id = "btnMsgSelecionarTexto";
-  selecionar.textContent = "Selecionar texto";
-  selecionar.onclick = selecionarTextoMensagem;
   const editar = el("button", "msg-bar-btn");
   editar.type = "button";
   editar.id = "btnMsgEditar";
@@ -2752,26 +2502,16 @@ function montarBarraMsg() {
   fechar.type = "button";
   fechar.textContent = "✕";
   fechar.onclick = fecharSelecaoMsg;
-  barraMsgEl.append(copiar, selecionar, editar, reenviar, fechar);
+  barraMsgEl.append(copiar, editar, reenviar, fechar);
   document.querySelector(".composer-wrap").insertBefore(barraMsgEl, document.querySelector(".ia-compose"));
 }
 function renderBarraMsg() {
   montarBarraMsg();
   const sel = S.msgSel >= 0 ? S.messages[S.msgSel] : null;
   if (!sel) { barraMsgEl.style.display = "none"; return; }
-  const btnReenviar = barraMsgEl.querySelector("#btnMsgReenviar");
-  if (btnReenviar) {
-    btnReenviar.textContent = sel.role === "user" ? "↺ Enviar de novo" : "↺ Gerar de novo";
-    // Enquanto uma resposta gera, Editar e Enviar/Gerar de novo ficam
-    // desativados: tocar neles de novo faria outra requisição do mesmo
-    // texto. Copiar e Selecionar texto continuam liberados.
-    btnReenviar.disabled = !!S.sending;
-  }
+  barraMsgEl.querySelector("#btnMsgReenviar").textContent = sel.role === "user" ? "↺ Enviar de novo" : "↺ Gerar de novo";
   const btnEditar = barraMsgEl.querySelector("#btnMsgEditar");
-  if (btnEditar) {
-    btnEditar.style.display = sel.role === "user" ? "" : "none";
-    btnEditar.disabled = !!S.sending;
-  }
+  if (btnEditar) btnEditar.style.display = sel.role === "user" ? "" : "none";
   barraMsgEl.style.display = "flex";
 }
 // Copia um texto (clipboard, com fallback de textarea). Usado pelo botão
@@ -2798,19 +2538,9 @@ async function copiarMensagem() {
 // Corta a conversa no índice (a mensagem e tudo depois somem) e reenvia
 // o texto como mensagem nova, dizendo ao Worker qual era a mensagem
 // (id ou índice) para ele cortar o histórico guardado no mesmo ponto.
-// Trava: enquanto uma resposta gera, não corta nem reenvia de novo —
-// tocar em Editar/Enviar de novo duas vezes faria duas requisições.
 function cortarEEnviar(indice, texto, id) {
   if (indice < 0 || indice >= S.messages.length) return;
   if (!texto || !texto.trim()) return;
-  if (S.sending) {
-    const st = $("stepsTxt");
-    if (st) {
-      st.textContent = "Aguarde a resposta terminar.";
-      setTimeout(() => { if (st.textContent === "Aguarde a resposta terminar.") st.textContent = ""; }, 2000);
-    }
-    return;
-  }
   fecharSelecaoMsg();
   S.messages = S.messages.slice(0, indice);
   renderMensagens();
@@ -2968,13 +2698,7 @@ function criarItemChat(c) {
       return;
     }
     if (S.selectMode) toggleSelecionado(c.id);
-    else {
-      // Chat do histórico principal: não é de pasta nenhuma, então
-      // limpa o projeto (senão o projeto do chat anterior vazaria
-      // para este). O abrirChat confirma pelo servidor ao carregar.
-      if (S.projetoId) { S.projetoId = null; S.projetoNome = ""; renderProjetoChip(); }
-      abrirChat(c.id);
-    }
+    else abrirChat(c.id);
   };
   return b;
 }
@@ -3296,10 +3020,7 @@ async function carregarChats() {
   } finally {
     S.carregandoLista = false;
   }
-  // Um chat que está numa pasta não volta para o histórico principal:
-  // ele fica só dentro da pasta (o Worker já não manda os chats de
-  // pasta aqui, e este trecho não recoloca o chat atual se ele é de pasta).
-  if (S.chatId && S.messages.length && !S.projetoId && !S.chats.some(c => c.id === S.chatId)) {
+  if (S.chatId && S.messages.length && !S.chats.some(c => c.id === S.chatId)) {
     S.chats.unshift({ id: S.chatId, title: S.localTitle || "Conversa", updatedAt: Date.now() });
   }
   cacheAtualizar({ chats: S.chats });
@@ -3354,17 +3075,6 @@ async function abrirChat(chatId, forcar) {
       // envio. O fim do envio recarrega a conversa completa.
       if (S.sending) { S.carregandoChat = false; S.chatPendenteRecarga = true; return; }
       S.messages = d.messages || [];
-      // O servidor diz de qual pasta o chat é (meta.projetoId): o
-      // projeto ativa sozinho ao entrar no chat, sem botão, e limpa
-      // quando o chat não é de pasta nenhuma.
-      const pid = d.meta && d.meta.projetoId ? String(d.meta.projetoId) : null;
-      if (pid !== S.projetoId) {
-        S.projetoId = pid;
-        const proj = pid ? (listaProjetos || []).find(x => x && x.id === pid) : null;
-        S.projetoNome = proj ? (proj.nome || "") : (pid ? S.projetoNome : "");
-        if (pid && !proj) { try { carregarProjetos(); } catch {} }
-        renderProjetoChip();
-      }
       S.carregandoChat = false;
       S.forcarFim = true; // mensagens carregadas: vai para a última
       renderMensagens();
@@ -3540,7 +3250,7 @@ let parcialContinuar = "";
 let cortouSubrequest = false;
 let querAutoContinuar = false;
 let autoContinuarN = 0;
-const MAX_AUTO_CONTINUAR = 15;
+const MAX_AUTO_CONTINUAR = 6;
 let enviarComParcial = false;
 
 /* ---------- Ponte da IA reserva (WebSim) ----------
@@ -4009,19 +3719,8 @@ ligar("btnMenuProjetos", abrirProjetosDoMenu);
 // "Fazer o plano": abre a página de assinatura levando a IA em voltar=,
 // para voltar para o chat depois do pagamento.
 ligar("btnMenuPlano", () => { fecharMenu(); window.location.href = "/assinaturas/?voltar=" + encodeURIComponent(location.href); });
-ligar("btnVoltarProjetos", voltarProjetos);
+ligar("btnVoltarProjetos", fecharProjetos);
 ligar("btnCriarProjeto", criarProjeto);
-ligar("btnIconeNovoProjeto", abrirSeletorIconeParaCriar);
-ligar("btnBuscarIcone", buscarIconesPicker);
-ligar("btnVoltarDetalheProjeto", voltarListaProjetos);
-ligar("btnNovoChatProjeto", novoChatProjeto);
-ligar("btnMudarIconeProjeto", () => { if (projetoDetalheId) abrirSeletorIconeParaMudar(projetoDetalheId); });
-(function () {
-  const inp = $("txtBuscarIcone");
-  if (inp) inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); buscarIconesPicker(); } });
-  const nome = $("txtNovoProjeto");
-  if (nome) nome.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); criarProjeto(); } });
-})();
 ligar("projetoChipX", sairProjeto);
 const _txtNovoProjeto = $("txtNovoProjeto");
 if (_txtNovoProjeto) _txtNovoProjeto.addEventListener("keydown", (e) => { if (e.key === "Enter") criarProjeto(); });
