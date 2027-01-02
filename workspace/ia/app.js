@@ -3419,8 +3419,10 @@ async function enviarMensagem() {
     ...(editar && editar.id ? { editarId: editar.id } : {}),
     ...(editar && Number.isInteger(editar.indice) ? { editarIndice: editar.indice } : {}),
     // Continua de onde parou: o pedaço já respondido vai como
-    // respostaParcial para o Worker continuar dele.
-    ...(enviarComParcial && parcialContinuar ? { respostaParcial: parcialContinuar } : {}),
+    // respostaParcial para o Worker continuar dele. É uma atualização
+    // da resposta que já está no ar, não uma mensagem nova — por isso
+    // vai o continuacao: true junto.
+    ...(enviarComParcial && parcialContinuar ? { respostaParcial: parcialContinuar, continuacao: true } : {}),
     mode: /(^|[^\p{L}])(crie|criar|gerar|gere|html|css|js|programa|c[óo]digo|site|app)(?![\p{L}])/iu.test(msg) ? "code" : undefined,
     ...(window.__workspaceContext ? {
       context: window.__workspaceContext.context,
