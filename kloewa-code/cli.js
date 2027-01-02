@@ -6,7 +6,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { exec, spawn } = require('child_process');
+const { exec, execSync, spawn } = require('child_process');
 const crypto = require('crypto');
 const { createRequire } = require('module');
 const readline = require('readline');
@@ -21,7 +21,7 @@ const PASTA_CASA = path.join(os.homedir(), '.kloewa-code');
 const ARQ_SESSAO = path.join(PASTA_CASA, 'sessao.json');
 
 // Versão do programa (vem do package.json; /versao mostra ela).
-let VERSAO = '1.3.0';
+let VERSAO = '1.3.1';
 try { VERSAO = JSON.parse(fs.readFileSync(path.join(PASTA_CLI, 'package.json'), 'utf8')).version || VERSAO; } catch {}
 
 const INTERVALO_COMANDOS = 5000;
@@ -52,7 +52,27 @@ function pararFundo() {
   if (!pid) { console.log('Não está rodando em segundo plano.'); return; }
   try { process.kill(pid, 'SIGTERM'); } catch {}
   try { fs.unlinkSync(ARQ_PID_FUNDO); } catch {}
+  soltarAcordado();
   console.log('Parei o programa em segundo plano.');
+}
+
+// ---------- Trava de vigília (Termux/Android) ----------
+// No Android, quando o usuário sai do Termux (vai para o navegador), o
+// sistema suspende o processo e o socket da rede cai — depois de 90s sem
+// batimento, a IA não acha mais o terminal. O termux-wake-lock segura a
+// CPU acordada para o programa continuar ouvindo mesmo com o Termux em
+// segundo plano. Só existe no Termux; fora dele o comando falha e é
+// ignorado em silêncio. Solta com termux-wake-unlock ao parar/sair.
+let wakeLockSegurado = false;
+function segurarAcordado() {
+  if (wakeLockSegurado) return;
+  try { execSync('termux-wake-lock', { stdio: 'ignore', timeout: 5000 }); wakeLockSegurado = true; } catch {}
+}
+function soltarAcordado() {
+  // Solta mesmo sem a flag: o --parar roda num processo separado do
+  // daemon que segurou a trava.
+  try { execSync('termux-wake-unlock', { stdio: 'ignore', timeout: 5000 }); } catch {}
+  wakeLockSegurado = false;
 }
 
 const requireBib = createRequire(path.join(PASTA_BIB, 'package.json'));
@@ -1361,6 +1381,10 @@ async function mascote(ms) {
 }
 
 async function main() {
+  // Segura a CPU acordada (Termux): sem isso, ao ir para o navegador o
+  // Android suspende o programa e a IA perde o terminal. Solta ao sair.
+  segurarAcordado();
+  process.on('exit', () => { try { soltarAcordado(); } catch {} });
   await mascote(2500);
   banner();
 
@@ -1472,6 +1496,15 @@ async function mainFundo() {
 // Só ouve os comandos da IA. Não instala nada e não mostra QR Code:
 // sem terminal não dá — quem instala e entra é o programa normal.
 async function mainFundoDaemon() {
+  // Sem terminal não dá para perguntar: no modo de fundo, os comandos
+  // da IA rodam sem pedir permissão (como o --auto). Antes, sem TTY o
+  // pedirPermissao negava tudo na hora e a IA só via "autorização
+  // negada" — e o usuário nunca via o pedido, porque não há tela.
+  AUTO = true;
+  // Segura a CPU acordada (Termux): o daemon precisa continuar ouvindo
+  // mesmo com o Termux fechado. Solta no --parar.
+  segurarAcordado();
+  process.on('exit', () => { try { soltarAcordado(); } catch {} });
   const nodeModules = path.join(PASTA_BIB, 'node_modules');
   const prontas = ['qrcode-terminal', 'screenshot-desktop', 'robotjs'].every((b) => fs.existsSync(path.join(nodeModules, b)));
   if (!prontas) {
